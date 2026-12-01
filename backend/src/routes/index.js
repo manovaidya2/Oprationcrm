@@ -205,6 +205,7 @@ router.post ('/documents/:id/payments',             protect, requireRole('Admin'
 router.patch('/documents/:id/payments/:payId',      protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.updatePayment);
 router.patch('/documents/:id/verify-payment',       protect, requireRole('Admin','Accountant'), docC.verifyPayment);
 router.patch('/documents/:id/dispatch-to-center',   protect, requireRole('Admin','Dispatch'), docC.dispatchToCenter);
+router.patch('/documents/:id/dispatch-delete',     protect, requireRole('Admin','Dispatch'), docC.dispatchDelete);
 router.patch('/documents/:id/confirm-delivery', protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.centerConfirmDelivery);
 
 // ── Counselors' marksheet requests straight to the Inventory team ──

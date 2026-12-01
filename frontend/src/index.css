@@ -7,6 +7,9 @@
 /* Custom animations plugin */
 @import "tw-animate-css";
 
+/* Dark theme: re-maps the fixed Tailwind colours the pages use */
+@import "./styles/dark-theme.css";
+
 /* Dark mode variant */
 @custom-variant dark (&:is(.dark *));
 
@@ -153,7 +156,8 @@
   --sidebar-ring: oklch(0.541 0.245 280);
 }
 
-/* Dark mode variables */
+/* Dark mode variables (screen only, so printing stays light) */
+@media screen {
 .dark {
   --background: oklch(0.16 0.025 265);
   --foreground: oklch(0.97 0.005 260);
@@ -161,8 +165,8 @@
   --card-foreground: oklch(0.97 0.005 260);
   --popover: oklch(0.21 0.03 265);
   --popover-foreground: oklch(0.97 0.005 260);
-  --primary: oklch(0.66 0.21 285);
-  --primary-foreground: oklch(0.16 0.025 265);
+  --primary: oklch(0.57 0.23 282);
+  --primary-foreground: oklch(0.99 0.005 260);
   --primary-glow: oklch(0.74 0.18 290);
   --primary-soft: oklch(0.28 0.08 280);
   --secondary: oklch(0.26 0.03 265);
@@ -177,8 +181,32 @@
   --warning: oklch(0.80 0.16 75);
   --info: oklch(0.74 0.13 210);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.66 0.21 285);
+  --success-foreground: oklch(0.16 0.025 265);
+  --warning-foreground: oklch(0.20 0.05 75);
+  --info-foreground: oklch(0.16 0.04 220);
+
+  --gradient-subtle: linear-gradient(180deg, oklch(0.20 0.03 270) 0%, oklch(0.18 0.03 270) 100%);
+  --shadow-sm: 0 1px 2px 0 oklch(0 0 0 / 0.30);
+  --shadow-md: 0 4px 12px -2px oklch(0 0 0 / 0.45), 0 2px 4px -2px oklch(0 0 0 / 0.30);
+  --shadow-lg: 0 12px 32px -8px oklch(0 0 0 / 0.55), 0 4px 12px -4px oklch(0 0 0 / 0.35);
+
+  --sidebar: oklch(0.21 0.03 265);
+  --sidebar-foreground: oklch(0.90 0.01 260);
+  --sidebar-primary: oklch(0.57 0.23 282);
+  --sidebar-primary-foreground: oklch(0.99 0.005 260);
+  --sidebar-accent: oklch(0.28 0.05 280);
+  --sidebar-accent-foreground: oklch(0.97 0.005 260);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.66 0.21 285);
+}
+}
+
+/* While the theme switches, skip colour transitions so everything changes at once */
+.theme-switching,
+.theme-switching * {
+  transition: none !important;
 }
 
 /* Base layer styles */

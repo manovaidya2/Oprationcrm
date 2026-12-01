@@ -99,6 +99,10 @@ const studentDocSchema = new mongoose.Schema({
   closedAt:         { type: Date },
   closedBy:         { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   closedReason:     { type: String, trim: true },
+  // status 'Deleted': Dispatch deleted it from its page (kept with its history and payments, shown under Deleted)
+  deletedFromStatus: { type: String },
+  deletedAt:         { type: Date },
+  deletedBy:         { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
   // Uploaded file
   fileUrl:   { type: String },
@@ -139,6 +143,7 @@ const studentDocSchema = new mongoose.Schema({
       'Delivered',          // center confirmed receipt
       'Closed',             // Dispatch closed an old request that was not moving (kept with its history and payments; can be reopened)
       'In_Inventory',       // a counselor's direct marksheet request: received and correction checked — kept in the New Inventory
+      'Deleted',            // Dispatch deleted it: not couriered any more; kept with its history and payments under Dispatch's Deleted tab
     ],
     default: 'Requested',
   },

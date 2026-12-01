@@ -2,17 +2,20 @@ import { MEDIA } from '../lib/api';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, Archive, Building2, CheckCircle2, ClipboardCheck, Download, Eye, EyeOff, Hash, History,
+  AlertTriangle, Archive, Building2, CheckCircle2, ClipboardCheck, Download, Eye, Hash, History,
   Loader2, Package, PackageCheck, RotateCcw, Search, Send, Trash2, Truck, Undo2, Upload, User, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { docsApi, newInventoryApi, marksheetRequestsApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { usePanelDismissals } from '@/lib/usePanelDismissals';
 import { requestSection } from '@/lib/documentOptions';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
@@ -48,6 +51,7 @@ const STATUS_INFO = {
   Dispatched:            { label:'Dispatched to Center',      color:'bg-teal-100 text-teal-700' },
   Delivered:             { label:'Delivered',                 color:'bg-emerald-100 text-emerald-700' },
   Closed:                { label:'Closed',                    color:'bg-slate-200 text-slate-600' },
+  Deleted:               { label:'Deleted',                   color:'bg-red-100 text-red-700' },
 };
 
 // one colour per stage (the same on every page)
@@ -61,20 +65,21 @@ const STAGES = [
   { key: 'dispatched', label: 'Dispatched',        dot: 'bg-slate-500',  count: 'bg-slate-100 text-slate-700' },
   { key: 'done',       label: 'In inventory',      dot: 'bg-emerald-600', count: 'bg-emerald-50 text-emerald-700' },
   { key: 'closed',     label: 'Closed',            dot: 'bg-zinc-400',   count: 'bg-zinc-100 text-zinc-600' },
+  { key: 'deleted',    label: 'Deleted',           dot: 'bg-red-500',    count: 'bg-red-50 text-red-700' },
 ];
 // which stages each desk works (Admin can open both pages)
 const DESKS = {
   inventory: {
     title: 'Inventory Desk', sub: 'Documents from the university — mark received, check for corrections, upload the scan',
-    stages: ['ask', 'requests', 'check', 'scan', 'progress', 'closed'], dismissKey: 'inventory-desk',
+    stages: ['ask', 'requests', 'check', 'scan', 'progress', 'closed'],
   },
   marksheet: {
     title: 'Marksheet Requests', sub: "Counselors' marksheet requests — ask the university, mark received, check for corrections",
-    stages: ['ask', 'requests', 'check', 'done', 'closed'], dismissKey: 'marksheet-requests',
+    stages: ['ask', 'requests', 'check', 'done', 'closed'],
   },
   dispatch: {
     title: 'Dispatch', sub: 'Payment verified documents — courier them to the centres',
-    stages: ['ready', 'dispatched'], dismissKey: 'dispatch',
+    stages: ['ready', 'dispatched', 'deleted'],
   },
 };
 
@@ -88,6 +93,7 @@ const STAGE_NOTE = {
   ready:      'Payment verified — courier it to the centre.',
   dispatched: "Couriered to the centre. If the centre has it but hasn't confirmed, mark it received by the centre.",
   closed:     'Requests closed here. Nothing was erased — reopen one to put it back where it was.',
+  deleted:    'Requests deleted from Dispatch — they will not be couriered. Their history and payment are kept.',
 };
 
 const TAG = {
@@ -129,6 +135,7 @@ function whereText(d) {
     case 'Dispatched':            return 'Couriered — the centre to confirm';
     case 'Delivered':             return 'Received by the centre';
     case 'Closed':                return 'Closed';
+    case 'Deleted':               return 'Deleted';
     default:                      return String(d.status || '').replace(/_/g, ' ');
   }
 }
@@ -168,7 +175,7 @@ const STEPS = [
   { key: 'got',    label: 'With centre',        at: d => lastAt(d, 'Delivered') },
 ];
 function stepKey(d) {
-  const s = d.status === 'Closed' ? d.closedFromStatus : d.status;
+  const s = d.status === 'Closed' ? d.closedFromStatus : d.status === 'Deleted' ? d.deletedFromStatus : d.status;
   switch (s) {
     case 'Sent_To_University': case 'University_Dispatched': return 'uni';
     case 'Dispatch_Received': return needsCheck({ ...d, status: 'Dispatch_Received' }) ? 'check' : (isHard(d) ? 'ready' : 'scan');
@@ -193,7 +200,7 @@ function Progress({ doc }) {
     <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
       {steps.map((s, i) => {
         const done = i < idx;
-        const now = i === idx && doc.status !== 'Closed';
+        const now = i === idx && !['Closed', 'Deleted'].includes(doc.status);
         const at = done || now ? s.at(doc) : null;
         return (
           <li key={s.key} className="flex min-w-0 flex-col gap-1">
@@ -491,7 +498,6 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const isInventoryDesk = desk === DESKS.inventory;
   const isMarksheetDesk = desk === DESKS.marksheet;
   const { user } = useAuth();
-  const { dismiss, isDismissed } = usePanelDismissals(user, desk.dismissKey);
   const [now] = useState(() => Date.now());
   const [all,     setAll]     = useState([]);
   const [invToCheck, setInvToCheck] = useState([]);   // marksheets added straight to the New Inventory, to check
@@ -504,6 +510,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const [dispFilter, setDispFilter] = useState('awaiting');  // Dispatched: awaiting the centre's receipt | all
   const [focusId, setFocusId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [toDelete, setToDelete] = useState(null);   // the request waiting for "Delete?" to be confirmed
 
   const load = useCallback(async (quiet = false) => {   // quiet: a live refresh, no spinner
     try {
@@ -527,7 +534,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const q = search.trim().toLowerCase();
   const matches = d => !q || [d.name, d.student?.name, d.student?.enrollmentNumber, d.center?.name, d.courierInfo?.trackingNo, d.centerCourierInfo?.trackingNo]
     .some(v => String(v || '').toLowerCase().includes(q));
-  const visible = all.filter(d => !isDismissed(`doc:${d._id}`)).filter(matches);
+  const visible = all.filter(matches);
   const oldestFirst = (a, b) => new Date(stageSince(a) || 0) - new Date(stageSince(b) || 0);
   const urgentThenOldest = (a, b) => (Number(isUrgentDoc(b)) - Number(isUrgentDoc(a))) || oldestFirst(a, b);
   const asDocs = list => list.map(item => ({ kind: 'doc', id: String(item._id), item }));
@@ -543,11 +550,12 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const dispatched = visible.filter(d => ['Dispatched', 'Delivered'].includes(d.status))
     .sort((a, b) => (Number(b.status === 'Dispatched') - Number(a.status === 'Dispatched')) || new Date(stageSince(b) || 0) - new Date(stageSince(a) || 0));
   const closed     = visible.filter(d => d.status === 'Closed').sort((a, b) => new Date(b.closedAt || 0) - new Date(a.closedAt || 0));
+  const deleted    = visible.filter(d => d.status === 'Deleted').sort((a, b) => new Date(b.deletedAt || 0) - new Date(a.deletedAt || 0));
 
   const counts = {
     ask: ask.length, done: 0,
     requests: requests.length, check: checkDocs.length + invCheck.length, scan: scanDocs.length, progress: progress.length,
-    ready: ready.length, dispatched: dispatched.filter(d => d.status === 'Dispatched').length, closed: 0,
+    ready: ready.length, dispatched: dispatched.filter(d => d.status === 'Dispatched').length, closed: 0, deleted: deleted.length,
   };
   const urgentRequests = requests.filter(isUrgentDoc).length;
 
@@ -562,12 +570,13 @@ export default function DispatchPage({ mode = 'dispatch' }) {
       case 'ready':    return asDocs(ready);
       case 'dispatched': return asDocs(dispFilter === 'all' ? dispatched : dispatched.filter(d => d.status === 'Dispatched'));
       case 'closed':   return asDocs(closed);
+      case 'deleted':  return asDocs(deleted);
       default:         return [];
     }
   };
   const list = listFor(stage);
   // which rows can be ticked for a bulk action
-  const canSelect = e => !['progress', 'done'].includes(stage) && !(stage === 'dispatched' && e.item.status !== 'Dispatched');
+  const canSelect = e => !['progress', 'done', 'deleted'].includes(stage) && !(stage === 'dispatched' && e.item.status !== 'Dispatched');
   const selectable = list.filter(canSelect);
   const selected = selectable.filter(e => selectedIds.includes(e.id));
   const focused = list.find(e => e.id === focusId) || list[0] || null;
@@ -648,6 +657,12 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     }
     toast.success(docs.length > 1 ? `${docs.length} documents dispatched. Counselor & centre notified.` : 'Dispatched! Counselor & centre notified.');
     setSelectedIds([]);
+    load();
+  });
+  const deleteDoc = doc => run(async () => {
+    await docsApi.dispatchDelete(doc._id);
+    toast.success(`${doc.name} deleted — it is under Deleted`);
+    setFocusId('');
     load();
   });
   const centreReceived = docs => run(async () => {
@@ -749,7 +764,8 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     const paid = Number(d.totalPaid || (d.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0));
     const due = Math.max(0, charge - paid);
     const cf = d.courseFeeSummary;
-    const hideable = ['progress', 'ready', 'dispatched'].includes(stage);
+    // Dispatch can delete a request from its page (it moves to the Deleted tab, nothing is erased)
+    const deletable = desk === DESKS.dispatch && ['Admin', 'Dispatch'].includes(user?.role) && ['Payment_Verified', 'Dispatched', 'Delivered'].includes(d.status);
     return (
       <div className="space-y-4">
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -762,9 +778,9 @@ export default function DispatchPage({ mode = 'dispatch' }) {
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
-              {hideable && (
-                <Button variant="ghost" size="sm" className="text-slate-500" title="Hide it from your list (on this browser)" onClick={() => { dismiss(`doc:${d._id}`); setFocusId(''); }}>
-                  <EyeOff className="mr-1 h-4 w-4"/>Hide
+              {deletable && (
+                <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50 hover:text-red-700" disabled={busy} onClick={() => setToDelete(d)}>
+                  <Trash2 className="mr-1 h-4 w-4"/>Delete
                 </Button>
               )}
               <Button variant="outline" size="sm" onClick={() => setDetailDoc(d)}><Eye className="mr-1 h-4 w-4"/>Full details</Button>
@@ -800,6 +816,11 @@ export default function DispatchPage({ mode = 'dispatch' }) {
           {d.correctionOpen && d.correctionNote && (
             <div className="rounded-xl border border-orange-200 bg-orange-50/70 px-3.5 py-2.5 text-sm text-orange-900">
               <b>Correction:</b> {d.correctionNote} <span className="text-orange-700">· sent back {fmtDt(d.correctionSentAt)}{d.correctionCount > 1 ? ` · ${d.correctionCount} times` : ''}</span>
+            </div>
+          )}
+          {d.status === 'Deleted' && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+              Deleted {fmtFull(d.deletedAt)}{d.deletedBy?.name ? ` by ${d.deletedBy.name}` : ''}{d.deletedFromStatus ? ` · was ${whereText({ ...d, status: d.deletedFromStatus }).toLowerCase()}` : ''}
             </div>
           )}
           {d.status === 'Closed' && (
@@ -864,6 +885,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
           {stage === 'dispatched' && (d.status === 'Dispatched'
             ? <Button className="h-11 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => centreReceived([d])}><CheckCircle2 className="mr-2 h-4 w-4"/>Received by centre</Button>
             : <p className="text-sm font-medium text-emerald-700">Received by the centre {fmtDt(lastAt(d, 'Delivered'))}.</p>)}
+          {stage === 'deleted' && <p className="text-sm text-slate-600">Deleted from Dispatch — it will not be couriered. Its history and payment are kept here for the record.</p>}
           {stage === 'closed' && <Button className="h-11" disabled={busy} onClick={() => reopen([d])}><RotateCcw className="mr-2 h-4 w-4"/>Reopen — back to {whereText({ ...d, status: d.closedFromStatus || 'Sent_To_University' }).toLowerCase()}</Button>}
         </div>
 
@@ -988,6 +1010,25 @@ export default function DispatchPage({ mode = 'dispatch' }) {
       </div>
 
       {detailDoc && <DocDetailModal doc={detailDoc} onClose={() => setDetailDoc(null)}/>}
+
+      <AlertDialog open={!!toDelete} onOpenChange={open => { if (!open) setToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this request?</AlertDialogTitle>
+            <AlertDialogDescription>
+              <b>{toDelete?.name}</b>{toDelete?.student?.name ? ` — ${toDelete.student.name}` : ''}{toDelete?.center?.name ? ` · ${toDelete.center.name}` : ''} will
+              leave {toDelete?.status === 'Payment_Verified' ? 'Ready to dispatch and will not be couriered' : 'Dispatched'}. It moves to
+              the Deleted tab with its history and payment. The counselor is told.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 text-white hover:bg-red-700" onClick={() => { const d = toDelete; setToDelete(null); if (d) deleteDoc(d); }}>
+              <Trash2 className="mr-1.5 h-4 w-4"/>Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

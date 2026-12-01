@@ -191,6 +191,7 @@ export const docsApi = {
   correctionChecked: (data)     => request('/documents/correction-checked', { method: 'POST', body: JSON.stringify(data) }),
   sendForCorrection: (data)     => request('/documents/send-for-correction', { method: 'POST', body: JSON.stringify(data) }),
   reopenRequests: (data)        => request('/documents/reopen', { method: 'POST', body: JSON.stringify(data) }),
+  dispatchDelete: (id)          => request(`/documents/${id}/dispatch-delete`, { method: 'PATCH' }),
   // marksheets not in the New Inventory: the Inventory team asks the university { ids } -> { requested, failed }
   requestFromUniversity: (data) => request('/documents/request-from-university', { method: 'POST', body: JSON.stringify(data) }),
   uploadScan:     (id, fd)      => uploadRequest(`/documents/${id}/upload-scan`, 'PATCH', fd),

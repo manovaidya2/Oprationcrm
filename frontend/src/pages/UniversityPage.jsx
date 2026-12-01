@@ -28,6 +28,7 @@ const DOC_STATUS = {
   Dispatched:           { label:'Dispatched to Center',color:'bg-emerald-100 text-emerald-700',dot:'bg-emerald-500' },
   Delivered:            { label:'Delivered',           color:'bg-emerald-100 text-emerald-700',dot:'bg-emerald-600' },
   Closed:               { label:'Closed',              color:'bg-slate-200 text-slate-600',    dot:'bg-slate-400' },
+  Deleted:              { label:'Deleted',             color:'bg-red-100 text-red-700',        dot:'bg-red-500' },
 };
 
 // All statuses AFTER university has dispatched — used to keep records in history

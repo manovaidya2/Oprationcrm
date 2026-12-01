@@ -259,7 +259,7 @@ exports.list = asyncHandler(async (req, res) => {
       'Accountant_Received', 'Counselor_Received', 'Center_Notified',
       'Payment_Submitted', 'Payment_Verified', 'Dispatched', 'Delivered'
     ] };
-    if (role === 'Dispatch')   filter.status = { $in: ['Payment_Verified','Dispatched','Delivered'] };
+    if (role === 'Dispatch')   filter.status = { $in: ['Payment_Verified','Dispatched','Delivered','Deleted'] };
     if (role === 'Inventory')  filter.status = { $in: ['Sent_To_University','University_Dispatched','Dispatch_Received','Scanned','Counselor_Received','Center_Notified','Payment_Submitted','Payment_Verified','Dispatched','Delivered','Closed'] };
   }
 
@@ -274,6 +274,7 @@ exports.list = asyncHandler(async (req, res) => {
     .populate('statusHistory.changedBy', 'name role')
     .populate('urgentMarkedBy', 'name role')
     .populate('closedBy', 'name role')
+    .populate('deletedBy', 'name role')
     .sort('-createdAt')
     .lean();
 
@@ -1422,6 +1423,30 @@ exports.dispatchToCenter = asyncHandler(async (req, res) => {
   res.json(doc);
 });
 
+
+// PATCH /documents/:id/dispatch-delete — Dispatch deletes a request from its page (after confirming).
+// Nothing is erased: the request moves to status 'Deleted' with its history and payments (the accounts
+// still show its fee) and is listed under Dispatch's Deleted tab. It is not couriered any more.
+const DISPATCH_DELETABLE = ['Payment_Verified', 'Dispatched', 'Delivered'];
+exports.dispatchDelete = asyncHandler(async (req, res) => {
+  const doc = await loadDoc(req.params.id);
+  if (doc.status === 'Deleted') { const e = new Error('Already deleted'); e.status = 400; throw e; }
+  if (!DISPATCH_DELETABLE.includes(doc.status)) { const e = new Error('Only documents on the Dispatch page can be deleted here'); e.status = 400; throw e; }
+  const was = doc.status;
+  doc.deletedFromStatus = was;
+  doc.deletedAt = new Date();
+  doc.deletedBy = req.user._id;
+  const WAS = { Payment_Verified: 'ready to dispatch', Dispatched: 'dispatched', Delivered: 'received by the centre' };
+  pushHistory(doc, 'Deleted', req.user, `Deleted by ${req.user.role} (was ${WAS[was]})`);
+  await doc.save();
+
+  await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center?._id || doc.center }, {
+    message: `"${doc.name}" - Student: ${doc.student?.name || ''}${doc.student?.enrollmentNumber ? ` (${doc.student.enrollmentNumber})` : ''} was deleted by Dispatch${was === 'Payment_Verified' ? ' - it will not be couriered' : ''}`,
+    type: 'general', documentId: doc._id,
+  });
+  await audit('doc_deleted', 'StudentDocument', doc._id, req.user, { from: was }, `Deleted from Dispatch: ${doc.name}`);
+  res.json(doc);
+});
 
 exports.centerConfirmDelivery = asyncHandler(async (req, res) => {
   const doc = await loadDoc(req.params.id);

@@ -8,6 +8,7 @@ import {
   ScrollText, MessageSquareWarning,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
@@ -331,6 +332,9 @@ export function AppLayout() {
           </button>
           <div className="flex-1" />
 
+          {/* Light / dark mode, for every role */}
+          <ThemeToggle />
+
           {/* Notifications */}
           <div className="relative">
             <button className="relative p-2 rounded-lg hover:bg-accent" onClick={() => setShowNotifs(p => !p)}>
@@ -359,7 +363,7 @@ export function AppLayout() {
                   {notifs.length === 0 ? (
                     <div className="py-8 text-center text-sm text-muted-foreground">No notifications</div>
                   ) : notifs.slice(0, 20).map(n => (
-                    <div key={n._id} className={cn('px-4 py-3 text-sm border-b last:border-0 flex items-start gap-2', !n.read && 'bg-blue-50 dark:bg-blue-950/20')}>
+                    <div key={n._id} className={cn('px-4 py-3 text-sm border-b last:border-0 flex items-start gap-2', !n.read && 'bg-blue-50')}>
                       <div className="flex-1 min-w-0">
                         <div className={cn(!n.read && 'font-medium')}>{n.message}</div>
                         <div className="text-xs text-muted-foreground mt-0.5">

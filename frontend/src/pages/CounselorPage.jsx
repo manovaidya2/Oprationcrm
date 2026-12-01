@@ -182,6 +182,7 @@ const DOC_COLORS = {
   Dispatched:         'bg-teal-50 text-teal-700 border border-teal-200',
   Delivered:          'bg-emerald-50 text-emerald-700 border border-emerald-200',
   Closed:             'bg-slate-100 text-slate-600 border border-slate-300',
+  Deleted:            'bg-red-50 text-red-700 border border-red-200',
 };
 
 // ── Reusable InfoRow ──────────────────────────────────────────
