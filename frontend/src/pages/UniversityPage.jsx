@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { toast } from 'sonner';
 import { studentsApi, docsApi } from '@/lib/api';
 import { requestSection } from '@/lib/documentOptions';
+import { useLiveRefresh } from '@/lib/realtime';
 
 const fmtDt  = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
 const fmtFull= d => d ? new Date(d).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}) : '—';
@@ -267,9 +268,9 @@ export default function UniversityPage() {
   const [urgentSection, setUrgentSection] = useState('');
   const [now] = useState(() => Date.now());   // for "waiting N days"   // Urgent tab filter: '' (all) | 'Marksheet' | 'Other'
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet) => {   // quiet: a live refresh, no spinner
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const [s, d] = await Promise.all([studentsApi.getAll(), docsApi.list({ all: '1' })]);
       setPending(s.filter(x => x.applicationStatus === 'Sent_To_University'));
       setEnrolled(s.filter(x => x.applicationStatus === 'Enrolled'));
@@ -279,6 +280,8 @@ export default function UniversityPage() {
     } catch { toast.error('Failed to load'); } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // live: an admission sent to the university, a document requested / marked received / urgent… shows at once
+  useLiveRefresh(['students', 'documents'], () => load(true));
 
   async function assignEnrollment() {
     if (!enrNum.trim()) return toast.error('Enrollment number required');

@@ -14,8 +14,8 @@ const TOPICS = [
   { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries'), roles: ['Admin', 'Counselor', 'ViewerCounselor'] },
   { topic: 'payments', test: p => /^\/api\/(payments|payment-installments)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
   // an admission changed: submitted, approved, changes requested, edited… (centre panel, counselor pages)
-  { topic: 'students', test: p => /^\/api\/students(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
-  { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor'] },
+  { topic: 'students', test: p => /^\/api\/students(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant', 'University'] },
+  { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor', 'University'] },
 ];
 
 function initRealtime(httpServer) {
