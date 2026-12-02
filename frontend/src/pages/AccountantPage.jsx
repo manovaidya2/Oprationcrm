@@ -92,36 +92,46 @@ function UtrDuplicateWarning({ tx }) {
 }
 
 // Full payment detail display
+const ROLE_NAME = { AdmissionMarker: 'Admission Marker', ViewerCounselor: 'Viewer Counselor', PaymentCoordinator: 'Payment Coordinator' };
+const roleName = r => ROLE_NAME[r] || r;
+
+// One payment, said once: "₹10,000 paid by UPI to <account> on 02 Dec 2026", then its references and who handled it
 function PaymentInfo({ tx, className = '' }) {
   if (!tx) return null;
   const isUPI  = tx.mode === 'UPI';
   const isBank = tx.mode === 'Bank Transfer';
+  const refs = [
+    isUPI && tx.upiId && ['UPI ID', tx.upiId],
+    tx.utrRef && ['UTR', tx.utrRef, true],
+    isBank && tx.bankName && ['Bank', tx.bankName],
+    isBank && tx.accountHolder && ['Account holder', tx.accountHolder],
+    isBank && tx.accountNumber && ['Account no.', tx.accountNumber],
+    isBank && tx.ifscCode && ['IFSC', tx.ifscCode],
+  ].filter(Boolean);
+  const people = [
+    tx.recordedBy?.name && <>Recorded by <b>{tx.recordedBy.name}</b>{tx.recordedBy.role ? ` (${roleName(tx.recordedBy.role)})` : ''}</>,
+    tx.counselorReviewedBy?.name && <>forwarded by counselor <b>{tx.counselorReviewedBy.name}</b></>,
+    tx.verifiedBy?.name && <>verified by <b>{tx.verifiedBy.name}</b>{tx.verifiedBy.role ? ` (${roleName(tx.verifiedBy.role)})` : ''}</>,
+  ].filter(Boolean);
   return (
-    <div className={`space-y-0.5 ${className}`}>
-      <div className="flex items-center gap-2 flex-wrap">
+    <div className={`min-w-0 space-y-0.5 ${className}`}>
+      <div className="text-sm leading-6">
         <span className="font-semibold text-emerald-700">{fmt(tx.amount)}</span>
-        {tx.mode && <span className="text-xs bg-muted px-1.5 py-0.5 rounded font-medium">via {tx.mode}</span>}
-        {tx.paidToAccountLabel && <span className="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded font-medium">→ {tx.paidToAccountLabel}</span>}
-        {tx.paidAt && <span className="text-xs text-muted-foreground">{fmtD(tx.paidAt)}</span>}
+        <span className="text-muted-foreground"> paid{tx.mode ? ` by ${tx.mode}` : ''}</span>
+        {tx.paidToAccountLabel && <><span className="text-muted-foreground"> to </span><span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700">{tx.paidToAccountLabel}</span></>}
+        {tx.paidAt && <span className="text-muted-foreground"> on {fmtD(tx.paidAt)}</span>}
       </div>
-      {isUPI && tx.upiId    && <div className="text-xs text-muted-foreground">UPI ID: <b>{tx.upiId}</b></div>}
-      {tx.utrRef             && <div className="text-xs text-muted-foreground">UTR: <b className="font-mono">{tx.utrRef}</b></div>}
-      {isBank && tx.bankName      && <div className="text-xs text-muted-foreground">Bank: <b>{tx.bankName}</b></div>}
-      {isBank && tx.accountHolder  && <div className="text-xs text-muted-foreground">Account Holder: <b>{tx.accountHolder}</b></div>}
-      {isBank && tx.accountNumber  && <div className="text-xs text-muted-foreground">Account No: <b>{tx.accountNumber}</b></div>}
-      {isBank && tx.ifscCode       && <div className="text-xs text-muted-foreground">IFSC: <b>{tx.ifscCode}</b></div>}
-      {tx.note && <div className="text-xs text-muted-foreground">Note: {tx.note}</div>}
-      {tx.source === 'Center Monthly Settlement' && <div className="text-xs font-semibold text-indigo-700">Monthly Centre Settlement: {tx.settlementMonth}</div>}
-      {tx.recordedBy?.name && <div className="text-xs text-muted-foreground">Recorded by: <b>{tx.recordedBy.name}</b> ({tx.recordedBy.role})</div>}
-      {tx.counselorReviewedBy?.name && <div className="text-xs text-muted-foreground">Forwarded by counselor: <b>{tx.counselorReviewedBy.name}</b></div>}
-      {tx.verifiedBy?.name && <div className="text-xs text-muted-foreground">Settled/verified by: <b>{tx.verifiedBy.name}</b> ({tx.verifiedBy.role})</div>}
-      <UtrDuplicateWarning tx={tx}/>
-      {tx.paidToAccountLabel && (
-        <div className="mt-1 bg-indigo-50 border border-indigo-200 rounded px-2.5 py-1.5">
-          <span className="text-xs font-bold text-indigo-500 uppercase tracking-wider mr-1.5">Paid To</span>
-          <span className="text-xs font-semibold text-indigo-800">{tx.paidToAccountLabel}</span>
+      {refs.length > 0 && (
+        <div className="text-xs text-muted-foreground">
+          {refs.map(([label, value, mono], i) => <span key={label}>{i > 0 && ' · '}{label}: <b className={mono ? 'font-mono' : ''}>{value}</b></span>)}
         </div>
       )}
+      {tx.note && <div className="text-xs text-muted-foreground">Note: {tx.note}</div>}
+      {tx.source === 'Center Monthly Settlement' && <div className="text-xs font-semibold text-indigo-700">Monthly Centre Settlement: {tx.settlementMonth}</div>}
+      {people.length > 0 && (
+        <div className="text-xs text-muted-foreground">{people.map((p, i) => <span key={i}>{i > 0 && ', '}{p}</span>)}</div>
+      )}
+      <UtrDuplicateWarning tx={tx}/>
     </div>
   );
 }
@@ -250,13 +260,14 @@ function StudentDetailModal({ student, onClose }) {
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-muted-foreground">Payment History:</p>
                     {[...payment.transactions].reverse().map(tx=>(
-                      <div key={tx._id} className="text-xs flex gap-2 bg-muted/30 rounded px-2 py-1.5 items-center flex-wrap">
-                        <span className="font-medium text-emerald-700">{fmt(tx.amount)}</span>
-                        <PaymentInfo tx={tx} className="contents"/>
-                        <span className="ml-auto">{fmtD(tx.paidAt)}</span>
-                        {tx.verificationStatus==='verified'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Verified</span>}
-                        {tx.verificationStatus==='rejected'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">✗ Rejected</span>}
-                        {tx.verificationStatus==='pending_accountant'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Pending</span>}
+                      <div key={tx._id} className="flex items-start justify-between gap-3 rounded bg-muted/30 px-2.5 py-2">
+                        <PaymentInfo tx={tx}/>
+                        <span className="shrink-0">
+                          {tx.verificationStatus==='verified'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Verified</span>}
+                          {tx.verificationStatus==='rejected'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">✗ Rejected</span>}
+                          {tx.verificationStatus==='pending_accountant'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">Pending verification</span>}
+                          {tx.verificationStatus==='pending_counselor'&&<span className="text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">With counselor</span>}
+                        </span>
                       </div>
                     ))}
                   </div>
