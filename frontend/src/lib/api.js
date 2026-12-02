@@ -240,6 +240,14 @@ export const paymentQueriesApi = {
   create:    (data)            => request('/payment-queries', { method: 'POST', body: JSON.stringify(data) }),   // { studentId, message }
   addUpdate: (id, text)        => request(`/payment-queries/${id}/updates`, { method: 'POST', body: JSON.stringify({ text }) }),
   close:     (id, note)        => request(`/payment-queries/${id}/close`, { method: 'POST', body: JSON.stringify({ confirm: true, note }) }),
+  attachBill: (id, billId)     => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId }) }),
+};
+
+// a student's billing from the Admission Timeline: what is due, bills to send with a payment query
+export const studentBillingApi = {
+  get:        (studentId)       => request(`/student-billing/${studentId}`),
+  createBill: (studentId, data) => request(`/student-billing/${studentId}/bills`, { method: 'POST', body: JSON.stringify(data || {}) }),
+  bill:       (id)              => request(`/student-bills/${id}`),
 };
 
 export const chatApi = {

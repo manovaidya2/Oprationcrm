@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const PaymentQuery = require('../models/PaymentQuery');
 const Student = require('../models/Student');
 const Payment = require('../models/Payment');
+const StudentBill = require('../models/StudentBill');
 const { audit, notify } = require('../utils/helpers');
 const { feeSummary, myCentres, assertStudentInScope, viewersByCentre } = require('./marksheetRequest.controller');
 
@@ -12,6 +13,19 @@ const { feeSummary, myCentres, assertStudentInScope, viewersByCentre } = require
 const isId = v => mongoose.isValidObjectId(v);
 const fail = (status, message) => { const e = new Error(message); e.status = status; return e; };
 const text = (v, max = 1000) => String(v || '').trim().slice(0, max);
+const rupees = v => `₹${(Number(v) || 0).toLocaleString('en-IN')}`;
+// "Ravi Kumar (EN-1 · BA 2024) · Sunrise Study Centre"
+const whoText = (student, centre) => `${student.name}${[student.enrollmentNumber, [student.courseName, student.courseYear].filter(Boolean).join(' ')].filter(Boolean).length
+  ? ` (${[student.enrollmentNumber, [student.courseName, student.courseYear].filter(Boolean).join(' ')].filter(Boolean).join(' · ')})` : ''} · ${centre?.name || ''}`;
+const billText = bill => `Bill ${bill.billNo}: ${rupees(bill.grandDue)} due${bill.docDue > 0 ? ` (course fee ${rupees(bill.course?.due)} + document charges ${rupees(bill.docDue)})` : ''}`;
+
+// a bill of this student, given by id
+async function billFor(billId, student) {
+  if (!isId(billId)) throw fail(400, 'Bill not found');
+  const bill = await StudentBill.findById(billId);
+  if (!bill || String(bill.student) !== String(student._id)) throw fail(400, 'That bill is not for this student');
+  return bill;
+}
 
 // which queries a login sees: Admin all; a Viewer Counselor its centres'; a counselor its own and its centres'
 async function scopeFilter(user) {   // (also used for the sidebar badge)
@@ -32,7 +46,9 @@ const populated = q => q
   .populate('student', 'name enrollmentNumber courseName courseYear phone')
   .populate('center', 'name city')
   .populate('raisedBy', 'name role')
+  .populate('bill', 'billNo grandDue course.due docDue createdAt')
   .populate('updates.by', 'name role')
+  .populate('updates.bill', 'billNo grandDue createdAt')
   .populate('closedBy', 'name role');
 
 async function withFees(queries) {
@@ -67,28 +83,34 @@ exports.list = asyncHandler(async (req, res) => {
   res.json({ queries: await withFees(queries), counts });
 });
 
-// POST /payment-queries { studentId, message } — the counselor raises one (one open query per student)
+// POST /payment-queries { studentId, message, billId? } — the counselor raises one (a student can have several open),
+// with a bill from the Admission Timeline attached or without one
 exports.create = asyncHandler(async (req, res) => {
   if (!isId(req.body.studentId)) throw fail(400, 'Choose the student');
-  const student = await Student.findById(req.body.studentId).select('name enrollmentNumber center counselor').populate('center', 'name');
+  const student = await Student.findById(req.body.studentId).select('name enrollmentNumber courseName courseYear center counselor').populate('center', 'name');
   await assertStudentInScope(req.user, student);
   if (!student.center) throw fail(400, 'The student has no centre');
   const fee = feeSummary(await Payment.findOne({ student: student._id }).lean());
-  if (!(fee.dueAmount > 0)) throw fail(400, 'The course fee is fully paid — nothing to ask for');
-  if (await PaymentQuery.exists({ student: student._id, status: 'Open' })) throw fail(409, `A payment query for ${student.name} is already open`);
+  const bill = req.body.billId ? await billFor(req.body.billId, student) : null;
+  if (bill ? !(bill.grandDue > 0) : !(fee.dueAmount > 0)) throw fail(400, bill ? 'Nothing is due on this bill' : 'The course fee is fully paid — nothing to ask for');
   const viewers = (await viewersByCentre([String(student.center._id)])).get(String(student.center._id)) || [];
   if (!viewers.length) throw fail(400, `No Viewer Counselor is assigned to ${student.center.name} — ask Admin to assign one`);
 
-  const message = text(req.body.message) || 'Course fee has not come in — please talk to the centre and get it paid.';
+  const message = text(req.body.message) || (bill
+    ? `${whoText(student, student.center)} — ${billText(bill)}. Please talk to the centre and get it paid.`
+    : 'Course fee has not come in — please talk to the centre and get it paid.');
   const query = await PaymentQuery.create({
-    student: student._id, center: student.center._id, raisedBy: req.user._id, message,
+    student: student._id, center: student.center._id, raisedBy: req.user._id, message, bill: bill?._id,
     feeAtRaise: { netFee: fee.netFee, paidAmount: fee.paidAmount, dueAmount: fee.dueAmount },
   });
+  if (bill) { bill.query = query._id; await bill.save(); }
   await notify(viewers.map(v => v._id), {
-    message: `Payment query from ${req.user.name || 'a counselor'}: ${student.name} (${student.center.name}) — ₹${fee.dueAmount.toLocaleString('en-IN')} course fee due. ${message}`,
+    message: bill
+      ? `Payment query from ${req.user.name || 'a counselor'}: ${whoText(student, student.center)} — ${billText(bill)}.${message.includes(bill.billNo) ? '' : ` ${message}`}`
+      : `Payment query from ${req.user.name || 'a counselor'}: ${student.name} (${student.center.name}) — ₹${fee.dueAmount.toLocaleString('en-IN')} course fee due. ${message}`,
     type: 'payment_query', studentId: student._id,
   });
-  await audit('payment_query_raised', 'Student', student._id, req.user, { queryId: query._id, due: fee.dueAmount }, `Payment query raised: ${student.name}`);
+  await audit('payment_query_raised', 'Student', student._id, req.user, { queryId: query._id, due: bill ? bill.grandDue : fee.dueAmount, billNo: bill?.billNo }, `Payment query raised: ${student.name}`);
   const [out] = await withFees([await populated(PaymentQuery.findById(query._id)).lean()]);
   res.status(201).json(out);
 });
@@ -103,6 +125,24 @@ exports.addUpdate = asyncHandler(async (req, res) => {
   await query.save();
   const student = await Student.findById(query.student).select('name').lean();
   await tellOthers(query, req.user, `Payment query update (${student?.name || ''}) from ${req.user.name || req.user.role}: ${t}`);
+  const [out] = await withFees([await populated(PaymentQuery.findById(query._id)).lean()]);
+  res.json(out);
+});
+
+// POST /payment-queries/:id/bill { billId } — the counselor attaches a newer bill to the open query
+exports.attachBill = asyncHandler(async (req, res) => {
+  const query = await loadInScope(req);
+  if (query.status !== 'Open') throw fail(400, 'This query is closed');
+  const student = await Student.findById(query.student).select('name enrollmentNumber courseName courseYear center').populate('center', 'name');
+  const bill = await billFor(req.body.billId, student);
+  if (String(query.bill || '') === String(bill._id)) throw fail(400, `Bill ${bill.billNo} is already on this query`);
+  query.bill = bill._id;
+  query.updates.push({ by: req.user._id, at: new Date(), text: `${billText(bill)} — new bill attached`, bill: bill._id });
+  await query.save();
+  bill.query = query._id;
+  await bill.save();
+  await tellOthers(query, req.user, `New bill on the payment query: ${whoText(student, student.center)} — ${billText(bill)}`);
+  await audit('payment_query_bill', 'Student', query.student, req.user, { queryId: query._id, billNo: bill.billNo }, `Bill ${bill.billNo} attached: ${student.name}`);
   const [out] = await withFees([await populated(PaymentQuery.findById(query._id)).lean()]);
   res.json(out);
 });

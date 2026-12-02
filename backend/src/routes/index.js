@@ -21,6 +21,7 @@ const newInvC = require('../controllers/newInventory.controller');
 const marksheetReqC = require('../controllers/marksheetRequest.controller');
 const payQueryC = require('../controllers/paymentQuery.controller');
 const navCountsC = require('../controllers/navCounts.controller');
+const studentBillC = require('../controllers/studentBill.controller');
 
 // ── Validation schemas ───────────────────────────────────────
 const loginSchema     = z.object({ email: z.string().email(), password: z.string().min(1) });
@@ -218,6 +219,11 @@ router.get  ('/payment-queries',            protect, requireRole('Admin','Counse
 router.post ('/payment-queries',            protect, requireRole('Admin','Counselor'), payQueryC.create);
 router.post ('/payment-queries/:id/updates', protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.addUpdate);
 router.post ('/payment-queries/:id/close',  protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.close);
+router.post ('/payment-queries/:id/bill',   protect, requireRole('Admin','Counselor'), payQueryC.attachBill);
+// a student's billing from the Admission Timeline: what is due, bills (sent with payment queries)
+router.get  ('/student-billing/:studentId',       protect, requireRole('Admin','Counselor'), studentBillC.statement);
+router.post ('/student-billing/:studentId/bills', protect, requireRole('Admin','Counselor'), studentBillC.createBill);
+router.get  ('/student-bills/:id',                protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), studentBillC.getBill);
 
 // what is open on each work page of this login (sidebar badges)
 router.get  ('/nav-counts',                 protect, navCountsC.counts);

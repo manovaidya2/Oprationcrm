@@ -78,7 +78,8 @@ function summarizeDocuments(docs = []) {
     docTotalAmount += chargeFee;
 
     let docPaid = 0;
-    const docPayments = (doc.payments || []).map(payment => {
+    // payments still waiting for verification are not in the ledger
+    const docPayments = (doc.payments || []).filter(payment => payment.verified).map(payment => {
       const amount = Number(payment.amount || 0);
       const verified = Boolean(payment.verified);
       if (verified) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Loader2, MessageSquareWarning, Search, Send } from 'lucide-react';
+import { CheckCircle2, FileText, Loader2, MessageSquareWarning, Search, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,6 +10,7 @@ import { paymentQueriesApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
+import { openBill } from '@/lib/billPrint';
 
 // Payment queries: a counselor asks the centre's Viewer Counselor to get a student's course fee from the centre.
 // Both sides write what happened; it is closed once confirmed (e.g. the centre has paid).
@@ -124,6 +125,14 @@ export default function PaymentQueriesPage() {
                 </div>
 
                 {x.message && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{x.message}</p>}
+                {x.bill && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm">
+                    <FileText className="h-4 w-4 text-indigo-600"/>
+                    <span className="font-semibold text-indigo-900">Bill {x.bill.billNo}</span>
+                    <span className="text-indigo-800">{money(x.bill.grandDue)} due{x.bill.docDue > 0 ? ` (course fee ${money(x.bill.course?.due)} + documents ${money(x.bill.docDue)})` : ''} · {fmtDt(x.bill.createdAt)}</span>
+                    <Button variant="outline" size="sm" className="ml-auto h-8 bg-white" onClick={() => openBill(x.bill._id)}>Open bill</Button>
+                  </div>
+                )}
 
                 {x.updates?.length > 0 && (
                   <ol className="mt-3 space-y-2 border-l-2 border-slate-200 pl-3">
@@ -131,7 +140,7 @@ export default function PaymentQueriesPage() {
                       <li key={u._id} className="text-sm">
                         <span className="font-semibold text-slate-800">{u.by?.name || '—'}</span>
                         <span className="text-xs text-slate-500"> · {fmtFull(u.at)}</span>
-                        <div className="text-slate-700">{u.text}</div>
+                        <div className="text-slate-700">{u.text}{u.bill && <button type="button" className="ml-2 text-xs font-semibold text-indigo-600 hover:underline" onClick={() => openBill(u.bill._id)}>Open {u.bill.billNo}</button>}</div>
                       </li>
                     ))}
                   </ol>

@@ -7,6 +7,7 @@ const updateSchema = new mongoose.Schema({
   by:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   at:   { type: Date, default: Date.now },
   text: { type: String, trim: true, maxlength: 1000 },
+  bill: { type: mongoose.Schema.Types.ObjectId, ref: 'StudentBill' },   // a bill attached with this update
 }, { _id: true });
 
 const paymentQuerySchema = new mongoose.Schema({
@@ -20,6 +21,8 @@ const paymentQuerySchema = new mongoose.Schema({
     paidAmount: { type: Number, default: 0 },
     dueAmount:  { type: Number, default: 0 },
   },
+  // the bill sent with it (made from the Admission Timeline); a newer bill attached later replaces it here
+  bill:      { type: mongoose.Schema.Types.ObjectId, ref: 'StudentBill' },
   status:    { type: String, enum: ['Open', 'Closed'], default: 'Open' },
   updates:   [updateSchema],
   closedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

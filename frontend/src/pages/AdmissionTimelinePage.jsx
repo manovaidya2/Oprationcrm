@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { centersApi, paymentAccountsApi, studentsApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { AdmissionTimeline } from '@/components/AdmissionTimeline';
+import { StudentBillingDialog } from '@/components/StudentBillingDialog';
 
 const fmtAmt = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
@@ -327,6 +328,9 @@ export default function AdmissionTimelinePage() {
   const { user } = useAuth();
   const allCentres = ['Admin', 'Accountant'].includes(user?.role);
   const canRestore = ['Admin', 'Counselor', 'Accountant'].includes(user?.role);
+  // a counselor (or Admin) clicks a student on the timeline: their billing opens here (bill + payment query)
+  const canBill = ['Admin', 'Counselor'].includes(user?.role);
+  const [billingId, setBillingId] = useState('');
   const canConfirm = ['Admin', 'Counselor', 'Accountant'].includes(user?.role);
   const [centers, setCenters] = useState([]);
   const [centerId, setCenterId] = useState('all');
@@ -410,7 +414,8 @@ export default function AdmissionTimelinePage() {
           <TabsTrigger value="history"><History className="mr-1.5 h-3.5 w-3.5"/>History</TabsTrigger>
         </TabsList>
         <TabsContent value="timeline" className="mt-4">
-          <AdmissionTimeline rows={rows} loading={loading} showCentre onOpen={openStudent} autoCancelFrom={data.autoCancelFrom}/>
+          {canBill && <p className="mb-2 text-xs text-slate-500">Click a student to open their billing — make a bill of what is due and send it to the centre's Viewer Counselor.</p>}
+          <AdmissionTimeline rows={rows} loading={loading} showCentre onOpen={canBill ? r => setBillingId(String(r._id)) : openStudent} autoCancelFrom={data.autoCancelFrom}/>
         </TabsContent>
         <TabsContent value="cancelled" className="mt-4">
           {loading
@@ -438,6 +443,7 @@ export default function AdmissionTimelinePage() {
           onDone={() => { setConfirming(null); reload(); }}
         />
       )}
+      {billingId && <StudentBillingDialog studentId={billingId} onClose={() => setBillingId('')}/>}
       {undoing && (
         <UndoUniversityCancelDialog
           student={undoing}
