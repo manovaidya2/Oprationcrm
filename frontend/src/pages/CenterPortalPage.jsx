@@ -31,7 +31,7 @@ const fmtDt = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',mon
 const MODES = ['UPI', 'Bank Transfer'];
 // Roles that can open a centre's panel and work as that centre ("switch to centre").
 // AdmissionMarker may only add admissions there: student, fee, payment and submit.
-const CENTRE_SWITCH_ROLES = ['Counselor', 'ViewerCounselor', 'PaymentCoordinator', 'AdmissionMarker'];
+const CENTRE_SWITCH_ROLES = ['Counselor', 'PaymentCoordinator', 'AdmissionMarker'];   // not the Viewer Counselor
 
 const blankInstallment = (n = 1) => ({ installmentNumber: n, paymentDate: '', amount: '', reasonOrRequirement: '' });
 

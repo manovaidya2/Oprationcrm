@@ -56,11 +56,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const switchToCenter = useCallback((center) => {
-    if (!center) return;
+    if (!center || user?.role === 'ViewerCounselor') return;   // a Viewer Counselor does not switch into a centre panel
     const next = { _id: center._id, name: center.name || center.organisationName || 'Center' };
     sessionStorage.setItem('crm_switched_center', JSON.stringify(next));
     setSwitchedCenter(next);
-  }, []);
+  }, [user]);
 
   const switchBackToCounselor = useCallback(() => {
     sessionStorage.removeItem('crm_switched_center');

@@ -68,7 +68,8 @@ const ROLE_ALLOWED = {
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
   AdmissionMarker: ['/admissions', '/center', '/students', '/students/', '/centers', '/chat'],
   Counselor:  ['/admission-timeline', '/counselor', '/request-marksheets', '/payment-queries', '/center', '/students', '/centers', '/dashboard', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
-  ViewerCounselor: ['/admission-timeline', '/counselor', '/payment-queries', '/center', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
+  // no '/center': a Viewer Counselor does not switch into a centre panel
+  ViewerCounselor: ['/admission-timeline', '/counselor', '/payment-queries', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
 };
 
 function ProtectedRoute({ children }) {

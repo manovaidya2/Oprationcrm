@@ -1212,13 +1212,15 @@ export default function CounselorPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">{isViewerCounselor ? 'Viewer Counselor Dashboard' : 'Counselor Dashboard'}</h1>
-          <p className="text-xs text-slate-400 mt-0.5">{isViewerCounselor ? 'View assigned center activity and switch to center view when needed' : 'Manage applications, documents and center activity'}</p>
+          <p className="text-xs text-slate-400 mt-0.5">{isViewerCounselor ? 'View assigned center activity' : 'Manage applications, documents and center activity'}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={()=>setCenterSwitchOpen(true)}
-            className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 gap-1.5">
-            <Building2 className="h-4 w-4"/>Switch Center
-          </Button>
+          {!isViewerCounselor && (   // a Viewer Counselor does not switch into a centre panel
+            <Button variant="outline" size="sm" onClick={()=>setCenterSwitchOpen(true)}
+              className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 gap-1.5">
+              <Building2 className="h-4 w-4"/>Switch Center
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={load} disabled={loading}
             className="border-slate-200 text-slate-600 hover:bg-slate-50 gap-1.5">
             {loading ? <Loader2 className="h-4 w-4 animate-spin"/> : <RefreshCw className="h-4 w-4"/>}
