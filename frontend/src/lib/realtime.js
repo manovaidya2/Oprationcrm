@@ -36,15 +36,18 @@ export function onRealtime(event, handler) {
 }
 
 // A page refreshes itself (quietly) when data it shows changes anywhere — another login, another tab.
-export function useLiveRefresh(topics, refresh) {
+// accept(msg) (optional): skip changes the page does not show, e.g. msg.studentId of another student.
+export function useLiveRefresh(topics, refresh, accept) {
   const ref = useRef(refresh);
-  useEffect(() => { ref.current = refresh; });
+  const acceptRef = useRef(accept);
+  useEffect(() => { ref.current = refresh; acceptRef.current = accept; });
   const key = topics.join(',');
   useEffect(() => {
     const wanted = key.split(',');
     let timer = null;
     const off = onRealtime('changed', (msg = {}) => {
       if (!wanted.includes(msg.topic)) return;
+      if (acceptRef.current && !acceptRef.current(msg)) return;
       clearTimeout(timer);
       timer = setTimeout(() => ref.current(), 400);   // several changes at once: one refresh
     });

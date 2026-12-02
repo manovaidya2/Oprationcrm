@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { useLiveRefresh } from '@/lib/realtime';
 import { studentsApi, paymentsApi, docsApi, authApi, paymentAccountsApi, centersApi, counselorsApi, universitiesApi, newInventoryApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import StudentDocsPanel from '@/components/StudentDocsPanel';
@@ -349,9 +350,9 @@ export default function StudentDetailPage() {
       .then(([o, m]) => setAddedDocs({ Other: o || [], Marksheet: m || [] })).catch(() => {});
   }, [id, user?.role]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet) => {   // quiet: a live refresh, no spinner
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const [s, p, d, c, co, u] = await Promise.all([
         studentsApi.getOne(id),
         paymentsApi.get(id, { checkDuplicates: true }).catch(()=>null),
@@ -365,6 +366,7 @@ export default function StudentDetailPage() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  useLiveRefresh(['students', 'payments'], () => load(true), msg => !msg.studentId || msg.studentId === String(id));   // changed in another login
 
   async function saveEdit() {
     setSaving(true);

@@ -12,7 +12,9 @@ let io = null;
 // which pages show what: the topic of a changed API path, and the roles whose pages listen for it
 const TOPICS = [
   { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries'), roles: ['Admin', 'Counselor', 'ViewerCounselor'] },
-  { topic: 'payments', test: p => /^\/api\/(payments|payment-installments)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor'] },
+  { topic: 'payments', test: p => /^\/api\/(payments|payment-installments)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
+  // an admission changed: submitted, approved, changes requested, edited… (centre panel, counselor pages)
+  { topic: 'students', test: p => /^\/api\/students(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
   { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor'] },
 ];
 
@@ -50,7 +52,9 @@ function emitNotification(userIds) {
 // after a successful request that changed something: tell the roles whose pages show it
 function announceChange(path) {
   if (!io) return;
-  TOPICS.filter(t => t.test(path)).forEach(t => io.to(t.roles.map(r => `role:${r}`)).emit('changed', { topic: t.topic }));
+  // which student it was about (/api/students/:id/…, /api/payments/:studentId/…), so a page showing other students can skip it
+  const studentId = (path.match(/^\/api\/(?:students|payments)\/([a-f\d]{24})(?:\/|$)/i) || [])[1];
+  TOPICS.filter(t => t.test(path)).forEach(t => io.to(t.roles.map(r => `role:${r}`)).emit('changed', { topic: t.topic, ...(studentId ? { studentId } : {}) }));
 }
 
 // Express middleware: every successful POST / PUT / PATCH / DELETE under /api announces its change when it finishes

@@ -25,6 +25,7 @@ import { studentsApi, paymentsApi, docsApi, centersApi, counselorsApi, universit
 import { activeUniversities } from '@/lib/universities';
 import { OTHER_NAME, requestOptions, requestSection } from '@/lib/documentOptions';
 import { DocNameField } from '@/components/DocNameField';
+import { useLiveRefresh } from '@/lib/realtime';
 
 const fmt   = n => `₹${(Number(n)||0).toLocaleString('en-IN')}`;
 const fmtDt = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
@@ -1029,8 +1030,9 @@ function FeeSection({ studentId, appStatus, student }) {
     }).catch(() => {});
   }, []);
 
-  const load=useCallback(async()=>{ try{setLoading(true);setData(await paymentsApi.get(studentId, { checkDuplicates: true }));} catch{} finally{setLoading(false);} },[studentId]);
+  const load=useCallback(async(quiet)=>{ try{ if(quiet!==true) setLoading(true);setData(await paymentsApi.get(studentId, { checkDuplicates: true }));} catch{} finally{setLoading(false);} },[studentId]);
   useEffect(()=>{load();},[load]);
+  useLiveRefresh(['payments'], () => load(true), msg => !msg.studentId || msg.studentId === String(studentId));   // verified / rejected by another login
 
   const canSetFee = !isCancelled && (FEE_EDITABLE_STATUSES.includes(appStatus) || (user?.role === 'PaymentCoordinator' && isCounselorSwitch));
   const canAddPayment = !isCancelled;
@@ -2027,6 +2029,8 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
   const isCounselorSwitch = !!(CENTRE_SWITCH_ROLES.includes(user?.role) && switchedCenter?._id);
   const admissionOnly = user?.role === 'AdmissionMarker';   // admission, fee, payment and submit only
   const [s,setS]         = useState(student);
+  const [shownStudent,setShownStudent] = useState(student);
+  if (student !== shownStudent) { setShownStudent(student); setS(student); }
   // Marksheets / Other Documents the counsellor chose to show to this centre. Each tab exists only while it has something shown.
   const [shownDocs,setShownDocs] = useState({ Marksheet:[], Other:[] });
   useEffect(()=>{
@@ -2042,6 +2046,8 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
   const [form,setForm]   = useState({});
   const [saving,setSaving] = useState(false);
   const [submitOpen,setSubmitOpen] = useState(false);
+  const [leaveAsk,setLeaveAsk] = useState(false);   // "submit before going back?" for a Draft admission
+  const [draftPayments,setDraftPayments] = useState([]);   // payments recorded on it, shown in that question
 
   const [feeData,setFeeData] = useState(null);
   const [feeSaving,setFeeSaving] = useState(false);
@@ -2145,7 +2151,10 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
     setSaving(true);
     try{
       await studentsApi.submit(s._id, { universityId: uniId, actingAsCenter: isCounselorSwitch });
-      setS(p=>({...p,applicationStatus:'Submitted'}));
+      // keep the new status when the page reloads the list (the student page is shown again from the parent's copy)
+      const updated = {...s,applicationStatus:'Submitted',statusHistory:[...(s.statusHistory||[]),{status:'Submitted',at:new Date().toISOString()}]};
+      setS(updated);
+      onStudentUpdated?.(updated);
       toast.success('Application submitted to counselor!');
       setSubmitOpen(false); onRefresh();
     } catch(e){toast.error(e.message);} finally{setSaving(false);}
@@ -2178,13 +2187,25 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
   const isCancelled = s.applicationStatus === 'Cancelled';
   const canEdit   = !s.coreLocked && !isCancelled;
   const canSubmit = !isCancelled && ['Draft','Changes_Requested'].includes(s.applicationStatus);
+  // not submitted (a Draft, or changes requested and not sent again): ask before leaving, so a filled-in admission
+  // (and its payment) is not left unsubmitted by mistake
+  const goBack = () => {
+    if (!canSubmit) return onBack();
+    setDraftPayments([]);
+    setLeaveAsk(true);
+    paymentsApi.get(s._id).then(p => setDraftPayments((p?.transactions || []).filter(t => t.verificationStatus !== 'rejected'))).catch(() => {});
+  };
   const st=APP_STATUS[s.applicationStatus]||{label:s.applicationStatus,color:'bg-slate-100 text-slate-600'};
+  // submitted: shown at the top right where the Submit button was
+  const lastSubmittedAt = [...(s.statusHistory||[])].reverse().find(h => h.status === 'Submitted')?.at;
+  const showSubmitted = !canSubmit && !['Cancelled','Rejected','Accountant_Rejected','University_Rejected'].includes(s.applicationStatus)
+    && (s.applicationStatus === 'Submitted' || !!lastSubmittedAt);
 
   return (
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack} className="text-slate-500 hover:text-slate-800 hover:bg-slate-100 -ml-2">
+        <Button variant="ghost" size="sm" onClick={goBack} className="text-slate-500 hover:text-slate-800 hover:bg-slate-100 -ml-2">
           <ArrowLeft className="h-4 w-4 mr-1"/>Back
         </Button>
         <div className="flex-1">
@@ -2210,6 +2231,12 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
         </div>
         <div className="flex gap-2">
           {canEdit&&<Button variant="outline" size="sm" onClick={()=>startEdit('details')} className="border-slate-200 text-slate-600 h-8 text-xs"><Edit2 className="h-3.5 w-3.5 mr-1.5"/>Edit</Button>}
+          {showSubmitted&&(
+            <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 ring-2 ring-emerald-100"
+              title={s.applicationStatus==='Submitted' ? 'Submitted — waiting for the counselor' : 'This admission has been submitted'}>
+              <CheckCircle2 className="h-3.5 w-3.5"/>Submitted{lastSubmittedAt ? ` · ${fmtDt(lastSubmittedAt)}` : ''}
+            </span>
+          )}
           {canSubmit&&<Button size="sm" onClick={()=>setSubmitOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 h-8 text-xs"><Send className="h-3.5 w-3.5 mr-1.5"/>Submit</Button>}
           {!admissionOnly && s.applicationStatus === 'Enrolled' && s.enrollmentNumber && !s.enrollmentNumberChecked && (
             <Button size="sm" onClick={checkEnrollmentNumber} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 h-8 text-xs">
@@ -2533,6 +2560,29 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
       </Dialog>
 
       {/* Submit Dialog */}
+      <Dialog open={leaveAsk} onOpenChange={setLeaveAsk}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-800"><AlertTriangle className="h-5 w-5 text-amber-500"/>{s.applicationStatus==='Changes_Requested' ? 'Submit this admission again?' : 'Submit this admission?'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm text-slate-600">
+            {s.applicationStatus==='Changes_Requested'
+              ? <p>Changes were requested on <b className="text-slate-800">{s.name}</b>'s admission and it has <b className="text-slate-800">not been submitted again</b> — the counselor is waiting for it.</p>
+              : <p><b className="text-slate-800">{s.name}</b>'s admission is still a <b className="text-slate-800">Draft</b> — it has not been sent to the counselor yet.</p>}
+            {draftPayments.length > 0 && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+                {draftPayments.length} payment{draftPayments.length === 1 ? '' : 's'} of {fmt(draftPayments.reduce((n, t) => n + (Number(t.amount) || 0), 0))} recorded on this admission.
+              </p>
+            )}
+            <p>Do you want to submit it now?</p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setLeaveAsk(false); onBack(); }} className="border-slate-200">Go back without submitting</Button>
+            <Button onClick={() => { setLeaveAsk(false); setSubmitOpen(true); }} className="bg-indigo-600 hover:bg-indigo-700"><Send className="h-3.5 w-3.5 mr-1.5"/>Submit admission</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={submitOpen} onOpenChange={setSubmitOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="flex items-center gap-2 text-slate-800"><Send className="h-4 w-4 text-indigo-600"/>Submit to Counselor</DialogTitle></DialogHeader>
@@ -2656,17 +2706,20 @@ export default function CenterPortalPage() {
     finally { setPwdSaving(false); }
   }
 
-   const loadAll=useCallback(async()=>{
+   const loadAll=useCallback(async(quiet)=>{
     if (!centerId) { setLoading(false); return; }
     try{
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const [studs,center,counselors,tl]=await Promise.all([
         studentsApi.getAll({ centerId }),
         centerId?centersApi.getOne(centerId):Promise.resolve(null),
         counselorsApi.getAll(),
         studentsApi.admissionTimeline({ centerId }).catch(()=>({ rows: [] })),
       ]);
-      setStudents(studs.filter(s => String(s.center?._id || s.center) === String(centerId)));setCenterInfo(center);
+      const mine = studs.filter(s => String(s.center?._id || s.center) === String(centerId));
+      setStudents(mine);setCenterInfo(center);
+      // the open student page gets the fresh copy too (status changed by the counselor, submitted…)
+      setSelected(prev => { if (!prev) return prev; const fresh = mine.find(x => String(x._id) === String(prev._id)); return fresh ? { ...prev, ...fresh } : prev; });
       setTimeline(tl?.rows || []);
       setTimelineFrom(tl?.autoCancelFrom || null);
       const linked=counselors.find(c=>c.centers?.some(cx=>String(cx._id||cx)===String(centerId)));
@@ -2683,6 +2736,8 @@ export default function CenterPortalPage() {
     } catch{toast.error('Problem loading data');} finally{setLoading(false);}
   },[centerId]);
   useEffect(()=>{loadAll();},[loadAll]);
+  // live: an admission or a payment of this centre changed in another login (counselor, accountant, another tab)
+  useLiveRefresh(['students','payments'], () => loadAll(true), msg => !msg.studentId || students.some(x => String(x._id) === msg.studentId));
 
   async function deleteDraftStudent(student) {
     if (student.applicationStatus !== 'Draft') return toast.error('Only draft students can be deleted');
@@ -2720,7 +2775,7 @@ export default function CenterPortalPage() {
   if(selected) return <StudentDetail
     student={selected}
     onBack={()=>setSelected(null)}
-    onRefresh={loadAll}
+    onRefresh={() => loadAll(true)}
     onStudentUpdated={(updated) => {
       setSelected(updated);
       setStudents(prev => prev.map(s => String(s._id) === String(updated._id) ? { ...s, ...updated } : s));

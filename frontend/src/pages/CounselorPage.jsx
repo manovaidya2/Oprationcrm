@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
+import { useLiveRefresh } from '@/lib/realtime';
 import { studentsApi, docsApi, centersApi, paymentsApi, universitiesApi, paymentAccountsApi } from '@/lib/api';
 import { pageCache } from '@/lib/pageCache';
 import { useAuth } from '@/context/AuthContext';
@@ -950,6 +951,7 @@ export default function CounselorPage() {
   }, [user?.role, user?.counselorId, user?.id, user?._id]);
 
   useEffect(() => { load(); }, [load]);
+  useLiveRefresh(['students', 'payments'], load);   // a centre submitted / resubmitted, a payment came in… (shown at once)
 
   async function doAction() {
     if (isViewerCounselor) return toast.error('Viewer counselor has read-only access');
