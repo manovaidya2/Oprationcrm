@@ -152,10 +152,10 @@ router.get   ('/payments/:studentId',                          protect, payC.get
 router.post  ('/payments-bulk',                                protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator'), payC.bulkGet);
 router.put   ('/payments/:studentId',                          protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Center','PaymentCoordinator','AdmissionMarker'), payC.upsertFee);
 router.post  ('/payments/:studentId/transactions',             protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), upload.single('paymentScreenshot'), payC.addTransaction);
-router.patch ('/payments/:studentId/transactions/:txId',       protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator'), upload.single('paymentScreenshot'), payC.updateTransaction);
+router.patch ('/payments/:studentId/transactions/:txId',       protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), upload.single('paymentScreenshot'), payC.updateTransaction);
 router.patch ('/payments/:studentId/transactions/:txId/counsel-verify',  protect, requireRole('Admin','Counselor'), payC.counselorForwardFeePayment);
 router.patch ('/payments/:studentId/transactions/:txId/counsel-reject',  protect, requireRole('Admin','Counselor'), payC.counselorRejectFeePayment);
-router.patch ('/payments/:studentId/transactions/:txId/resend',          protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'),    upload.single('paymentScreenshot'), payC.resendTransaction);
+router.patch ('/payments/:studentId/transactions/:txId/resend',          protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'),    upload.single('paymentScreenshot'), payC.resendTransaction);
 router.patch ('/payments/:studentId/transactions/:txId/account-verify',  protect, requireRole('Admin','Accountant'), payC.accountantVerifyFeePayment);
 router.delete('/payments/:studentId/transactions/:txId',                 protect, requireRole('Admin','Counselor','Center'), payC.deleteTransaction);
 router.get   ('/payments-rejected',                                      protect, requireRole('Admin'), payC.getRejectedPayments);

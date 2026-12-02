@@ -1004,7 +1004,11 @@ function FeeSection({ studentId, appStatus, student }) {
 
   const { user, switchedCenter } = useAuth();
   const isCounselorSwitch = !!(CENTRE_SWITCH_ROLES.includes(user?.role) && switchedCenter?._id);
-  const admissionOnly = user?.role === 'AdmissionMarker';   // can add payments, not edit/resend/delete them
+  const admissionOnly = user?.role === 'AdmissionMarker';   // can add payments and edit them (not delete) until the counselor sends them on
+  // a payment can be changed until the counselor accepts it and sends it to the accountant
+  const txLockReason = tx => (tx.verificationStatus === 'verified' ? 'Verified — cannot edit'
+    : tx.verificationStatus === 'pending_accountant' ? 'The counselor has sent it to the accountant — cannot edit'
+    : tx.verificationStatus === 'adjusted' ? 'Adjusted — cannot edit' : '');
   const isCancelled = appStatus === 'Cancelled';
   const studentForExpiry = student || {};
   const [data,setData]=useState(null); const [loading,setLoading]=useState(true);
@@ -1282,12 +1286,12 @@ function FeeSection({ studentId, appStatus, student }) {
                   {tx.verificationStatus==='rejected'&&<span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-600 border border-red-200 font-medium">✗ Rejected{tx.verificationNote?`: ${tx.verificationNote}`:''}</span>}
                 </div>
                 <div className="flex items-center gap-2 ml-3 flex-shrink-0">
-                  {admissionOnly ? null : isCancelled || tx.verificationStatus === 'verified' ? (
-                    <span className="text-slate-300" title={isCancelled ? 'Application cancelled' : 'Verified — cannot edit'}>🔒</span>
+                  {isCancelled || txLockReason(tx) ? (
+                    <span className="text-slate-300" title={isCancelled ? 'Application cancelled' : txLockReason(tx)}>🔒</span>
                   ) : (
                     <>
-                      <button onClick={()=>setEditTx({...tx,paidAt:tx.paidAt?new Date(tx.paidAt).toISOString().split('T')[0]:''})} className="text-slate-300 hover:text-indigo-500 transition-colors p-1" title="Edit"><Pencil className="h-3.5 w-3.5"/></button>
-                      <button onClick={()=>delTx(tx._id)} className="text-slate-300 hover:text-red-500 transition-colors p-1" title="Delete"><Trash2 className="h-3.5 w-3.5"/></button>
+                      <button onClick={()=>setEditTx({...tx,paidAt:tx.paidAt?new Date(tx.paidAt).toISOString().split('T')[0]:''})} className="text-slate-300 hover:text-indigo-500 transition-colors p-1" title="Edit (until the counselor sends it to the accountant)"><Pencil className="h-3.5 w-3.5"/></button>
+                      {!admissionOnly && <button onClick={()=>delTx(tx._id)} className="text-slate-300 hover:text-red-500 transition-colors p-1" title="Delete"><Trash2 className="h-3.5 w-3.5"/></button>}
                     </>
                   )}
                 </div>

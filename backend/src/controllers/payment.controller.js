@@ -8,6 +8,18 @@ const { enrichPaymentDuplicateUtrs, findDuplicateUtrMatches } = require('../util
 
 const CENTER_FEE_EDITABLE_STATUSES = ['Draft', 'Changes_Requested', 'Accountant_Rejected', 'University_Rejected'];
 
+// A fee payment can be changed until the counselor accepts it and sends it on to the accountant; after that
+// (with the accountant, verified) only Admin can change or delete it.
+const TX_LOCKED = ['pending_accountant', 'verified', 'adjusted'];
+function assertTxEditable(tx, user, what = 'edited') {
+  if (user.role === 'Admin' || !TX_LOCKED.includes(tx.verificationStatus)) return;
+  const e = new Error(tx.verificationStatus === 'verified' ? `Cannot be ${what} — the payment is verified`
+    : tx.verificationStatus === 'adjusted' ? `Cannot be ${what} — the payment is adjusted`
+    : `Cannot be ${what} — the counselor has sent this payment to the accountant`);
+  e.status = 403;
+  throw e;
+}
+
 function normalizeInstallments(input) {
   if (!Array.isArray(input)) return undefined;
   return input
@@ -722,10 +734,13 @@ exports.updateTransaction = asyncHandler(async (req, res) => {
     }
   }
 
-  // Only Admin can edit verified transactions; all others are blocked
-  if (tx.verificationStatus === 'verified' && req.user.role !== 'Admin') {
-    const e = new Error('Cannot edit a verified payment'); e.status = 403; throw e;
+  if (req.user.role === 'AdmissionMarker') {   // the Admission Marker who entered it, from the centre panel
+    const student = await Student.findById(req.params.studentId);
+    if (!student || !(await canActForStudentCenter(req, student))) {
+      const e = new Error('Admission Marker can edit payments only from a centre panel'); e.status = 403; throw e;
+    }
   }
+  assertTxEditable(tx, req.user, 'edited');
 
   const fields = ['amount','mode','upiId','utrRef','bankName','accountHolder','accountNumber','ifscCode','note','paidAt','paidToAccount','paidToAccountLabel'];
   fields.forEach(f => {
@@ -781,11 +796,15 @@ exports.resendTransaction = asyncHandler(async (req, res) => {
   if (['Counselor','ViewerCounselor','PaymentCoordinator'].includes(req.user.role) && wantsCenterFlow(req) && !userActingAsCenter) {
     const e = new Error('Forbidden'); e.status = 403; throw e;
   }
+  if (req.user.role === 'AdmissionMarker' && !userActingAsCenter) {
+    const e = new Error('Admission Marker can resend payments only from a centre panel'); e.status = 403; throw e;
+  }
   const tx = payment.transactions.id(req.params.txId);
   if (!tx) { const e = new Error('Transaction not found'); e.status = 404; throw e; }
   if (tx.verificationStatus === 'verified') {
     const e = new Error('Cannot resend a verified payment'); e.status = 403; throw e;
   }
+  assertTxEditable(tx, req.user, 'resent');
 
   const fields = ['amount','mode','upiId','utrRef','bankName','accountHolder','accountNumber','ifscCode','note','paidAt'];
   fields.forEach(f => {
@@ -955,10 +974,7 @@ exports.deleteTransaction = asyncHandler(async (req, res) => {
   const idx = payment.transactions.findIndex(t => String(t._id) === req.params.txId);
   if (idx === -1) { const e = new Error('Transaction not found'); e.status = 404; throw e; }
 
-  // Only Admin can delete verified transactions; others are blocked
-  if (payment.transactions[idx].verificationStatus === 'verified' && req.user.role !== 'Admin') {
-    const e = new Error('Cannot delete a verified payment'); e.status = 403; throw e;
-  }
+  assertTxEditable(payment.transactions[idx], req.user, 'deleted');
 
   payment.transactions.splice(idx, 1);
   await payment.save();
