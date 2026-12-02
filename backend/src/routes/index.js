@@ -22,6 +22,7 @@ const marksheetReqC = require('../controllers/marksheetRequest.controller');
 const payQueryC = require('../controllers/paymentQuery.controller');
 const navCountsC = require('../controllers/navCounts.controller');
 const studentBillC = require('../controllers/studentBill.controller');
+const marksheetRecordC = require('../controllers/marksheetRecord.controller');
 
 // ── Validation schemas ───────────────────────────────────────
 const loginSchema     = z.object({ email: z.string().email(), password: z.string().min(1) });
@@ -212,6 +213,9 @@ router.patch('/documents/:id/confirm-delivery', protect, requireRole('Admin','Ce
 // ── Counselors' marksheet requests straight to the Inventory team ──
 router.get  ('/marksheet-requests/students', protect, requireRole('Admin','Counselor'), marksheetReqC.students);
 router.get  ('/marksheet-requests',          protect, requireRole('Admin','Counselor','Inventory'), marksheetReqC.list);
+// Request Marksheet Record: every student's marksheets as a sheet; tick missing ones and request them from the university
+router.get  ('/marksheet-record',            protect, requireRole('Admin','Inventory'), marksheetRecordC.list);
+router.post ('/marksheet-record/request',    protect, requireRole('Admin','Inventory'), marksheetRecordC.request);
 router.post ('/marksheet-requests',          protect, requireRole('Admin','Counselor'), marksheetReqC.create);
 
 // ── Payment queries: counselor -> the centre's Viewer Counselors (course fee not in) ──

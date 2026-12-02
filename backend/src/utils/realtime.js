@@ -13,7 +13,7 @@ let io = null;
 const TOPICS = [
   { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries'), roles: ['Admin', 'Counselor', 'ViewerCounselor'] },
   { topic: 'payments', test: p => /^\/api\/(payments|payment-installments)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor'] },
-  { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|document-inventory)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor'] },
+  { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor'] },
 ];
 
 function initRealtime(httpServer) {

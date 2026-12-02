@@ -5,7 +5,7 @@ import {
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
   CalendarClock, Check, FileSpreadsheet, FileText, Landmark, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning,
+  ScrollText, MessageSquareWarning, Table2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -28,6 +28,7 @@ const NAV_CONFIG = {
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
     { to: '/marksheet-requests', label: 'Marksheet Requests', icon: ScrollText },
+    { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
     { to: '/dispatch',     label: 'Dispatch',     icon: Truck },
     { to: '/payment-queries', label: 'Payment Queries', icon: MessageSquareWarning },
     { to: '/centre-billing', label: 'Centre Billing', icon: FileSpreadsheet },
@@ -94,6 +95,7 @@ const NAV_CONFIG = {
   Inventory: [
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
     { to: '/marksheet-requests', label: 'Marksheet Requests', icon: ScrollText },
+    { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/students', label: 'Students', icon: GraduationCap },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
@@ -394,7 +396,7 @@ export function AppLayout() {
 
         {/* Page content */}
         <main className={cn('flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 mx-auto w-full',
-          ['/centre-billing', '/account-ledger', '/invoice', '/payment-desk'].some(p => location.pathname.startsWith(p))
+          ['/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/marksheet-record'].some(p => location.pathname.startsWith(p))
             ? cn('max-w-[100vw]', collapsed ? 'lg:max-w-[calc(100vw-4rem)]' : 'lg:max-w-[calc(100vw-15rem)]')
             : collapsed ? 'max-w-6xl lg:max-w-[1400px]' : 'max-w-6xl')}>
           <Outlet />

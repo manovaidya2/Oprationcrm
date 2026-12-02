@@ -967,7 +967,7 @@ async function applyCheck(doc, user, { logItem = true, via = '' } = {}) {
   await doc.save();
   if (itemId && logItem) await logInventory(itemId, corrected ? 'Corrected copy checked by Inventory' : 'Correction checked by Inventory', user, '',
     { $set: { correctionCheckedAt: doc.correctionCheckedAt, correctionCheckedBy: user._id }, $unset: { correctionCheckPending: 1 } });
-  if (next === 'inventory' && doc.uploadedBy) {
+  if (next === 'inventory' && doc.uploadedBy && String(doc.uploadedBy) !== String(user._id)) {   // (not when Inventory asked for it itself)
     const student = await Student.findById(doc.student).select('name').lean();
     await notify(doc.uploadedBy, { message: `Marksheet in the New Inventory (correction checked): "${doc.name}" - ${student?.name || ''}`, type: 'doc_forwarded', documentId: doc._id, studentId: doc.student });
   }

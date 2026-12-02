@@ -243,6 +243,12 @@ export const paymentQueriesApi = {
   attachBill: (id, billId)     => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId }) }),
 };
 
+// Request Marksheet Record (Inventory): students × marksheets, request the missing ones from the university
+export const marksheetRecordApi = {
+  list:    (params = {}) => request(`/marksheet-record?${new URLSearchParams(params)}`),
+  request: (items)       => request('/marksheet-record/request', { method: 'POST', body: JSON.stringify({ items }) }),   // [{ studentId, name }]
+};
+
 // a student's billing from the Admission Timeline: what is due, bills to send with a payment query
 export const studentBillingApi = {
   get:        (studentId)       => request(`/student-billing/${studentId}`),

@@ -56,7 +56,7 @@ const STATUS_INFO = {
 
 // one colour per stage (the same on every page)
 const STAGES = [
-  { key: 'ask',        label: 'To request',        dot: 'bg-sky-500',    count: 'bg-sky-50 text-sky-700' },
+  { key: 'ask',        label: 'Required to request from university', dot: 'bg-sky-500', count: 'bg-sky-50 text-sky-700' },
   { key: 'requests',   label: 'Requests',          dot: 'bg-blue-600',   count: 'bg-blue-50 text-blue-700' },
   { key: 'check',      label: 'Correction check',  dot: 'bg-orange-600', count: 'bg-orange-50 text-orange-700' },
   { key: 'scan',       label: 'Upload scan',       dot: 'bg-violet-600', count: 'bg-violet-50 text-violet-700' },
@@ -796,7 +796,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             </div>
             {isDirect(d) ? (
               <div className="space-y-1 rounded-xl bg-slate-50 p-3.5">
-                <div className="text-xs font-semibold text-slate-500">Requested by the counselor</div>
+                <div className="text-xs font-semibold text-slate-500">{d.uploadedBy?.role === 'Inventory' ? 'Requested by Inventory' : 'Requested by the counselor'}</div>
                 <div className="font-semibold">{d.uploadedBy?.name || '—'}</div>
                 <div className="text-sm text-slate-600">{fmtFull(d.createdAt)} · no charge</div>
               </div>
@@ -983,7 +983,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
           {list.length === 0 ? (
             <div className="px-4 py-14 text-center text-sm text-slate-500">
               <AlertTriangle className="mx-auto mb-2 h-6 w-6 text-slate-300"/>
-              {q ? `Nothing matches "${search}"` : `Nothing in ${stageInfo?.label.toLowerCase()}`}
+              {q ? `Nothing matches "${search}"` : `Nothing in “${stageInfo?.label}”`}
             </div>
           ) : (
             <ul className="max-h-[68vh] space-y-1 overflow-y-auto p-2">
