@@ -70,10 +70,10 @@ function othersOf(s) {
 
 const selKey = (studentId, key) => `${studentId}|${key}`;
 
-const EMPTY_FILTERS = { search: '', centerId: ALL, universityId: ALL, show: 'all', enrolledFrom: '', enrolledTo: '', submittedFrom: '', submittedTo: '' };
+const EMPTY_FILTERS = { search: '', centerId: ALL, show: 'all', enrolledFrom: '', enrolledTo: '', submittedFrom: '', submittedTo: '' };
 
 // fixed column widths: every box of a column is the same size
-const W = { no: 'w-16', student: 'w-56', enr: 'w-36', course: 'w-32', centre: 'w-44', uni: 'w-32', date: 'w-28', sheet: 'w-44', other: 'w-60' };
+const W = { no: 'w-16', student: 'w-56', enr: 'w-36', course: 'w-32', centre: 'w-44', date: 'w-28', sheet: 'w-44', other: 'w-60' };
 // the first three columns stay in place while the sheet scrolls sideways
 const STICKY = { no: 'sticky left-0', student: 'sticky left-16', enr: 'sticky left-[288px] shadow-[1px_0_0_0_rgb(203_213_225)]' };
 const TH = 'h-11 border-b border-r border-slate-200 bg-slate-100 px-3 text-left align-middle text-[12px] font-semibold text-slate-700';
@@ -109,7 +109,6 @@ export default function RequestMarksheetRecordPage() {
     const params = { page, limit, show: filters.show };
     if (filters.search.trim()) params.search = filters.search.trim();
     if (filters.centerId !== ALL) params.centerId = filters.centerId;
-    if (filters.universityId !== ALL) params.universityId = filters.universityId;
     ['enrolledFrom', 'enrolledTo', 'submittedFrom', 'submittedTo'].forEach(k => { if (filters[k]) params[k] = filters[k]; });
     marksheetRecordApi.list(params)
       .then(d => { if (alive) setData(d); })
@@ -193,16 +192,6 @@ export default function RequestMarksheetRecordPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-48">
-            <Label className="text-xs text-slate-500">University</Label>
-            <Select value={filters.universityId} onValueChange={v => setFilter('universityId', v)}>
-              <SelectTrigger className="mt-1 h-10"><SelectValue/></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All universities</SelectItem>
-                {(data?.options?.universities || []).map(u => <SelectItem key={u._id} value={u._id}>{u.shortName || u.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
           <div>
             <Label className="block text-xs text-slate-500">Students</Label>
             <div role="tablist" aria-label="Students" className="mt-1 inline-flex h-10 items-center rounded-xl bg-slate-100 p-1">
@@ -258,6 +247,10 @@ export default function RequestMarksheetRecordPage() {
                 <th className={`${TH} ${W.no} ${STICKY.no} z-30 text-center`}>#</th>
                 <th className={`${TH} ${W.student} ${STICKY.student} z-30`}>Student</th>
                 <th className={`${TH} ${W.enr} ${STICKY.enr} z-30`}>Enrollment no.</th>
+                <th className={`${TH} ${W.course}`}>Course</th>
+                <th className={`${TH} ${W.centre}`}>Centre</th>
+                <th className={`${TH} ${W.date}`}>Enrolled on</th>
+                <th className={`${TH} ${W.date}`}>Submitted on</th>
                 {COLUMNS.map(c => (
                   <th key={c.name} className={`${TH} ${W.sheet}`} title={c.name}>
                     <label className="flex cursor-pointer items-center justify-between gap-2">
@@ -268,16 +261,11 @@ export default function RequestMarksheetRecordPage() {
                   </th>
                 ))}
                 <th className={`${TH} ${W.other}`}>Other marksheets</th>
-                <th className={`${TH} ${W.course}`}>Course</th>
-                <th className={`${TH} ${W.centre}`}>Centre</th>
-                <th className={`${TH} ${W.uni}`}>University</th>
-                <th className={`${TH} ${W.date}`}>Enrolled on</th>
-                <th className={`${TH} ${W.date}`}>Submitted on</th>
               </tr>
             </thead>
             <tbody>
               {!students.length ? (
-                <tr><td colSpan={9 + COLUMNS.length} className="h-40 text-center text-sm text-slate-500">{loading ? 'Loading…' : 'No students match these filters'}</td></tr>
+                <tr><td colSpan={8 + COLUMNS.length} className="h-40 text-center text-sm text-slate-500">{loading ? 'Loading…' : 'No students match these filters'}</td></tr>
               ) : students.map((s, i) => {
                 const zebra = i % 2 ? 'bg-slate-50' : 'bg-white';
                 const others = othersOf(s);
@@ -299,6 +287,10 @@ export default function RequestMarksheetRecordPage() {
                     <td className={`${TD} ${W.enr} ${zebra} ${STICKY.enr} z-10 truncate tabular-nums`} title={s.enrollmentNumber || 'No enrollment number yet'}>
                       {s.enrollmentNumber || <span className="text-slate-400">Not yet</span>}
                     </td>
+                    <td className={`${TD} ${W.course} truncate`} title={[s.courseName, s.courseYear].filter(Boolean).join(' ')}>{[s.courseName, s.courseYear].filter(Boolean).join(' ') || '—'}</td>
+                    <td className={`${TD} ${W.centre} truncate`} title={s.center?.name}>{s.center?.name || '—'}</td>
+                    <td className={`${TD} ${W.date} tabular-nums`}>{fmtDate(s.enrolledAt)}</td>
+                    <td className={`${TD} ${W.date} tabular-nums`}>{fmtDate(s.submittedAt)}</td>
                     {COLUMNS.map(c => {
                       const cell = cellOf(s, keyOf(c.name));
                       const k = selKey(s._id, keyOf(c.name));
@@ -342,11 +334,6 @@ export default function RequestMarksheetRecordPage() {
                         {!others.length && !s.canRequest && <span className="text-slate-300">—</span>}
                       </div>
                     </td>
-                    <td className={`${TD} ${W.course} truncate`} title={[s.courseName, s.courseYear].filter(Boolean).join(' ')}>{[s.courseName, s.courseYear].filter(Boolean).join(' ') || '—'}</td>
-                    <td className={`${TD} ${W.centre} truncate`} title={s.center?.name}>{s.center?.name || '—'}</td>
-                    <td className={`${TD} ${W.uni} truncate`} title={s.university?.name}>{s.university?.name || '—'}</td>
-                    <td className={`${TD} ${W.date} tabular-nums`}>{fmtDate(s.enrolledAt)}</td>
-                    <td className={`${TD} ${W.date} tabular-nums`}>{fmtDate(s.submittedAt)}</td>
                   </tr>
                 );
               })}

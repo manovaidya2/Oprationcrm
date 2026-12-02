@@ -849,6 +849,8 @@ export default function CentersPage() {
   const [assignOpen,    setAssignOpen]    = useState(null);
   const [selCounselor,  setSelCounselor]  = useState('');
   const [selViewerCounselor, setSelViewerCounselor] = useState(NO_VIEWER_COUNSELOR);
+  const [initialViewer, setInitialViewer] = useState(NO_VIEWER_COUNSELOR);   // the viewer when the dialog opened
+  const [assignSaving, setAssignSaving] = useState(false);
   const [viewCenter,    setViewCenter]    = useState(null);
 
   const load = useCallback(async () => {
@@ -969,13 +971,6 @@ export default function CentersPage() {
     } catch(e) { toast.error(e.message); } finally { setSaving(false); }
   }
 
-  async function assignCounselor() {
-    if (!selCounselor) return toast.error('Select a counselor');
-    try {
-      await counselorsApi.addCenter(selCounselor, assignOpen._id);
-      toast.success('Main counselor changed'); setAssignOpen(null); setSelCounselor(''); load();
-    } catch(e) { toast.error(e.message); }
-  }
 
   function getViewerCounselorForCenter(centerId) {
     return viewerCounselors.find(v => (
@@ -989,18 +984,39 @@ export default function CentersPage() {
     setAssignOpen(center);
     setSelCounselor('');
     setSelViewerCounselor(viewerId ? String(viewerId) : NO_VIEWER_COUNSELOR);
+    setInitialViewer(viewerId ? String(viewerId) : NO_VIEWER_COUNSELOR);
   }
 
-  async function assignViewerCounselor() {
-    if (!assignOpen) return;
-    try {
+  // what was changed in the dialog: the main counselor, the viewer counselor, or both — saved together with one button
+  const mainChanged = !!selCounselor;
+  const viewerChanged = isAdmin && selViewerCounselor !== initialViewer;
+  const assignSaveLabel = mainChanged && viewerChanged ? 'Save both changes'
+    : mainChanged ? 'Make Main Counselor'
+    : viewerChanged ? (selViewerCounselor === NO_VIEWER_COUNSELOR ? 'Remove Viewer' : 'Assign Viewer')
+    : 'Save changes';
+
+  async function saveAssignChanges() {
+    if (!assignOpen || !(mainChanged || viewerChanged)) return;
+    setAssignSaving(true);
+    let failed = false;
+    if (mainChanged) {
+      try {
+        await counselorsApi.addCenter(selCounselor, assignOpen._id);
+        toast.success('Main counselor changed');
+        setSelCounselor('');
+      } catch(e) { failed = true; toast.error(`Main counselor: ${e.message}`); }
+    }
+    if (viewerChanged) {
       const counselorId = selViewerCounselor === NO_VIEWER_COUNSELOR ? '' : selViewerCounselor;
-      await centersApi.assignViewerCounselor(assignOpen._id, counselorId);
-      toast.success(counselorId ? 'Viewer counselor assigned' : 'Viewer counselor removed');
-      setAssignOpen(null);
-      setSelViewerCounselor(NO_VIEWER_COUNSELOR);
-      load();
-    } catch(e) { toast.error(e.message); }
+      try {
+        await centersApi.assignViewerCounselor(assignOpen._id, counselorId);
+        toast.success(counselorId ? 'Viewer counselor assigned' : 'Viewer counselor removed');
+        setInitialViewer(selViewerCounselor);
+      } catch(e) { failed = true; toast.error(`Viewer counselor: ${e.message}`); }
+    }
+    setAssignSaving(false);
+    if (!failed) setAssignOpen(null);   // something failed: stay open so it can be tried again
+    load();
   }
 
   function toggleCenterSelection(id) {
@@ -1663,8 +1679,10 @@ export default function CentersPage() {
               </div>}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAssignOpen(null)}>Close</Button>
-                {isAdmin && <Button variant="outline" onClick={assignViewerCounselor}>Assign Viewer</Button>}
-                <Button onClick={assignCounselor}>Make Main Counselor</Button>
+                <Button onClick={saveAssignChanges} disabled={assignSaving || !(mainChanged || viewerChanged)}
+                  title={mainChanged || viewerChanged ? undefined : 'Change the main counselor or the viewer counselor first'}>
+                  {assignSaving && <Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{assignSaveLabel}
+                </Button>
               </DialogFooter>
             </div>
           ) : (
