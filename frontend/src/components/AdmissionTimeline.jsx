@@ -81,10 +81,11 @@ function TimelineCard({ row, stage, showCentre, onOpen }) {
         <div className="mt-2.5 text-[11px] font-medium text-amber-700">Fee not set</div>
       )}
 
-      {(row.pending > 0 || cancelSoon) && (
+      {(row.pending > 0 || cancelSoon || row.cancelList) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
           {row.pending > 0 && <span className="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-blue-700">{fmtAmt(row.pending)} pending verification</span>}
           {cancelSoon && <CancelPill row={row}/>}
+          {row.cancelList && <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-700" title={row.cancelList.reason}>On cancel list</span>}
         </div>
       )}
     </button>

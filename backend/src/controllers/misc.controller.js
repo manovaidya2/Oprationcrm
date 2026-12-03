@@ -4,7 +4,7 @@
 // ============================================================
 const asyncHandler = require('express-async-handler');
 const mongoose     = require('mongoose');
-const { audit, notify } = require('../utils/helpers');
+const { audit, notify, notifyRole } = require('../utils/helpers');
 const { removeCounselorProfile } = require('../utils/counselorRemoval');
 const Notification = require('../models/Notification');
 const Center       = require('../models/Center');
@@ -191,10 +191,29 @@ exports.createCenter = asyncHandler(async (req, res) => {
   if (typeof body.programInterest === 'string') { try { body.programInterest = JSON.parse(body.programInterest); } catch { body.programInterest = []; } }
   if (typeof body.streams === 'string')         { try { body.streams         = JSON.parse(body.streams);         } catch { body.streams = []; } }
 
+  // an Admission Marker adds a centre with its main counselor (the centre's admissions go to that counselor)
+  let mainCounselor = null;
+  if (req.user.role === 'AdmissionMarker') {
+    ['assignedCounselor', 'heldByAdmin', 'allowedUniversities', 'paymentAccounts', 'verificationDocs'].forEach(k => delete body[k]);
+    const id = String(body.mainCounselorId || '');
+    mainCounselor = /^[a-f\d]{24}$/i.test(id) ? await Counselor.findOne({ _id: id, isActive: { $ne: false } }).select('name').lean() : null;
+    if (!mainCounselor) { const e = new Error('Choose the main counselor of the centre'); e.status = 400; throw e; }
+  }
+  delete body.mainCounselorId;
+
   const center = await Center.create(body);
 
   if (req.user.role === 'ViewerCounselor' && req.user.counselorId) {
     await Counselor.findByIdAndUpdate(req.user.counselorId, { $addToSet: { centers: center._id } });
+  }
+  if (mainCounselor) {
+    await Counselor.updateOne({ _id: mainCounselor._id }, { $addToSet: { centers: center._id } });
+    await Center.updateOne({ _id: center._id }, { assignedCounselor: mainCounselor._id });
+    const counselorUsers = await User.find({ counselorId: mainCounselor._id, role: 'Counselor', isActive: true }).select('_id').lean();
+    const message = `New centre "${center.name}" (${center.city || ''}) added by ${req.user.name || 'the Admission Marker'} — main counselor: ${mainCounselor.name}`;
+    if (counselorUsers.length) await notify(counselorUsers.map(u => u._id), { message, type: 'general' });
+    await notifyRole('Admin', { message, type: 'general', role: 'Admin' });
+    await audit('center_created', 'Center', center._id, req.user, { mainCounselor: mainCounselor.name }, message);
   }
 
   // Handle verification docs upload

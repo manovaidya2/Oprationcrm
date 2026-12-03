@@ -68,6 +68,11 @@ const studentSchema = new mongoose.Schema({
   statusBeforeCancel: { type: String },
   reasonBeforeCancel: { type: String, trim: true },
   restoredAt:         { type: Date },
+  // Cancel list: an old unpaid admission past day 50 (not cancelled automatically) that a counselor marked to be
+  // cancelled, with why. Admin cancels it from the list (it then works like an auto-cancel: restorable when paid).
+  cancelListedAt:   { type: Date },
+  cancelListedBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancelListReason: { type: String, trim: true },
   restoredBy:         { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   restoreCount:       { type: Number, default: 0 },
   // Confirmed (by counselor / accountant / admin) that the admission was also cancelled at the university.

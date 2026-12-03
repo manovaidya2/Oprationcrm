@@ -812,7 +812,10 @@ export default function CentersPage() {
   // Admission Marker sees centres read-only (no assign / edit / login / university / payment-account actions)
   const isViewer = ['ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
   const canViewerManage = user?.role === 'ViewerCounselor';
-  const canCreateCenters = ['Admin', 'Counselor', 'ViewerCounselor'].includes(user?.role);
+  const canCreateCenters = ['Admin', 'Counselor', 'ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
+  // an Admission Marker who adds a centre chooses its main counselor (the centre's admissions go to that counselor)
+  const choosesMainCounselor = user?.role === 'AdmissionMarker';
+  const [mainCounselorId, setMainCounselorId] = useState('');
 
   const [centers,    setCenters]    = useState([]);
   const [counselors, setCounselors] = useState([]);
@@ -868,7 +871,7 @@ export default function CentersPage() {
   useEffect(() => { load(); }, [load]);
 
   function openAdd() {
-    setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); setFormOpen(true);
+    setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); setMainCounselorId(''); setFormOpen(true);
   }
   function openEdit(center) {
     setEditTarget(center);
@@ -897,6 +900,7 @@ export default function CentersPage() {
   async function saveCenter() {
     if (!form.organisationName.trim()) return toast.error('Organisation name required');
     if (!form.city.trim())             return toast.error('City required');
+    if (choosesMainCounselor && !editTarget && !mainCounselorId) { setStep(1); return toast.error('Choose the main counselor'); }
 
     // Auto-add any file sitting in the input that user forgot to click "Add Document"
     let finalDocFiles = [...docFiles];
@@ -907,7 +911,7 @@ export default function CentersPage() {
 
     setSaving(true);
     try {
-      const data = { ...form, name: form.organisationName };
+      const data = { ...form, name: form.organisationName, ...(choosesMainCounselor && !editTarget ? { mainCounselorId } : {}) };
 
       if (editTarget) {
         await centersApi.update(editTarget._id, data);
@@ -1352,6 +1356,16 @@ export default function CentersPage() {
           {/* ── STEP 1: Basic Details ────────────────────── */}
           {step === 1 && (
             <div className="space-y-4">
+              {choosesMainCounselor && !editTarget && (
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
+                  <Label>Main counselor *</Label>
+                  <Select value={mainCounselorId} onValueChange={setMainCounselorId}>
+                    <SelectTrigger className="mt-1.5 bg-white"><SelectValue placeholder="Choose the counselor of this centre..."/></SelectTrigger>
+                    <SelectContent>{counselors.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">The centre's admissions go to this counselor. Admin can change it later.</p>
+                </div>
+              )}
               <div>
                 <Label>Type of Organisation</Label>
                 <div className="flex flex-wrap gap-2 mt-1.5">
@@ -1577,6 +1591,7 @@ export default function CentersPage() {
               <Button onClick={() => {
                 if (!form.organisationName.trim()) return toast.error('Organisation name required');
                 if (!form.city.trim())             return toast.error('City required');
+                if (choosesMainCounselor && !editTarget && !mainCounselorId) return toast.error('Choose the main counselor');
                 setStep(2);
               }}>
                 Continue →

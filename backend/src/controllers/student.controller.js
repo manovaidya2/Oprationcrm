@@ -1437,6 +1437,111 @@ exports.checkEnrollmentNumber = asyncHandler(async (req, res) => {
 });
 
 // POST /api/students/:id/cancel  — Admin only
+// ── Cancel list: old unpaid admissions past day 50 (they are not cancelled automatically) ──
+// A counselor puts them on the list with a reason; Admin cancels them from it. A cancelled one works like an
+// auto-cancel: it shows under Auto-cancelled and can be restored when the fee comes.
+const listIdsOf = body => [...new Set((Array.isArray(body?.ids) ? body.ids : []).map(String))].filter(id => /^[a-f\d]{24}$/i.test(id)).slice(0, 300);
+async function cancelListRows(req, ids) {
+  const scope = req.user.role === 'Admin' ? [] : await studentScopeConditions(req);
+  const rows = await buildTimeline([...scope, { _id: { $in: ids } }]);
+  return new Map(rows.map(r => [String(r._id), r]));
+}
+
+// POST /admission-cancel-list { ids, reason } — Counselor / Admin
+exports.addToCancelList = asyncHandler(async (req, res) => {
+  const ids = listIdsOf(req.body);
+  if (!ids.length) { const e = new Error('Choose the admissions'); e.status = 400; throw e; }
+  const reason = String(req.body.reason || '').trim().slice(0, 300);
+  if (!reason) { const e = new Error('Write why they should be cancelled'); e.status = 400; throw e; }
+  const rows = await cancelListRows(req, ids);
+  const added = []; const failed = [];
+  for (const id of ids) {
+    const row = rows.get(id);
+    const no = error => failed.push({ id, name: row?.name || '', error });
+    if (!row) { no('Not on your Admission Timeline (fully paid, cancelled or not your student)'); continue; }
+    if (row.autoCancel) { no('Cancelled automatically at day 50 — no need to list it'); continue; }
+    if (!row.overdue) { no(`Only after day ${TIMELINE_DAYS.cancel} (now day ${row.days})`); continue; }
+    if (row.cancelList) { no('Already on the cancel list'); continue; }
+    await Student.updateOne({ _id: id }, { $set: { cancelListedAt: new Date(), cancelListedBy: req.user._id, cancelListReason: reason } });
+    await audit('admission_cancel_listed', 'Student', id, req.user, { reason, days: row.days, due: row.due }, `${row.name}: put on the cancel list — ${reason}`);
+    added.push(row);
+  }
+  if (added.length && req.user.role !== 'Admin') {
+    const names = added.map(r => r.name);
+    const list = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+    await notifyRole('Admin', {
+      message: `${req.user.name || 'A counselor'} put ${added.length} admission${added.length === 1 ? '' : 's'} on the cancel list (Admission Timeline): ${list} — ${reason}`,
+      type: 'general', role: 'Admin',
+    });
+  }
+  res.status(added.length ? 200 : 400).json({ added: added.map(r => String(r._id)), failed, ...(added.length ? {} : { error: failed.map(f => `${f.name}: ${f.error}`).join('; ') }) });
+});
+
+// POST /admission-cancel-list/remove { ids } — Counselor / Admin: take admissions off the list
+exports.removeFromCancelList = asyncHandler(async (req, res) => {
+  const ids = listIdsOf(req.body);
+  if (!ids.length) { const e = new Error('Choose the admissions'); e.status = 400; throw e; }
+  const rows = await cancelListRows(req, ids);
+  const removed = [];
+  for (const id of ids) {
+    const row = rows.get(id);
+    if (!row?.cancelList) continue;
+    await Student.updateOne({ _id: id }, { $unset: { cancelListedAt: 1, cancelListedBy: 1, cancelListReason: 1 } });
+    await audit('admission_cancel_unlisted', 'Student', id, req.user, {}, `${row.name}: taken off the cancel list`);
+    removed.push(id);
+  }
+  res.json({ removed });
+});
+
+// POST /admission-cancel-list/cancel { ids, note? } — Admin cancels admissions on the list
+exports.cancelFromList = asyncHandler(async (req, res) => {
+  const ids = listIdsOf(req.body);
+  if (!ids.length) { const e = new Error('Choose the admissions'); e.status = 400; throw e; }
+  const extra = String(req.body.note || '').trim().slice(0, 300);
+  const rows = await cancelListRows(req, ids);
+  const now = new Date();
+  const cancelled = []; const failed = [];
+  const namesFor = new Map();
+  for (const id of ids) {
+    const row = rows.get(id);
+    const no = error => failed.push({ id, name: row?.name || '', error });
+    if (!row) { no('Not on the Admission Timeline any more (fully paid or already cancelled)'); continue; }
+    if (!row.cancelList) { no('Not on the cancel list'); continue; }
+    const current = await Student.findById(id).select('applicationStatus rejectionReason').lean();
+    if (!current || current.applicationStatus !== row.applicationStatus) { no('Changed meanwhile — reload'); continue; }
+    const why = extra || row.cancelList.reason;
+    const note = `Cancelled by Admin from the cancel list — course fee not fully paid (day ${row.days})${why ? `: ${why}` : ''}`;
+    const result = await Student.updateOne(
+      { _id: id, applicationStatus: row.applicationStatus },
+      {
+        $set: {
+          applicationStatus: 'Cancelled', autoCancelled: true, cancelledAt: now,
+          statusBeforeCancel: row.applicationStatus, reasonBeforeCancel: current.rejectionReason || '', rejectionReason: note,
+        },
+        $unset: { cancelListedAt: 1, cancelListedBy: 1, cancelListReason: 1 },
+        $push: { statusHistory: { status: 'Cancelled', note, changedBy: req.user._id, role: req.user.role, at: now } },
+      },
+    );
+    if (!result.modifiedCount) { no('Changed meanwhile — reload'); continue; }
+    cancelled.push(id);
+    await audit('admission_cancelled_from_list', 'Student', id, req.user, { days: row.days, due: row.due, previousStatus: row.applicationStatus, reason: why }, `${row.name}: ${note}`);
+    const centreId = row.center?._id || row.center;
+    const centreUsers = await User.find({ role: 'Center', centerId: centreId, isActive: true }).select('_id').lean();
+    const counselorUsers = await require('../utils/helpers').centreCounselorUserIds({ counselorId: row.counselor?._id || row.counselor, centerId: centreId });
+    [...centreUsers.map(u => u._id), ...counselorUsers].forEach(uid => {
+      const k = String(uid); if (!namesFor.has(k)) namesFor.set(k, []); namesFor.get(k).push(row.name);
+    });
+  }
+  for (const [userId, names] of namesFor) {
+    const list = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+    await notify(userId, {
+      message: `${names.length} admission${names.length === 1 ? '' : 's'} cancelled by Admin — course fee not paid: ${list}. A counselor can restore it when the payment comes.`,
+      type: 'application_rejected',
+    });
+  }
+  res.status(cancelled.length ? 200 : 400).json({ cancelled, failed, ...(cancelled.length ? {} : { error: failed.map(f => `${f.name}: ${f.error}`).join('; ') }) });
+});
+
 exports.cancelApplication = asyncHandler(async (req, res) => {
   const s = await Student.findById(req.params.id)
     .populate('center', 'name')

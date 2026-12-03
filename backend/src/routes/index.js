@@ -70,7 +70,7 @@ router.delete('/universities/:id',      protect, requireRole('Admin'), uniC.remo
 // ── CENTERS ──────────────────────────────────────────────────
 router.get   ('/centers',          protect, misc.listCenters);
 router.get   ('/centers/:id',      protect, misc.getCenter);
-router.post  ('/centers',          protect, requireRole('Admin','Counselor','ViewerCounselor'), upload.array('verificationDocs', 10), misc.createCenter);
+router.post  ('/centers',          protect, requireRole('Admin','Counselor','ViewerCounselor','AdmissionMarker'), upload.array('verificationDocs', 10), misc.createCenter);
 router.put   ('/centers/:id',      protect, requireRole('Admin','Counselor'), misc.updateCenter);
 router.delete('/centers/:id',      protect, requireRole('Admin'), misc.deleteCenter);
 router.get   ('/centers/:id/students',     protect, misc.getCenterStudents);
@@ -126,6 +126,10 @@ router.post('/students/:id/enrollment-check',  protect, requireRole('Admin','Cen
 router.post('/students/:id/university-reject', protect, requireRole('Admin','University'), studentC.universityReject);
 router.post('/students/:id/accountant-forward-to-counselor', protect, requireRole('Admin','Accountant'), studentC.accountantForwardToCounselor);
 router.post('/students/:id/cancel',                          protect, requireRole('Admin'),               studentC.cancelApplication);
+// Cancel list (Admission Timeline): a counselor lists old unpaid admissions past day 50, Admin cancels them
+router.post('/admission-cancel-list',          protect, requireRole('Admin','Counselor'), studentC.addToCancelList);
+router.post('/admission-cancel-list/remove',   protect, requireRole('Admin','Counselor'), studentC.removeFromCancelList);
+router.post('/admission-cancel-list/cancel',   protect, requireRole('Admin'),             studentC.cancelFromList);
 // Restore an admission auto-cancelled for late payment, recording the payment that came in
 router.post('/students/:id/restore',                         protect, requireRole('Admin','Counselor','Accountant'), upload.single('paymentScreenshot'), studentC.restoreAdmission);
 // Confirm a cancelled admission was also cancelled at the university (permanent — no restore after this)

@@ -111,6 +111,8 @@ function timelineRow(student, payment, today, cancelFrom) {
     autoCancel,
     overdue: daysLeft <= 0,                  // past the limit
     cancelDue: autoCancel && daysLeft <= 0,  // the job cancels it
+    // on the cancel list (a counselor marked it; Admin cancels it)
+    cancelList: student.cancelListedAt ? { at: student.cancelListedAt, by: student.cancelListedBy || null, reason: student.cancelListReason || '' } : null,
     ...fee,
   };
 }
@@ -118,9 +120,10 @@ function timelineRow(student, payment, today, cancelFrom) {
 // Timeline rows for the students matching `conditions` (role scope, centre filter...), oldest first
 async function buildTimeline(conditions = [], now = new Date()) {
   const students = await Student.find({ $and: [...conditions, ...timelineConditions()] })
-    .select('name phone courseName courseYear applicationStatus enrollmentNumber center counselor statusHistory restoredAt')
+    .select('name phone courseName courseYear applicationStatus enrollmentNumber center counselor statusHistory restoredAt cancelListedAt cancelListedBy cancelListReason')
     .populate('center', 'name city')
     .populate('counselor', 'name')
+    .populate('cancelListedBy', 'name role')
     .lean();
   const payments = await Payment.find({ student: { $in: students.map(s => s._id) } })
     .select('student netFee paidAmount installments dueTimeline transactions.amount transactions.type transactions.documentRef transactions.verificationStatus')

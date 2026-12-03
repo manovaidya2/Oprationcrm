@@ -243,6 +243,13 @@ export const paymentQueriesApi = {
   attachBill: (id, billId)     => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId }) }),
 };
 
+// Cancel list (Admission Timeline): a counselor lists old unpaid admissions past day 50, Admin cancels them
+export const admissionCancelListApi = {
+  add:    (ids, reason) => request('/admission-cancel-list', { method: 'POST', body: JSON.stringify({ ids, reason }) }),
+  remove: (ids)         => request('/admission-cancel-list/remove', { method: 'POST', body: JSON.stringify({ ids }) }),
+  cancel: (ids, note)   => request('/admission-cancel-list/cancel', { method: 'POST', body: JSON.stringify({ ids, note }) }),
+};
+
 // Request Marksheet Record (Inventory): students × marksheets, request the missing ones from the university
 export const marksheetRecordApi = {
   list:    (params = {}) => request(`/marksheet-record?${new URLSearchParams(params)}`),

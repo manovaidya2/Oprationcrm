@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, CalendarClock, CheckCircle2, History, Landmark, Loader2, RotateCcw, Search, Undo2, X } from 'lucide-react';
+import { Ban, CalendarClock, CheckCircle2, History, Landmark, ListX, Loader2, RotateCcw, Search, Undo2, X } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,7 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import { centersApi, paymentAccountsApi, studentsApi } from '@/lib/api';
+import { admissionCancelListApi, centersApi, paymentAccountsApi, studentsApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { AdmissionTimeline } from '@/components/AdmissionTimeline';
 import { StudentBillingDialog } from '@/components/StudentBillingDialog';
@@ -321,6 +322,130 @@ function HistoryList({ events, total, limit, loading, onOpen }) {
   );
 }
 
+// Cancel list: old admissions past day 50 that are not cancelled automatically (submitted before the rule).
+// A counselor puts them on the list with a reason; Admin cancels them (they then show under Auto-cancelled and
+// can be restored when the fee comes) or takes them off the list.
+function CancelListTab({ rows, canList, canCancel, onOpen, onDone }) {
+  const [view, setView] = useState('all');          // all | listed | open
+  const [picked, setPicked] = useState([]);
+  const [ask, setAsk] = useState(null);             // 'add' | 'cancel'
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const listed = rows.filter(r => r.cancelList);
+  const shown = view === 'listed' ? listed : view === 'open' ? rows.filter(r => !r.cancelList) : rows;
+  const chosen = rows.filter(r => picked.includes(String(r._id)));
+  const chosenOpen = chosen.filter(r => !r.cancelList);
+  const chosenListed = chosen.filter(r => r.cancelList);
+  const toggle = (id, on) => setPicked(p => (on ? [...new Set([...p, id])] : p.filter(x => x !== id)));
+  const allOn = shown.length > 0 && shown.every(r => picked.includes(String(r._id)));
+
+  async function run(fn, after) {
+    setBusy(true);
+    try { const res = await fn(); after(res); setPicked([]); setAsk(null); setText(''); onDone(); }
+    catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+  const failures = res => (res.failed || []).slice(0, 5).forEach(f => toast.error(`${f.name || 'Admission'}: ${f.error}`));
+  const add = () => run(() => admissionCancelListApi.add(chosenOpen.map(r => String(r._id)), text.trim()), res => {
+    if (res.added?.length) toast.success(`${res.added.length} admission${res.added.length === 1 ? '' : 's'} put on the cancel list${canCancel ? '' : ' — Admin is told'}`);
+    failures(res);
+  });
+  const remove = () => run(() => admissionCancelListApi.remove(chosenListed.map(r => String(r._id))), res => toast.success(`${res.removed?.length || 0} taken off the cancel list`));
+  const cancel = () => run(() => admissionCancelListApi.cancel(chosenListed.map(r => String(r._id)), text.trim()), res => {
+    if (res.cancelled?.length) toast.success(`${res.cancelled.length} admission${res.cancelled.length === 1 ? '' : 's'} cancelled — under Auto-cancelled`);
+    failures(res);
+  });
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Cancel list" className="inline-flex rounded-xl bg-slate-100 p-1 text-sm">
+          {[['all', `Past day 50 · ${rows.length}`], ['listed', `On the cancel list · ${listed.length}`], ['open', `Not listed · ${rows.length - listed.length}`]].map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => { setView(k); setPicked([]); }}
+              className={`rounded-lg px-3 py-1.5 font-semibold ${view === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{label}</button>
+          ))}
+        </div>
+        {chosen.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-slate-500">{chosen.length} selected</span>
+            {canList && chosenOpen.length > 0 && <Button size="sm" variant="outline" className="border-rose-200 text-rose-700 hover:bg-rose-50" onClick={() => { setText(''); setAsk('add'); }}><ListX className="mr-1.5 h-4 w-4"/>Put on cancel list ({chosenOpen.length})</Button>}
+            {canList && chosenListed.length > 0 && <Button size="sm" variant="outline" disabled={busy} onClick={remove}><Undo2 className="mr-1.5 h-4 w-4"/>Take off the list ({chosenListed.length})</Button>}
+            {canCancel && chosenListed.length > 0 && <Button size="sm" className="bg-red-600 hover:bg-red-700" onClick={() => { setText(''); setAsk('cancel'); }}><Ban className="mr-1.5 h-4 w-4"/>Cancel admissions ({chosenListed.length})</Button>}
+          </div>
+        )}
+      </div>
+      <p className="text-xs text-slate-500">
+        Admissions submitted before the auto-cancel rule are not cancelled automatically at day 50.
+        {canCancel ? ' Counselors put them on the cancel list; cancel them here.' : ' Put the ones to cancel on the list with the reason — Admin cancels them.'}
+      </p>
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table className="w-full min-w-[860px] text-sm">
+          <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
+            <tr>
+              <th className="w-10 px-3 py-2.5">{(canList || canCancel) && <input type="checkbox" aria-label="Select all" checked={allOn} onChange={e => setPicked(e.target.checked ? shown.map(r => String(r._id)) : [])} className="h-4 w-4 accent-rose-600"/>}</th>
+              <th className="px-3 py-2.5">Student</th>
+              <th className="px-3 py-2.5">Centre · counselor</th>
+              <th className="px-3 py-2.5">Days</th>
+              <th className="px-3 py-2.5">Course fee</th>
+              <th className="px-3 py-2.5">Cancel list</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {!shown.length ? (
+              <tr><td colSpan={6} className="py-10 text-center text-sm text-slate-500">{view === 'listed' ? 'Nothing on the cancel list' : 'No admission is past day 50'}</td></tr>
+            ) : shown.map(r => (
+              <tr key={r._id} className={r.cancelList ? 'bg-rose-50/40' : ''}>
+                <td className="px-3 py-2.5">{(canList || canCancel) && <input type="checkbox" aria-label={`Select ${r.name}`} checked={picked.includes(String(r._id))} onChange={e => toggle(String(r._id), e.target.checked)} className="h-4 w-4 accent-rose-600"/>}</td>
+                <td className="px-3 py-2.5">
+                  <button type="button" onClick={() => onOpen(r)} className="font-semibold text-slate-900 hover:text-indigo-600 hover:underline">{r.name}</button>
+                  <div className="text-xs text-slate-500">{[r.courseName, r.courseYear].filter(Boolean).join(' ') || '—'}{r.phone ? ` · ${r.phone}` : ''}</div>
+                </td>
+                <td className="px-3 py-2.5 text-xs text-slate-600">{r.center?.name || '—'}<div className="text-slate-400">{r.counselor?.name || ''}</div></td>
+                <td className="px-3 py-2.5"><span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">Day {r.days}</span><div className="mt-0.5 text-[11px] text-slate-400">submitted {fmtDate(r.submittedAt)}</div></td>
+                <td className="px-3 py-2.5 text-xs">{r.feeSet ? <><b className="text-amber-800">{fmtAmt(r.due)} due</b><div className="text-slate-500">paid {fmtAmt(r.paid)} of {fmtAmt(r.netFee)}</div></> : <span className="font-medium text-amber-700">Fee not set</span>}</td>
+                <td className="px-3 py-2.5 text-xs">
+                  {r.cancelList ? (
+                    <div>
+                      <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">On the list</span>
+                      <div className="mt-1 text-slate-600">“{r.cancelList.reason}”</div>
+                      <div className="text-slate-400">{r.cancelList.by?.name ? `${r.cancelList.by.name} · ` : ''}{fmtDate(r.cancelList.at)}</div>
+                    </div>
+                  ) : <span className="text-slate-400">Not listed</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <Dialog open={!!ask} onOpenChange={v => { if (!v) setAsk(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{ask === 'cancel' ? `Cancel ${chosenListed.length} admission${chosenListed.length === 1 ? '' : 's'}?` : `Put ${chosenOpen.length} admission${chosenOpen.length === 1 ? '' : 's'} on the cancel list`}</DialogTitle></DialogHeader>
+          <ul className="max-h-40 divide-y overflow-y-auto rounded-lg border border-slate-200 text-sm">
+            {(ask === 'cancel' ? chosenListed : chosenOpen).map(r => (
+              <li key={r._id} className="flex justify-between gap-2 px-3 py-1.5"><span className="font-medium">{r.name}</span><span className="text-xs text-slate-500">day {r.days} · {r.feeSet ? `${fmtAmt(r.due)} due` : 'fee not set'}</span></li>
+            ))}
+          </ul>
+          {ask === 'cancel'
+            ? <p className="text-sm text-slate-600">They are cancelled and move to <b>Auto-cancelled</b>; the centre and its counselors are told. A counselor can still restore one when the fee comes.</p>
+            : <p className="text-sm text-slate-600">{canCancel ? 'They wait on the list until you cancel them.' : 'Admin is told and cancels them from the list.'}</p>}
+          <div>
+            <Label className="text-xs text-slate-500">{ask === 'cancel' ? 'Note (optional — else the reason given on the list)' : 'Why should they be cancelled? *'}</Label>
+            <Textarea value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={300} className="mt-1" placeholder={ask === 'cancel' ? '' : 'e.g. Centre not responding, no payment for 3 months'}/>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsk(null)}>Back</Button>
+            {ask === 'cancel'
+              ? <Button className="bg-red-600 hover:bg-red-700" disabled={busy} onClick={cancel}>{busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/>}<Ban className="mr-1.5 h-4 w-4"/>Cancel admissions</Button>
+              : <Button className="bg-rose-600 hover:bg-rose-700" disabled={busy || !text.trim()} onClick={add}>{busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/>}<ListX className="mr-1.5 h-4 w-4"/>Put on cancel list</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
 // Admission payment timeline + admissions auto-cancelled for late payment.
 // Counselors see their own centres (the server limits the list); Admin and Accountant see every centre.
 export default function AdmissionTimelinePage() {
@@ -332,6 +457,7 @@ export default function AdmissionTimelinePage() {
   const canBill = ['Admin', 'Counselor'].includes(user?.role);
   const [billingId, setBillingId] = useState('');
   const canConfirm = ['Admin', 'Counselor', 'Accountant'].includes(user?.role);
+  const canCancelList = ['Admin', 'Counselor'].includes(user?.role);   // put on / take off the cancel list
   const [centers, setCenters] = useState([]);
   const [centerId, setCenterId] = useState('all');
   const [search, setSearch] = useState('');
@@ -410,12 +536,18 @@ export default function AdmissionTimelinePage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="timeline"><CalendarClock className="mr-1.5 h-3.5 w-3.5"/>Timeline ({data.rows.length})</TabsTrigger>
+          <TabsTrigger value="cancel-list"><ListX className="mr-1.5 h-3.5 w-3.5"/>Cancel list ({rows.filter(r => !r.autoCancel && r.overdue && r.cancelList).length})</TabsTrigger>
           <TabsTrigger value="cancelled"><Ban className="mr-1.5 h-3.5 w-3.5"/>Auto-cancelled ({data.cancelled.length})</TabsTrigger>
           <TabsTrigger value="history"><History className="mr-1.5 h-3.5 w-3.5"/>History</TabsTrigger>
         </TabsList>
         <TabsContent value="timeline" className="mt-4">
           {canBill && <p className="mb-2 text-xs text-slate-500">Click a student to open their billing — make a bill of what is due and send it to the centre's Viewer Counselor.</p>}
           <AdmissionTimeline rows={rows} loading={loading} showCentre onOpen={canBill ? r => setBillingId(String(r._id)) : openStudent} autoCancelFrom={data.autoCancelFrom}/>
+        </TabsContent>
+        <TabsContent value="cancel-list" className="mt-4">
+          {loading
+            ? <div className="flex h-32 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-slate-300"/></div>
+            : <CancelListTab rows={rows.filter(r => !r.autoCancel && r.overdue)} canList={canCancelList} canCancel={user?.role === 'Admin'} onOpen={openStudent} onDone={reload}/>}
         </TabsContent>
         <TabsContent value="cancelled" className="mt-4">
           {loading
