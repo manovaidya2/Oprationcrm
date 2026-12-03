@@ -27,7 +27,7 @@ const WITH_INVENTORY = ['With_Inventory'];
 // a centre's request still with the counselor / accountant (not yet with the Inventory)
 const CENTRE_PENDING = ['Requested', 'Changes_Requested', 'Forwarded', 'Fee_Pending', 'Fee_Approved'];
 const OPEN = [...AT_UNIVERSITY, ...WITH_INVENTORY, ...CENTRE_PENDING];
-const isMarksheetName = name => /marksheet|transcript/i.test(name || '');
+const { sectionOf, movedToOther } = require('../utils/docSection');
 
 const placeOf = i => (i.correctionSentAt ? 'correction' : i.centreReceivedAt ? 'received' : i.sentToCentreAt ? 'sent' : i.correctionCheckPending ? 'check' : 'office');
 const firstAt = (s, status) => {
@@ -83,7 +83,7 @@ exports.list = asyncHandler(async (req, res) => {
   ]);
   const group = list => list.reduce((m, x) => { const k = String(x.student); (m[k] = m[k] || []).push(x); return m; }, {});
   const itemsBy = group(items);
-  const reqBy = group(requests.filter(d => d.section === 'Marksheet' || isMarksheetName(d.name)));
+  const reqBy = group(requests.filter(d => sectionOf(d.section, d.name) === 'Marksheet'));
   const sentAt = d => [...(d.statusHistory || [])].reverse().find(h => h.status === 'Sent_To_University')?.at || d.createdAt;
 
   res.json({
@@ -143,6 +143,7 @@ exports.request = asyncHandler(async (req, res) => {
     for (const [key, name] of names) {
       const no = error => failed.push({ studentId: sid, student: s?.name || '', name, error });
       if (!s) { no('Student not found'); continue; }
+      if (movedToOther(name)) { no('Not a marksheet — an Other document: the centre requests it from the Other Documents tab'); continue; }
       if (!String(s.enrollmentNumber || '').trim()) { no('No enrollment number yet'); continue; }
       if (!s.university) { no('The student has no university'); continue; }
       const item = heldOf.get(`${sid}|${key}`);

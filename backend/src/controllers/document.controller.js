@@ -11,11 +11,9 @@ const mongoose      = require('mongoose');
 const fs            = require('fs');
 const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
-
-// Centre Documents tab a request is raised from
-const DOC_SECTIONS = ['Marksheet', 'Other'];
-// The tab a request belongs to; older requests without one go by their name (same rule as the frontend)
-const sectionOf = (section, name) => (DOC_SECTIONS.includes(section) ? section : (/marksheet|transcript/i.test(name || '') ? 'Marksheet' : 'Other'));
+// Centre Documents tab a request is raised from; older requests without one go by their name (Marksheet: names with
+// "marksheet", not Duplicate Marksheet; transcripts and everything else: Other)
+const { DOC_SECTIONS, sectionOf, sectionQuery } = require('../utils/docSection');
 
 // A payment the centre made after the scan stays "Payment_Submitted" after the counselor forwards it; the
 // forward is the latest Payment_Submitted history entry (same rule as the frontend's paymentForwarded).
@@ -1642,11 +1640,7 @@ async function accountantRequestsQueue(req, res) {
   });
 }
 
-// Mongo filter for one request tab; older requests without a tab go by their name
-const MARKSHEET_NAME = /marksheet|transcript/i;
-const sectionQuery = section => (section === 'Marksheet'
-  ? { $or: [{ section: 'Marksheet' }, { section: null, name: MARKSHEET_NAME }] }
-  : { $or: [{ section: 'Other' }, { section: null, name: { $not: MARKSHEET_NAME } }] });
+// (sectionQuery: Mongo filter for one request tab — utils/docSection)
 
 exports.accountantDocsQueue = asyncHandler(async (req, res) => {
   const { queue } = req.query;

@@ -8,6 +8,7 @@ const Counselor = require('../models/Counselor');
 const InventoryDocument = require('../models/InventoryDocument');
 const PaymentQuery = require('../models/PaymentQuery');
 const { audit, notifyRole } = require('../utils/helpers');
+const { movedToOther } = require('../utils/docSection');
 
 // A counselor's marksheet request straight to the Inventory team (origin 'Counselor'): no centre, accountant or
 // payment. For any student of theirs with an enrollment number, the counselor requests a marksheet that is not in
@@ -161,6 +162,7 @@ exports.create = asyncHandler(async (req, res) => {
   const now = new Date();
   for (const name of names) {
     const key = InventoryDocument.nameKeyOf(name);
+    if (movedToOther(name)) { failed.push({ name, error: 'Not a marksheet — an Other document: the centre requests it from the Other Documents tab' }); continue; }
     if (openKeys.has(key)) { failed.push({ name, error: 'Already requested' }); continue; }
     const item = heldKeys.get(key);
     if (item) { failed.push({ name, error: item.correctionSentAt ? 'At the university for correction' : 'Already in the New Inventory' }); continue; }

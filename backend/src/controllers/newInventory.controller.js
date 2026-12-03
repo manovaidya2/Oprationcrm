@@ -7,6 +7,7 @@ const Counselor = require('../models/Counselor');
 const InventoryDocument = require('../models/InventoryDocument');
 const StudentDoc = require('../models/StudentDocument');
 const { audit, notifyCounselors, notifyRole } = require('../utils/helpers');
+const { movedToOther } = require('../utils/docSection');   // Duplicate Marksheet / transcripts: Other documents
 
 const SECTIONS = ['Marksheet', 'Other'];
 // where a document is: 'office' (held here), 'sent' (couriered to the centre), 'received' (the centre has it)
@@ -92,6 +93,7 @@ exports.addItem = asyncHandler(async (req, res) => {
   if (!SECTIONS.includes(section)) throw fail(400, 'Choose Marksheet or Other document');
   if (!name) throw fail(400, 'Document name is required');
   if (name.length > 120) throw fail(400, 'Document name is too long');
+  if (section === 'Marksheet' && movedToOther(name)) throw fail(400, `${name} is not a marksheet — add it under Other document`);
   const state = req.body.state || 'office';
   if (!CENTRE_STATES.includes(state)) throw fail(400, 'Choose where the document is now');
   const exists = await InventoryDocument.exists({ student: student._id, section, nameKey: InventoryDocument.nameKeyOf(name) });

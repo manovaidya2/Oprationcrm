@@ -41,8 +41,11 @@ export const DOCUMENT_OPTIONS = [
 
 // Centre document requests: the Documents tab has a Marksheet tab and an Other Documents tab, each with its
 // own list. "Other" (OTHER_NAME) lets the centre type a name that is not in the list.
+// Marksheet tab: names with "marksheet" (Year One … Five, Consolidated, Final, Coursework Marksheet) — not Duplicate
+// Marksheet, which is an Other document like the transcripts and every certificate / letter. (Same rule as the
+// backend's utils/docSection.js.)
 export const OTHER_NAME = '__other__';
-const isMarksheetName = name => /marksheet|transcript/i.test(name || '');
+export const isMarksheetName = name => /marksheet/i.test(name || '') && !/duplicate/i.test(name || '');
 export const MARKSHEET_REQUEST_OPTIONS = DOCUMENT_OPTIONS.filter(isMarksheetName);
 export const OTHER_REQUEST_OPTIONS = DOCUMENT_OPTIONS.filter(o => !isMarksheetName(o) && o !== 'Other Certificate - Custom');
 export const requestOptions = section => (section === 'Marksheet' ? MARKSHEET_REQUEST_OPTIONS : OTHER_REQUEST_OPTIONS);

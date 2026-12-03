@@ -1,8 +1,8 @@
 // One-time move of the old Document Inventory into the New Inventory (the old inventory page is removed).
 // Every document that has reached the office — received from the university, sent to the centre, or received by
 // the centre — whether marked on the old inventory page or come through a centre request, gets an entry in its
-// student's New Inventory: the Marksheet tab for marksheets / transcripts (by name, as on the request tabs), else
-// Other; marked where it is now (in the office / sent to the centre / received by the centre).
+// student's New Inventory: the Marksheet tab for marksheets (by name, as on the request tabs — not Duplicate Marksheet
+// or the transcripts), else Other; marked where it is now (in the office / sent to the centre / received by the centre).
 // An entry already there is kept and brought up to date (never moved back). Scans are kept with the entry.
 // Nothing is deleted, and running it again changes nothing.
 //
@@ -20,8 +20,8 @@ const REACHED_OFFICE = ['Dispatch_Received', 'Scanned', 'Accountant_Received', '
 const STATE_RANK = { office: 0, sent: 1, received: 2 };
 const STATE_TEXT = { office: 'in the office', sent: 'sent to the centre', received: 'received by the centre' };
 
-const isMarksheetName = name => /marksheet|transcript/i.test(name || '');
-const sectionOf = doc => doc.section || (isMarksheetName(doc.name) ? 'Marksheet' : 'Other');
+const { sectionOf: tabOf } = require('../utils/docSection');
+const sectionOf = doc => tabOf(doc.section, doc.name);
 const lastEntry = (doc, status) => [...(doc.statusHistory || [])].reverse().find(h => h.status === status);
 const day = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '-');
 

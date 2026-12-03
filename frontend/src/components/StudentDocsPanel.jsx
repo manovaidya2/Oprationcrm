@@ -3,7 +3,7 @@ import { CheckCircle2, Clock, Eye, EyeOff, FileText, Loader2, Paperclip, Pencil,
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DOCUMENT_OPTIONS } from '@/lib/documentOptions';
+import { DOCUMENT_OPTIONS, isMarksheetName } from '@/lib/documentOptions';
 import { paymentAccountsApi, MEDIA } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
@@ -55,7 +55,7 @@ function PaymentForm({ doc, accounts, onSubmit, onCancel, busy }) {
 // allowAdd=false: no form to add new ones (the student page only keeps the ones added earlier).
 export default function StudentDocsPanel({ studentId, api, canEdit, onChange, category = 'Other', asCentre = false, allowAdd = true }) {
   const isMarksheet = category === 'Marksheet';
-  const options = DOCUMENT_OPTIONS.filter(o => /marksheet|transcript/i.test(o) === isMarksheet);
+  const options = DOCUMENT_OPTIONS.filter(o => isMarksheetName(o) === isMarksheet);
   const isAdmin = useAuth().user?.role === 'Admin';
   const [docs, setDocs] = useState(null);
   const [accounts, setAccounts] = useState([]);
