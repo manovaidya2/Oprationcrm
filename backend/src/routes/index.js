@@ -175,6 +175,7 @@ router.put   ('/payment-installments/:paymentId/timeline',       protect, requir
 router.put   ('/payment-installments/:paymentId/installments',   protect, requireRole('Admin','PaymentCoordinator'), payC.updateInstallmentTimeline);
 router.post  ('/payment-installments/:paymentId/installments/:installmentId/pay', protect, requireRole('Admin','PaymentCoordinator'), upload.single('paymentScreenshot'), payC.markInstallmentPaid);
 router.get   ('/document-payment-followups',                    protect, requireRole('Admin','PaymentCoordinator'), docC.documentPaymentTimeline);
+router.use('/documents', docC.hideScanFromCentre);   // a centre login never gets the scanned file
 router.post  ('/documents/:id/payment-followup',                protect, requireRole('Admin','PaymentCoordinator'), docC.documentPaymentFollowup);
 router.get   ('/payments/:studentId',                          protect, payC.get);
 router.post  ('/payments-bulk',                                protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator'), payC.bulkGet);
@@ -228,7 +229,8 @@ router.post ('/documents/request-from-university',  protect, requireRole('Admin'
 router.post ('/documents/send-for-correction',      protect, requireRole('Admin','Inventory'), docC.sendForCorrection);
 router.patch('/documents/:id/upload-scan',          protect, requireRole('Admin','Inventory'), upload.single('file'), docC.uploadScan);
 router.patch('/documents/:id/accountant-forward-scan', protect, requireRole('Admin','Accountant'), docC.accountantForwardScan);
-router.patch('/documents/:id/forward-to-center',    protect, requireRole('Admin','Counselor'), docC.counselorForwardToCenter);
+router.patch('/documents/:id/scan-sent',            protect, requireRole('Admin','Counselor'), docC.counselorForwardToCenter);   // scanned copy sent to the coordinator
+router.patch('/documents/:id/forward-to-center',    protect, requireRole('Admin','Counselor'), docC.counselorForwardToCenter);   // the old name
 router.patch('/documents/:id/request-dispatch',      protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.requestDispatch);
 router.patch('/documents/:id/forward-payment',       protect, requireRole('Admin','Counselor'), docC.counselorForwardPayment);
 router.patch('/documents/:id/university-dispatch',  protect, requireRole('Admin','University'), docC.universityDispatch);

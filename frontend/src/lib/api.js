@@ -220,7 +220,8 @@ export const docsApi = {
   dispatchManyToCenter: (data)  => request('/documents/dispatch-to-center', { method: 'POST', body: JSON.stringify(data) }),   // { ids (one centre), company, trackingNo, dispatchDate, documentsDesc }
   accountantForwardScan:(id)    => request(`/documents/${id}/accountant-forward-scan`, { method: 'PATCH' }),
   universityDispatch:(id, data) => request(`/documents/${id}/university-dispatch`, { method: 'PATCH', body: JSON.stringify(data) }),
-  forwardToCenter:  (id)        => request(`/documents/${id}/forward-to-center`, { method: 'PATCH' }),
+  // the counselor sent the scanned copy to the centre's coordinator (the centre sees that, not the file)
+  markScanSent:     (id)        => request(`/documents/${id}/scan-sent`, { method: 'PATCH' }),
   requestDispatch:  (id, data = {}) => request(`/documents/${id}/request-dispatch`, { method: 'PATCH', body: JSON.stringify(data) }),
   forwardPayment:   (id)        => request(`/documents/${id}/forward-payment`, { method: 'PATCH' }),
   updatePayment:    (id, payId, data) => request(`/documents/${id}/payments/${payId}`, { method: 'PATCH', body: JSON.stringify(data) }),

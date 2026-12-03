@@ -4,8 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, RotateCcw, Loader2, Send, Eye, Search,
   Building2, GraduationCap, FileText, ChevronRight, Users, Paperclip, RefreshCw, Download,
-  IndianRupee, AlertTriangle, Trash2, User,
+  IndianRupee, AlertTriangle, Trash2, User, CheckCheck,
 } from 'lucide-react';
+import { downloadFile } from '@/lib/downloadFile';
+
+// a date within the last `days` days (scanned copies marked sent stay at the bottom of their tab this long)
+const withinDays = (d, days) => Date.now() - new Date(d).getTime() < days * 86400000;
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -536,7 +540,7 @@ function DocModal({ doc, onClose, onForward, onForwardToCenter, onForwardPayment
           )}
           {!readOnly && doc.status==='Counselor_Received'&&(
             <Button onClick={()=>{onForwardToCenter(doc);onClose();}} className="bg-violet-600 hover:bg-violet-700">
-              <Send className="h-4 w-4 mr-1.5"/>Forward to Center
+              <CheckCheck className="h-4 w-4 mr-1.5"/>Mark sent to coordinator
             </Button>
           )}
           {!readOnly && doc.status==='Payment_Submitted' && !paymentForwarded(doc) &&(
@@ -1007,9 +1011,10 @@ export default function CounselorPage() {
     finally { setSaving(false); }
   }
 
+  // the scanned copy was sent to the centre's coordinator (outside the CRM): the centre sees "sent", never the file
   async function forwardDocToCenter(d) {
     if (isViewerCounselor) return toast.error('Viewer counselor has read-only access');
-    try { await docsApi.forwardToCenter(d._id); toast.success('Forwarded to center'); load(); }
+    try { await docsApi.markScanSent(d._id); toast.success(`${d.name} — marked sent to the coordinator`); load(); }
     catch(e) { toast.error(e.message); }
   }
 
@@ -1084,7 +1089,12 @@ export default function CounselorPage() {
   const docRequestQueue   = docs.filter(d => needsCounselor(d) && !isDismissed(docRequestKey(d)));
   const marksheetRequests = docRequestQueue.filter(d => requestSection(d) === 'Marksheet');
   const otherDocRequests  = docRequestQueue.filter(d => requestSection(d) !== 'Marksheet');
-  const fromDisp          = docs.filter(d => d.status === 'Counselor_Received' && !isDismissed(`doc:${d._id}:dispatch`));
+  // scanned copies from the Inventory Desk: the newest on top; once marked sent to the coordinator they go below
+  const scanAt = d => new Date([...(d.statusHistory || [])].reverse().find(h => h.status === 'Counselor_Received')?.at || d.updatedAt || d.createdAt).getTime();
+  const fromDisp          = docs.filter(d => d.status === 'Counselor_Received' && !isDismissed(`doc:${d._id}:dispatch`)).sort((a, b) => scanAt(b) - scanAt(a));
+  const SENT_SCAN_DAYS = 30;
+  const sentScans         = docs.filter(d => d.scanSentAt && withinDays(d.scanSentAt, SENT_SCAN_DAYS))
+    .sort((a, b) => new Date(b.scanSentAt) - new Date(a.scanSentAt));
   const deliveryPending   = docs.filter(d => d.status === 'Dispatched' && !isDismissed(`doc:${d._id}:delivery`));
   const visibleSettlementQueue = settlementQueue.filter(s => !isDismissed(`student:${s._id}:settlement`));
   const visibleFeePayments = feePayments.filter(({ student, tx }) => !isDismissed(`fee-payment:${student._id}:${tx._id}`));
@@ -1433,7 +1443,7 @@ export default function CounselorPage() {
 
         {/* ── From Dispatch Tab ──────────────────────────── */}
         <TabsContent value="dispatch" className="space-y-2 mt-4">
-          <TabHint>Scanned documents from the Inventory Desk — review and forward to center.</TabHint>
+          <TabHint>Scanned copies from the Inventory Desk — download the scan, send it to the centre's coordinator, then mark it sent. The centre sees that it was sent (not the file). Marked ones move down.</TabHint>
           {!isViewerCounselor && fromDisp.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
               <label className="flex items-center gap-2 text-sm">
@@ -1445,12 +1455,12 @@ export default function CounselorPage() {
                 />
                 Select all scanned documents
               </label>
-              <Button size="sm" onClick={() => batchForwardDocs(fromDisp, d => docsApi.forwardToCenter(d._id), 'forwarded to center')} disabled={saving || !fromDisp.some(d => selectedDocIds.includes(String(d._id)))}>
-                <Send className="h-3.5 w-3.5 mr-1"/>Forward Selected
+              <Button size="sm" onClick={() => batchForwardDocs(fromDisp, d => docsApi.markScanSent(d._id), 'marked sent to the coordinator')} disabled={saving || !fromDisp.some(d => selectedDocIds.includes(String(d._id)))}>
+                <CheckCheck className="h-3.5 w-3.5 mr-1"/>Mark selected sent
               </Button>
             </div>
           )}
-          {fromDisp.length===0 ? <EmptyState icon={Download} message="No documents from inventory"/> :
+          {fromDisp.length===0 ? <EmptyState icon={Download} message="No new scanned copies from inventory"/> :
           fromDisp.map(d=>(
             <DocCard key={d._id} d={d} paySummary={docPayments[d.student?._id]} accMap={payAccounts}
               accent="border-violet-200"
@@ -1465,17 +1475,58 @@ export default function CounselorPage() {
                   className="h-4 w-4 accent-indigo-600"
                   aria-label={`Select ${d.name}`}
                 />
+                {d.scannedUrl && (
+                  <Button size="sm" variant="outline" className="border-teal-200 text-teal-700 hover:bg-teal-50 text-xs h-8"
+                    onClick={e=>{e.stopPropagation(); downloadFile(d.scannedUrl, `${d.student?.name || 'Student'} - ${d.name}`);}}>
+                    <Download className="h-3.5 w-3.5 mr-1.5"/>Download scan
+                  </Button>
+                )}
                 <Button size="sm" className="bg-violet-600 hover:bg-violet-700 text-xs h-8"
                   onClick={e=>{e.stopPropagation();forwardDocToCenter(d);}}>
-                  <Send className="h-3.5 w-3.5 mr-1.5"/>Forward to Center
+                  <CheckCheck className="h-3.5 w-3.5 mr-1.5"/>Mark sent to coordinator
                 </Button>
                 <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 text-xs h-8"
                   onClick={e=>{e.stopPropagation(); dismiss(`doc:${d._id}:dispatch`);}}>
                   <Trash2 className="h-3.5 w-3.5 mr-1"/>Delete
                 </Button>
               </div>}
+              {isViewerCounselor && d.scannedUrl && (
+                <Button size="sm" variant="outline" className="border-teal-200 text-teal-700 hover:bg-teal-50 text-xs h-8"
+                  onClick={e=>{e.stopPropagation(); downloadFile(d.scannedUrl, `${d.student?.name || 'Student'} - ${d.name}`);}}>
+                  <Download className="h-3.5 w-3.5 mr-1.5"/>Download scan
+                </Button>
+              )}
             </DocCard>
           ))}
+          {sentScans.length > 0 && (
+            <div className="space-y-2 pt-3">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <CheckCheck className="h-3.5 w-3.5 text-emerald-600"/>Sent to coordinator ({sentScans.length}) <span className="font-normal normal-case tracking-normal text-slate-400">· last {SENT_SCAN_DAYS} days</span>
+                <span className="h-px flex-1 bg-slate-200"/>
+              </div>
+              {sentScans.map(d => (
+                <div key={d._id} className="opacity-75 transition-opacity hover:opacity-100">
+                  <DocCard d={d} paySummary={docPayments[d.student?._id]} accMap={payAccounts}
+                    accent="border-emerald-200"
+                    badge="Sent to coordinator"
+                    badgeColor="bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    onClick={()=>setDocModal(d)}>
+                    <div className="flex flex-col items-end gap-1.5" onClick={e => e.stopPropagation()}>
+                      <span className="text-xs text-emerald-700">
+                        ✓ {new Date(d.scanSentAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}{d.scanSentBy?.name ? ` · by ${d.scanSentBy.name}` : ''}
+                      </span>
+                      {d.scannedUrl && (
+                        <Button size="sm" variant="outline" className="border-teal-200 text-teal-700 hover:bg-teal-50 text-xs h-8"
+                          onClick={() => downloadFile(d.scannedUrl, `${d.student?.name || 'Student'} - ${d.name}`)}>
+                          <Download className="h-3.5 w-3.5 mr-1.5"/>Download scan
+                        </Button>
+                      )}
+                    </div>
+                  </DocCard>
+                </div>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
         {/* ── Delivery Pending Tab ───────────────────────── */}

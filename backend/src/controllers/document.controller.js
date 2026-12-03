@@ -34,7 +34,8 @@ async function loadDoc(id) {
     .populate('uploadedBy', 'name role')
     .populate('lastUpdatedBy', 'name role')
     .populate('statusHistory.changedBy', 'name role')
-    .populate('urgentMarkedBy', 'name role');
+    .populate('urgentMarkedBy', 'name role')
+    .populate('scanSentBy', 'name role');
   if (!doc) { const e = new Error('Document not found'); e.status = 404; throw e; }
   return doc;
 }
@@ -52,6 +53,23 @@ function pushHistory(doc, status, user, note = '', at = new Date()) {
 function addHistoryOnly(doc, status, user, note = '', at = new Date()) {
   doc.statusHistory.push({ status, changedBy: user._id, at, note });
 }
+
+// The centre never gets the scanned file (the counselor sends it to the centre's coordinator): only that there is one.
+// Every /documents response to a Center login goes through this (routes/index.js: router.use('/documents', ...)).
+function hideScan(doc) {
+  if (!doc || typeof doc !== 'object' || !('scannedUrl' in doc || 'scannedName' in doc)) return doc;
+  const { scannedUrl, scannedName, ...rest } = doc;
+  return { ...rest, hasScan: !!scannedUrl };
+}
+exports.hideScanFromCentre = (req, res, next) => {
+  const json = res.json.bind(res);
+  res.json = body => {
+    if (req.user?.role !== 'Center' || body == null) return json(body);
+    const plain = JSON.parse(JSON.stringify(body));
+    return json(Array.isArray(plain) ? plain.map(hideScan) : hideScan(plain));
+  };
+  next();
+};
 
 function isHardCopyRequest(doc) {
   return String(doc.requestType || 'Soft Copy') === 'Hard Copy';
@@ -279,6 +297,7 @@ exports.list = asyncHandler(async (req, res) => {
     .populate('urgentMarkedBy', 'name role')
     .populate('closedBy', 'name role')
     .populate('deletedBy', 'name role')
+    .populate('scanSentBy', 'name role')
     .sort('-createdAt')
     .lean();
 
@@ -1205,9 +1224,13 @@ exports.accountantForwardScan = asyncHandler(async (req, res) => {
 });
 
 // Counselor forwards scanned doc to center (notifies center for payment)
+// PATCH /documents/:id/scan-sent — the counselor downloaded the scanned copy and sent it to the centre's coordinator
+// (outside the CRM). The request goes on to the centre, which sees that the scanned copy was sent — not the file.
 exports.counselorForwardToCenter = asyncHandler(async (req, res) => {
   const doc = await loadDoc(req.params.id);
-  if (doc.status !== 'Counselor_Received') { const e = new Error('Must be in Counselor_Received status'); e.status = 400; throw e; }
+  if (doc.status !== 'Counselor_Received') {
+    const e = new Error(doc.scanSentAt ? 'Already marked as sent to the coordinator' : 'The scanned copy is not with the counselor'); e.status = 400; throw e;
+  }
 
   // Recalculate totalPaid from payments array
   const totalPaid = doc.payments.reduce((sum, p) => sum + (p.amount || 0), 0);
@@ -1216,22 +1239,24 @@ exports.counselorForwardToCenter = asyncHandler(async (req, res) => {
 
   // The scanned copy goes to the centre. It reaches Dispatch (Ready to dispatch) only when the centre asks for the
   // document to be couriered (Request Dispatch). Older requests not paid in full: the centre pays first.
+  doc.scanSentAt = new Date();
+  doc.scanSentBy = req.user._id;
   pushHistory(doc, 'Center_Notified', req.user, fullyPaid
-    ? 'Counselor sent the scanned copy to the centre - courier on the centre\'s request'
-    : 'Counselor forwarded to center - payment required');
+    ? 'Scanned copy sent to the centre\'s coordinator'
+    : 'Scanned copy sent to the centre\'s coordinator - payment required');
   await doc.save();
 
   const centerUser = await User.findOne({ centerId: doc.center, role: 'Center', isActive: true });
   if (centerUser) {
     await notify(centerUser._id, {
       message: fullyPaid
-        ? `Scanned copy ready: "${doc.name}" - ${doc.student?.name}. Download it from the request; use Request Dispatch if you need the document couriered.`
+        ? `Scanned copy sent: "${doc.name}" - ${doc.student?.name}. Use Request Dispatch if you need the document couriered.`
         : `Document ready: "${doc.name}" — please complete payment`,
       type: 'doc_scanned', documentId: doc._id, role: 'Center',
     });
   }
-  await audit('counselor_forwarded_to_center', 'StudentDocument', doc._id, req.user, { fullyPaid }, `Forwarded to center`);
-  res.json(doc);
+  await audit('counselor_forwarded_to_center', 'StudentDocument', doc._id, req.user, { fullyPaid }, 'Scanned copy sent to the coordinator');
+  res.json(await loadDoc(doc._id));
 });
 
 // Add/update doc payment

@@ -111,6 +111,9 @@ const studentDocSchema = new mongoose.Schema({
   // Scanned copy from dispatch
   scannedUrl:  { type: String },
   scannedName: { type: String, trim: true },
+  // the counselor sent the scanned copy to the centre's coordinator (outside the CRM); the centre sees this, not the file
+  scanSentAt:  { type: Date },
+  scanSentBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
   // Charge for this document
   chargeFee: { type: Number, default: 0 },

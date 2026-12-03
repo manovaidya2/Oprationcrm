@@ -1716,11 +1716,13 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
               })()}
               <div className="flex flex-wrap gap-2 mb-1">
                 {d.fileUrl&&<a href={`${MEDIA}${d.fileUrl}`} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium"><Download className="h-3 w-3"/>View file</a>}
-                {d.scannedUrl && ['Center_Notified','Payment_Submitted','Payment_Verified','Dispatched','Delivered'].includes(d.status) && (
-  <a href={`${MEDIA}${d.scannedUrl}`} target="_blank" rel="noreferrer" className="text-xs text-teal-600 hover:text-teal-800 flex items-center gap-1 font-medium">
-    <Download className="h-3 w-3"/>Scanned copy
-  </a>
-)}
+                {/* the counselor sends the scanned copy outside the CRM — the centre sees only "Sent", never the file */}
+                {(d.scanSentAt || ((d.hasScan || d.scannedUrl) && ['Center_Notified','Payment_Submitted','Payment_Verified','Dispatched','Delivered'].includes(d.status))) && (
+                  <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5 flex items-center gap-1 font-medium"
+                    title={d.scanSentAt ? fmtDt(d.scanSentAt) : undefined}>
+                    <CheckCircle2 className="h-3 w-3"/>Sent
+                  </span>
+                )}
               </div>
               {['Dispatched','Delivered'].includes(d.status) && (d.centerCourierInfo?.trackingNo || d.courierInfo?.trackingNo) && (
   <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 flex items-center gap-2 w-fit mt-1">
