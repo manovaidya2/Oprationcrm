@@ -6,33 +6,36 @@
 // Marking is permanent: the admission can no longer be restored (Undo is for a university that starts it again).
 const Student = require('../models/Student');
 const User    = require('../models/User');
-const { buildTimeline, TIMELINE_DAYS, toAccountantAt, universityCancelCutoff } = require('./admissionTimeline');
+const { buildTimeline, TIMELINE_DAYS, toAccountantAt, universityCancelCutoff, timelineFrom, submittedSince, onTimeline } = require('./admissionTimeline');
 const { audit, notify, centreCounselorUserIds } = require('./helpers');
 
 const LATE_CANCELLED = { applicationStatus: 'Cancelled', autoCancelled: true };
 const fmtDay = d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
-// What is due now and what is still waiting
+// What is due now and what is still waiting — only admissions of the timeline (first submitted from its start)
 async function universityCancelDue(now = new Date()) {
   const cutoff = universityCancelCutoff(now);
-  const open = { ...LATE_CANCELLED, universityCancelled: { $ne: true } };
-  const [cancelled, cancelledWaiting, done, rows] = await Promise.all([
-    Student.find({ ...open, cancelledAt: { $lt: cutoff } }).select('_id name cancelledAt uniCancelNotifiedFor').lean(),
-    Student.countDocuments({ ...open, cancelledAt: { $gte: cutoff } }),
-    Student.countDocuments({ ...LATE_CANCELLED, universityCancelled: true }),
+  const from = timelineFrom();
+  const [late, rows] = await Promise.all([
+    Student.find({ ...LATE_CANCELLED, ...submittedSince(from) }).select('_id name cancelledAt universityCancelled statusHistory').lean(),
     buildTimeline([], now),
   ]);
+  const mine = late.filter(s => onTimeline(s, from));
+  const open = mine.filter(s => !s.universityCancelled);
+  const cancelled = open.filter(s => s.cancelledAt && s.cancelledAt < cutoff).map(({ _id, name, cancelledAt }) => ({ _id, name, cancelledAt }));
+  const doneIds = mine.filter(s => s.universityCancelled).map(s => s._id);
   const active = rows.filter(r => r.withAccountant);
-  const activeWaiting = rows.filter(r => r.overdue && !r.withAccountant).length;
-  return { cancelled, active, waiting: cancelledWaiting + activeWaiting, done, pending: cancelled.length + active.length };
+  const waiting = open.length - cancelled.length + rows.filter(r => r.overdue && !r.withAccountant).length;
+  return { cancelled, active, waiting, done: doneIds.length, doneIds, pending: cancelled.length + active.length };
 }
 
 // Mark one admission cancelled at the university; returns an error text, or null when done.
 // `tell(row)` collects an admission that was still active here (its centre and counselors are told after the batch).
 async function cancelAtUniversity(id, user, note = '', now = new Date(), tell = () => {}) {
   if (!/^[a-f\d]{24}$/i.test(String(id))) return 'Student not found';
-  const s = await Student.findById(id).select('name applicationStatus autoCancelled cancelledAt universityCancelled rejectionReason').lean();
+  const s = await Student.findById(id).select('name applicationStatus autoCancelled cancelledAt universityCancelled rejectionReason statusHistory').lean();
   if (!s) return 'Student not found';
+  if (!onTimeline(s)) return `Not on the Admission Timeline — submitted before ${fmtDay(timelineFrom())}`;
   if (s.universityCancelled) return 'Already marked as cancelled at the university';
   const by = user.role === 'Admin' ? 'Admin' : 'the Accountant';
   const uniNote = note ? `Cancelled at the university — ${note}` : 'Cancelled at the university';

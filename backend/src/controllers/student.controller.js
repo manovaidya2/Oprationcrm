@@ -7,7 +7,7 @@ const Counselor  = require('../models/Counselor');
 const Center     = require('../models/Center');
 const University = require('../models/University');
 const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
-const { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom, toAccountantAt, universityCancelCutoff } = require('../utils/admissionTimeline');
+const { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom, timelineFrom, submittedSince, onTimeline, toAccountantAt, universityCancelCutoff } = require('../utils/admissionTimeline');
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
 const { markerHasCentre, markerCentreIds, notYourCentre } = require('../utils/teamGroups');
 const { universityCancelDue, cancelAtUniversity, tellCancelled } = require('../utils/universityCancel');
@@ -326,13 +326,14 @@ exports.admissionTimeline = asyncHandler(async (req, res) => {
   if (req.query.centerId) scope.push({ center: req.query.centerId });
   const rows = await buildTimeline(scope);
 
-  const cancelledStudents = await Student.find({ $and: [...scope, { applicationStatus: 'Cancelled', autoCancelled: true }] })
+  const from = timelineFrom();
+  const cancelledStudents = (await Student.find({ $and: [...scope, { applicationStatus: 'Cancelled', autoCancelled: true }, submittedSince(from)] })
     .select('name phone courseName courseYear center counselor cancelledAt statusBeforeCancel rejectionReason restoreCount amountSettled settlementRequested statusHistory universityCancelled universityCancelledAt universityCancelledBy universityCancelNote')
     .populate('center', 'name city')
     .populate('counselor', 'name')
     .populate('universityCancelledBy', 'name role')
     .sort({ universityCancelled: 1, cancelledAt: -1 })   // still to be cancelled at the university first
-    .lean();
+    .lean()).filter(s => onTimeline(s, from));
   const payments = await Payment.find({ student: { $in: cancelledStudents.map(s => s._id) } })
     .select('student netFee paidAmount transactions.amount transactions.type transactions.documentRef transactions.verificationStatus')
     .lean();
@@ -362,7 +363,7 @@ exports.admissionTimeline = asyncHandler(async (req, res) => {
     ...feeSummary(paymentOf.get(String(s._id))),
   }));
 
-  res.json({ rows, cancelled, days: TIMELINE_DAYS, autoCancelFrom: autoCancelFrom() });
+  res.json({ rows, cancelled, days: TIMELINE_DAYS, autoCancelFrom: autoCancelFrom(), timelineFrom: from });
 });
 
 // GET /api/admission-timeline/history?centerId=
@@ -373,11 +374,12 @@ const CANCEL_HISTORY_LIMIT = 500;
 exports.admissionHistory = asyncHandler(async (req, res) => {
   const scope = req.user.role === 'Accountant' ? [] : await studentScopeConditions(req);
   if (req.query.centerId) scope.push({ center: req.query.centerId });
-  const students = await Student.find({ $and: [...scope, { 'statusHistory.status': { $in: CANCEL_HISTORY_EVENTS } }] })
+  const from = timelineFrom();
+  const students = (await Student.find({ $and: [...scope, { 'statusHistory.status': { $in: CANCEL_HISTORY_EVENTS } }, submittedSince(from)] })
     .select('name courseName courseYear center applicationStatus statusHistory')
     .populate('center', 'name')
     .populate('statusHistory.changedBy', 'name role')
-    .lean();
+    .lean()).filter(s => onTimeline(s, from));
 
   const events = [];
   for (const s of students) {
@@ -495,8 +497,8 @@ exports.universityCancelList = asyncHandler(async (req, res) => {
   const counts = { pending: due.pending, waiting: due.waiting, done: due.done };
   if (req.query.countOnly) return res.json({ counts, waitDays: TIMELINE_DAYS.universityWait });   // the tab's badge
 
-  const ids = status === 'done' ? null : [...due.cancelled.map(c => c._id), ...due.active.map(r => r._id)];
-  const students = await Student.find(status === 'done' ? { applicationStatus: 'Cancelled', autoCancelled: true, universityCancelled: true } : { _id: { $in: ids } })
+  const ids = status === 'done' ? due.doneIds : [...due.cancelled.map(c => c._id), ...due.active.map(r => r._id)];
+  const students = await Student.find({ _id: { $in: ids } })
     .select('name phone enrollmentNumber courseName courseYear center counselor university universityName applicationStatus cancelledAt statusBeforeCancel rejectionReason statusHistory universityCancelledAt universityCancelledBy universityCancelNote')
     .populate('center', 'name city')
     .populate('counselor', 'name')

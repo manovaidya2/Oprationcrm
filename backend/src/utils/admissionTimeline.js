@@ -7,8 +7,11 @@
 //                             (Payment.installments, else the old-student dueTimeline)
 //   - otherwise            -> the first submission
 // Stage by days since the clock start: 0-14 none, 15-29 yellow, 30-44 orange, 45+ red (a restored admission is red).
-// It is cancelled automatically at day 50 (day 20 after a restore) — but only admissions first submitted on or after
-// the auto-cancel start date. Older admissions stay on the timeline and are flagged after day 50 for a manual decision.
+// It is cancelled automatically at day 50 (day 20 after a restore).
+// Only admissions FIRST SUBMITTED ON OR AFTER THE START DATE (1 Nov 2026) are on the timeline at all — and so under
+// auto-cancel, the cancel list and the Accountant's "Cancel These Admissions". Older ones are left as they were.
+// (TIMELINE_FROM can set a different timeline start; admissions on the timeline but before AUTO_CANCEL_FROM are
+// flagged after day 50 for a manual decision instead of being cancelled.)
 const Student = require('../models/Student');
 const Payment = require('../models/Payment');
 require('../models/Center');      // registered here so populate('center') also works outside the API (job / scripts)
@@ -23,16 +26,30 @@ const istDay = d => Math.floor((new Date(d).getTime() + IST_OFFSET_MS) / DAY_MS)
 
 // Auto-cancel applies only to admissions first submitted on or after this date (IST).
 // Change it with AUTO_CANCEL_FROM=YYYY-MM-DD in .env.
-const AUTO_CANCEL_FROM_DEFAULT = '2026-11-24';
+const AUTO_CANCEL_FROM_DEFAULT = '2026-11-01';
 function autoCancelFrom() {
   const fromEnv = new Date(`${String(process.env.AUTO_CANCEL_FROM || '').trim()}T00:00:00+05:30`);
   return Number.isNaN(fromEnv.getTime()) ? new Date(`${AUTO_CANCEL_FROM_DEFAULT}T00:00:00+05:30`) : fromEnv;
 }
 
+// The timeline starts with admissions first submitted on or after this date (IST): TIMELINE_FROM=YYYY-MM-DD in .env,
+// else the auto-cancel start date
+function timelineFrom() {
+  const fromEnv = new Date(`${String(process.env.TIMELINE_FROM || '').trim()}T00:00:00+05:30`);
+  return Number.isNaN(fromEnv.getTime()) ? autoCancelFrom() : fromEnv;
+}
+// Query part: has a submission on/after the start (the first one is checked with onTimeline)
+const submittedSince = (from = timelineFrom()) => ({ statusHistory: { $elemMatch: { status: 'Submitted', at: { $gte: from } } } });
+// An admission belongs to the timeline system: first submitted on or after the start (needs statusHistory)
+function onTimeline(student, from = timelineFrom()) {
+  const at = firstSubmittedAt(student);
+  return !!at && at >= from;
+}
+
 // Admissions that can be on the timeline (and be auto-cancelled)
-function timelineConditions() {
+function timelineConditions(from = timelineFrom()) {
   return [
-    { 'statusHistory.status': 'Submitted' },
+    submittedSince(from),
     // not started, closed, or rejected by the university (refund / adjustment path)
     { applicationStatus: { $nin: ['Draft', 'Cancelled', 'Rejected', 'University_Rejected'] } },
     { $nor: [{ applicationStatus: 'Accountant_Rejected', rejectedVia: 'university' }] },
@@ -73,9 +90,9 @@ function feeSummary(payment) {
 }
 
 // One timeline row, or null when the admission is not on the timeline (fully paid / never submitted)
-function timelineRow(student, payment, today, cancelFrom) {
+function timelineRow(student, payment, today, cancelFrom, from) {
   const submittedAt = firstSubmittedAt(student);
-  if (!submittedAt) return null;
+  if (!submittedAt || submittedAt < from) return null;   // first submitted before the timeline start: not on it
   const fee = feeSummary(payment);
   if (fee.fullyPaid) return null;
 
@@ -125,7 +142,8 @@ function timelineRow(student, payment, today, cancelFrom) {
 
 // Timeline rows for the students matching `conditions` (role scope, centre filter...), oldest first
 async function buildTimeline(conditions = [], now = new Date()) {
-  const students = await Student.find({ $and: [...conditions, ...timelineConditions()] })
+  const from = timelineFrom();
+  const students = await Student.find({ $and: [...conditions, ...timelineConditions(from)] })
     .select('name phone courseName courseYear applicationStatus enrollmentNumber center counselor statusHistory restoredAt cancelListedAt cancelListedBy cancelListReason')
     .populate('center', 'name city')
     .populate('counselor', 'name')
@@ -138,7 +156,7 @@ async function buildTimeline(conditions = [], now = new Date()) {
   const today = istDay(now);
   const cancelFrom = autoCancelFrom();
   return students
-    .map(s => timelineRow(s, paymentOf.get(String(s._id)), today, cancelFrom))
+    .map(s => timelineRow(s, paymentOf.get(String(s._id)), today, cancelFrom, from))
     .filter(Boolean)
     .sort((a, b) => a.daysLeft - b.daysLeft || b.days - a.days);
 }
@@ -152,4 +170,4 @@ function universityCancelCutoff(now = new Date()) {
   return new Date((istDay(now) - TIMELINE_DAYS.universityWait + 1) * DAY_MS - IST_OFFSET_MS);
 }
 
-module.exports = { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom, toAccountantAt, universityCancelCutoff };
+module.exports = { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom, timelineFrom, submittedSince, onTimeline, toAccountantAt, universityCancelCutoff };

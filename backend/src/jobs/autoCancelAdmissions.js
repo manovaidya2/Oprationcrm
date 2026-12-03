@@ -45,6 +45,7 @@ async function runAutoCancel({ dryRun = false, now = new Date() } = {}) {
           reasonBeforeCancel: current.rejectionReason || '',
           rejectionReason: note,
         },
+        $unset: { cancelListedAt: 1, cancelListedBy: 1, cancelListReason: 1 },
         $push: { statusHistory: { status: 'Cancelled', note, role: 'System', at: now } },
       },
     );

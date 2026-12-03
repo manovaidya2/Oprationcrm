@@ -444,7 +444,7 @@ export default function AdmissionTimelinePage() {
   useEffect(() => {
     let off = false;
     studentsApi.admissionTimeline(centerId === 'all' ? {} : { centerId })
-      .then(res => { if (!off) setData({ key: loadKey, rows: res?.rows || [], cancelled: res?.cancelled || [], days: res?.days || {}, autoCancelFrom: res?.autoCancelFrom }); })
+      .then(res => { if (!off) setData({ key: loadKey, rows: res?.rows || [], cancelled: res?.cancelled || [], days: res?.days || {}, autoCancelFrom: res?.autoCancelFrom, timelineFrom: res?.timelineFrom }); })
       .catch(e => { if (!off) { toast.error(e.message || 'Failed to load timeline'); setData({ key: loadKey, rows: [], cancelled: [], days: {} }); } });
     return () => { off = true; };
   }, [centerId, loadKey]);
@@ -476,8 +476,9 @@ export default function AdmissionTimelinePage() {
           <CalendarClock className="h-5 w-5 text-indigo-600"/>Admission Timeline
         </h1>
         <p className="text-xs text-muted-foreground">
-          Admissions {allCentres ? 'across all centres' : 'in your centres'} whose course fee is not fully paid.
-          {' '}Admissions submitted from {data.autoCancelFrom ? fmtDate(data.autoCancelFrom) : 'the rule start date'} are cancelled automatically at day 50; older ones only by hand.
+          Admissions {allCentres ? 'across all centres' : 'in your centres'} first submitted from {data.timelineFrom ? fmtDate(data.timelineFrom) : 'the start date'} whose course fee is not fully paid — cancelled automatically at day 50.
+          {' '}Admissions submitted before that are not on this timeline.
+          {data.timelineFrom && data.autoCancelFrom && new Date(data.autoCancelFrom) > new Date(data.timelineFrom) && ` Those submitted before ${fmtDate(data.autoCancelFrom)} are cancelled only by hand.`}
         </p>
       </div>
 
@@ -504,7 +505,9 @@ export default function AdmissionTimelinePage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="timeline"><CalendarClock className="mr-1.5 h-3.5 w-3.5"/>Timeline ({data.rows.length})</TabsTrigger>
-          <TabsTrigger value="cancel-list"><ListX className="mr-1.5 h-3.5 w-3.5"/>Cancel list ({rows.filter(r => !r.autoCancel && r.overdue && r.cancelList).length})</TabsTrigger>
+          {(rows.some(r => !r.autoCancel) || tab === 'cancel-list') && (
+            <TabsTrigger value="cancel-list"><ListX className="mr-1.5 h-3.5 w-3.5"/>Cancel list ({rows.filter(r => !r.autoCancel && r.overdue && r.cancelList).length})</TabsTrigger>
+          )}
           <TabsTrigger value="cancelled"><Ban className="mr-1.5 h-3.5 w-3.5"/>Auto-cancelled ({data.cancelled.length})</TabsTrigger>
           <TabsTrigger value="history"><History className="mr-1.5 h-3.5 w-3.5"/>History</TabsTrigger>
         </TabsList>
