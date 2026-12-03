@@ -553,7 +553,7 @@ exports.dashboardStats = asyncHandler(async (req, res) => {
 
   if (role === 'Accountant') {
     const [pending, docs] = await Promise.all([
-      Student.countDocuments({ applicationStatus: { $in: ['Counselor_Approved', 'Accountant_Pending'] } }),
+      Student.countDocuments({ applicationStatus: { $in: ['Submitted', 'Counselor_Approved', 'Accountant_Pending'] } }),
       StudentDoc.countDocuments({ status: { $in: ['Forwarded', 'Fee_Pending', 'Payment_Submitted'] } }),
     ]);
     return res.json({ pendingAdmissions: pending, pendingDocFees: docs });

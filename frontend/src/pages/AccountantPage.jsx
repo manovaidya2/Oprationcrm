@@ -139,7 +139,8 @@ function PaymentInfo({ tx, className = '' }) {
 }
 
 function FeePaymentPanel({ payment, status = 'pending_accountant', accMap = {} }) {
-  const txs = (payment?.transactions || []).filter(tx => (!tx.type || tx.type === 'Fee') && (!status || tx.verificationStatus === status));
+  const statuses = [].concat(status || []);
+  const txs = (payment?.transactions || []).filter(tx => (!tx.type || tx.type === 'Fee') && !tx.documentRef && (!statuses.length || statuses.includes(tx.verificationStatus)));
   if (!txs.length) return null;
   return (
     <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50/60 p-3 space-y-2">
@@ -168,7 +169,19 @@ function FeePaymentPanel({ payment, status = 'pending_accountant', accMap = {} }
   );
 }
 
+// The fee payment that came with an admission: what waits for the accountant, and (older data) a payment made before the
+// admission was submitted that is still marked for the counselor. A payment added later goes counselor → accountant.
+function admissionPayment(s) {
+  const p = s?.feePayment;
+  if (!p) return null;
+  const submittedAt = [...(s.statusHistory || [])].reverse().find(h => h.status === 'Submitted')?.at;
+  const before = submittedAt ? new Date(submittedAt).getTime() : 0;
+  return { ...p, transactions: (p.transactions || []).filter(tx => tx.verificationStatus === 'pending_accountant'
+    || (tx.verificationStatus === 'pending_counselor' && before && new Date(tx.createdAt || tx.paidAt || 0).getTime() <= before)) };
+}
+
 const STATUS_C = {
+  Submitted:'bg-blue-100 text-blue-700',
   Counselor_Approved:'bg-indigo-100 text-indigo-700',
   Accountant_Pending:'bg-amber-100 text-amber-700',
   Sent_To_University:'bg-purple-100 text-purple-700',
@@ -1364,12 +1377,13 @@ export default function AccountantPage() {
                 <div className="flex-1 cursor-pointer" onClick={() => setDetailStudent(s)}>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium">{s.name}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_C[s.applicationStatus]||'bg-gray-100 text-gray-700'}`}>{s.applicationStatus?.replace(/_/g,' ')}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_C[s.applicationStatus]||'bg-gray-100 text-gray-700'}`}>{s.applicationStatus === 'Submitted' ? 'Submitted by centre' : s.applicationStatus?.replace(/_/g,' ')}</span>
                   </div>
                   <div className="text-sm text-muted-foreground flex items-center gap-2">{s.center?.name} · {s.courseName}{s.enrollmentNumber && <span className="text-xs font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">{s.enrollmentNumber}</span>}</div>
                   {s.university?.name && <div className="text-xs text-purple-600">🎓 {s.university.name}</div>}
                   {s.submissionDocs?.length > 0 && <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5"><Paperclip className="h-3 w-3"/>{s.submissionDocs.length} docs attached</div>}
-                  <FeePaymentPanel payment={admissionFeeMap[String(s._id)]} status="pending_accountant" accMap={payAccounts}/>
+                  {/* the fee payment that came with the admission */}
+                  <FeePaymentPanel payment={admissionPayment(s) || admissionFeeMap[String(s._id)]} status={['pending_accountant', 'pending_counselor']} accMap={payAccounts}/>
                 </div>
                 <div className="flex gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setDetailStudent(s)}><Eye className="h-3.5 w-3.5"/></Button>

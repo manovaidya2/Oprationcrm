@@ -708,7 +708,8 @@ exports.addTransaction = asyncHandler(async (req, res) => {
   });
   await payment.save();
 
-  if (needsVerification) {
+  // an admission not submitted yet: its payment waits and goes to the accountant with the admission — nobody is told now
+  if (needsVerification && !['Draft', 'Changes_Requested'].includes(student.applicationStatus)) {
     await notifyCounselors({ counselorId: student.counselor, centerId: student.center }, {
       message: `Fee payment of ₹${amount} submitted by center for ${student.name} - please verify and forward to accountant`,
       type: 'payment_verified',

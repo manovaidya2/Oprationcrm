@@ -31,11 +31,6 @@ import { DocRequestCard } from '@/components/DocRequestCard';
 const fmt = n => `₹${(Number(n)||0).toLocaleString('en-IN')}`;
 const fmtDt = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
 
-const getStudentSubmittedAt = student => {
-  const submittedEntry = [...(student?.statusHistory || [])].reverse().find(h => h.status === 'Submitted');
-  return submittedEntry?.at || student?.submittedAt || student?.createdAt;
-};
-
 const getPaymentSubmittedAt = tx => tx?.createdAt || tx?.submittedAt || tx?.paidAt;
 
 const isViewerActor = actor => actor?.role === 'ViewerCounselor';
@@ -860,7 +855,6 @@ export default function CounselorPage() {
   const [centerModal, setCenterModal] = useState(null);
   const [docModal, setDocModal] = useState(null);
   const [docPayments, setDocPayments] = useState({});
-  const [studentFeeMap, setStudentFeeMap] = useState({});
   const [selectedDocIds, setSelectedDocIds] = useState([]);
   const [reqSearch, setReqSearch] = useState('');   // search in the Marksheet / Other Doc Requests tabs
   const [urgentOnly, setUrgentOnly] = useState(false);   // Other Doc Requests: show only the urgent ones
@@ -875,7 +869,7 @@ export default function CounselorPage() {
       setAllStudents(cached.allStudents); setDocs(cached.docs); setCenters(cached.centers);
       setUniversities(cached.universities); setPayAccounts(cached.payAccounts);
       setSettlementQueue(cached.settlementQueue); setDocPayments(cached.docPayments);
-      setStudentFeeMap(cached.studentFeeMap); setFeePayments(cached.feePayments);
+      setFeePayments(cached.feePayments);
       setLoading(false);
     } else {
       setLoading(true);
@@ -922,19 +916,20 @@ export default function CounselorPage() {
 
       const pending = [];
       const feeMap = {};
+      // an admission not submitted yet: its fee payments wait and go to the accountant with the admission
+      const notSubmitted = ['Draft', 'Changes_Requested'];
       ss.forEach(student => {
         const pay = paymentByStudent[String(student._id)];
         if (pay) {
           feeMap[String(student._id)] = pay;
           (pay.transactions || []).forEach(tx => {
-            if (tx.verificationStatus === 'pending_counselor') {
+            if (tx.verificationStatus === 'pending_counselor' && !notSubmitted.includes(student.applicationStatus)) {
               pending.push({ student, payment: pay, tx });
             }
           });
         }
       });
       pending.sort((a, b) => new Date(b.tx.paidAt || b.tx.createdAt || 0) - new Date(a.tx.paidAt || a.tx.createdAt || 0));
-      setStudentFeeMap(feeMap);
       setFeePayments(pending);
 
       // Cache everything for instant load next time this page mounts
@@ -948,7 +943,7 @@ export default function CounselorPage() {
       pageCache.set(cacheKey, {
         allStudents: ss, docs: d, centers: c, universities: unis,
         payAccounts: accMap, settlementQueue: settlementQ,
-        docPayments: payMap, studentFeeMap: feeMap, feePayments: pending,
+        docPayments: payMap, feePayments: pending,
       });
     } catch (e) { if (!cached) toast.error('Failed to load: ' + e.message); }
     finally { setLoading(false); }
@@ -1083,7 +1078,6 @@ export default function CounselorPage() {
     } catch (e) { toast.error(e.message); }
   }
 
-  const pending           = allStudents.filter(s => s.applicationStatus === 'Submitted' && !isDismissed(`student:${s._id}:review`));
   const acctRejected      = allStudents.filter(s => s.applicationStatus === 'Accountant_Rejected' && !isDismissed(`student:${s._id}:acctreject`));
   // Document requests and their payments wait for the counselor in one place, split by tab
   const docRequestQueue   = docs.filter(d => needsCounselor(d) && !isDismissed(docRequestKey(d)));
@@ -1244,7 +1238,6 @@ export default function CounselorPage() {
       {/* Stat Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label:'Admission Requests', value: pending.length,        color:'text-blue-600',   bg:'bg-blue-50 border-blue-200',    dot:'bg-blue-400'   },
           { label:'Acct Rejected',   value: acctRejected.length,   color:'text-red-600',    bg:'bg-red-50 border-red-200',      dot:'bg-red-400'    },
           { label:'Fee Payments',    value: visibleFeePayments.length,    color:'text-orange-600', bg:'bg-orange-50 border-orange-200',dot:'bg-orange-400' },
           { label:'Scanned sent from Inventory', value: fromDisp.length,       color:'text-violet-600', bg:'bg-violet-50 border-violet-200',dot:'bg-violet-400' },
@@ -1263,15 +1256,15 @@ export default function CounselorPage() {
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue="review">
+      <Tabs defaultValue="feepay">
         <TabsList className="flex flex-wrap gap-0.5 bg-slate-100 p-1 rounded-xl h-auto">
           {[
-            { val:'review',    label:'Admission Request', count: pending.length,          dot:'bg-blue-500' },
-            { val:'acctreject',label:'Acct Rejected',     count: acctRejected.length,     dot:'bg-red-500'  },
-            { val:'marksheetreq', label:'Marksheet Requests', count: marksheetRequests.length, dot:'bg-violet-500'},
-            { val:'docreq',    label:'Other Doc Requests', count: otherDocRequests.length, dot: otherDocRequests.some(d => d.urgent) ? 'bg-red-500' : 'bg-indigo-500'},
+            // the counselor's day starts with fee payments, then marksheets, then scanned copies
             { val:'feepay',    label:'Fee Payments',      count: visibleFeePayments.length,      dot:'bg-orange-500'},
+            { val:'marksheetreq', label:'Marksheet Requests', count: marksheetRequests.length, dot:'bg-violet-500'},
             { val:'dispatch',  label:'Scanned sent from Inventory', count: fromDisp.length,         dot:'bg-violet-500'},
+            { val:'acctreject',label:'Acct Rejected',     count: acctRejected.length,     dot:'bg-red-500'  },
+            { val:'docreq',    label:'Other Doc Requests', count: otherDocRequests.length, dot: otherDocRequests.some(d => d.urgent) ? 'bg-red-500' : 'bg-indigo-500'},
             { val:'delipend',  label:'Delivery Pending',  count: deliveryPending.length,  dot:'bg-rose-500'},
             { val:'settlement',label:'Settlement',        count: visibleSettlementQueue.length,  dot:'bg-amber-500'},
             { val:'students',  label:'All Students',      count: allStudents.length,      dot:'' },
@@ -1288,34 +1281,6 @@ export default function CounselorPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-
-        {/* ── Review Tab ─────────────────────────────────── */}
-        <TabsContent value="review" className="space-y-2 mt-4">
-          {pending.length===0 ? <EmptyState icon={CheckCircle2} message="No applications pending review"/> :
-          pending.map(s=>(
-            <StudentCard key={s._id} s={s} accent="border-blue-200" onClick={()=>setStudentModal(s)} feePayment={studentFeeMap[String(s._id)]} accMap={payAccounts} requestDate={getStudentSubmittedAt(s)}>
-              <Button size="sm" variant="ghost" onClick={()=>setStudentModal(s)} className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600">
-                <Eye className="h-4 w-4"/>
-              </Button>
-              {!isViewerCounselor && <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 h-8 text-xs"
-                onClick={()=>{setActionOpen({student:s,action:'approve'});setNote('');}}>
-                Approve
-              </Button>}
-              {!isViewerCounselor && <Button size="sm" variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-50 h-8 text-xs"
-                onClick={()=>{setActionOpen({student:s,action:'changes'});setNote('');}}>
-                Changes
-              </Button>}
-              {!isViewerCounselor && <Button size="sm" variant="outline" className="border-red-300 text-red-600 hover:bg-red-50 h-8 text-xs"
-                onClick={()=>{setActionOpen({student:s,action:'reject'});setNote('');}}>
-                Reject
-              </Button>}
-              {!isViewerCounselor && <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50 h-8 text-xs"
-                onClick={(e)=>{e.stopPropagation(); dismiss(`student:${s._id}:review`);}}>
-                <Trash2 className="h-3.5 w-3.5 mr-1"/>Delete
-              </Button>}
-            </StudentCard>
-          ))}
-        </TabsContent>
 
         {/* ── Acct Rejected Tab ──────────────────────────── */}
         <TabsContent value="acctreject" className="space-y-2 mt-4">
@@ -1361,7 +1326,7 @@ export default function CounselorPage() {
 
         {/* ── Fee Payments Tab ───────────────────────────── */}
         <TabsContent value="feepay" className="space-y-2 mt-4">
-          <TabHint>Center has submitted fee payment — review and forward to accountant for verification.</TabHint>
+          <TabHint>Fee payments the centre added after the admission — review and forward to the accountant for verification. (The first payment goes to the accountant with the admission.)</TabHint>
           {visibleFeePayments.length===0 ? <EmptyState icon={IndianRupee} message="No fee payments pending review"/> :
           visibleFeePayments.map(({student, payment, tx})=>(
             <div key={tx._id} className="bg-white rounded-xl border border-orange-200 shadow-sm hover:shadow transition-shadow">

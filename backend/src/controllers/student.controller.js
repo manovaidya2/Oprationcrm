@@ -79,19 +79,20 @@ async function pushHistory(studentId, status, user, note = '') {
   });
 }
 
-async function forwardPendingFeePaymentsToAccountant(studentId, user) {
+// before: only payments recorded up to then (e.g. the ones made before the admission was submitted)
+async function forwardPendingFeePaymentsToAccountant(studentId, user, why = 'Fee payment forwarded with admission approval', before = null) {
   const payment = await Payment.findOne({ student: studentId });
   if (!payment?.transactions?.length) return 0;
   let changed = 0;
   payment.transactions.forEach(tx => {
-    if (tx.type === 'Fee' && tx.verificationStatus === 'pending_counselor') {
+    if (tx.type === 'Fee' && tx.verificationStatus === 'pending_counselor' && (!before || new Date(tx.createdAt || tx.paidAt || 0) <= before)) {
       tx.verificationStatus = 'pending_accountant';
       changed += 1;
     }
   });
   if (!changed) return 0;
   await payment.save();
-  await audit('fee_payment_forwarded_with_admission', 'Payment', payment._id, user, { count: changed }, 'Fee payment forwarded with admission approval');
+  await audit('fee_payment_forwarded_with_admission', 'Payment', payment._id, user, { count: changed }, why);
   return changed;
 }
 
@@ -177,7 +178,7 @@ async function assertStudentAccess(req, student) {
     const e = new Error('This student\'s centre is not assigned to you'); e.status = 403; throw e;
   }
   if (['Accountant'].includes(role)) {
-    const allowed = ['Counselor_Approved', 'Accountant_Pending', 'Accountant_Approved', 'Sent_To_University', 'University_Rejected', 'Accountant_Rejected', 'Rejected', 'Enrolled', 'Cancelled'];
+    const allowed = ['Submitted', 'Counselor_Approved', 'Accountant_Pending', 'Accountant_Approved', 'Sent_To_University', 'University_Rejected', 'Accountant_Rejected', 'Rejected', 'Enrolled', 'Cancelled'];
     if (!allowed.includes(student.applicationStatus)) {
       const e = new Error('Forbidden'); e.status = 403; throw e;
     }
@@ -210,7 +211,7 @@ async function studentScopeConditions(req) {
   } else if (role === 'AdmissionMarker') {
     andConditions.push({ center: { $in: await markerCentreIds(req.user._id) } });   // their own centres only
   } else if (role === 'Accountant') {
-    andConditions.push({ applicationStatus: { $in: ['Counselor_Approved','Accountant_Pending','Accountant_Approved','Sent_To_University','University_Rejected','Accountant_Rejected','Rejected','Enrolled','Cancelled'] } });
+    andConditions.push({ applicationStatus: { $in: ['Submitted','Counselor_Approved','Accountant_Pending','Accountant_Approved','Sent_To_University','University_Rejected','Accountant_Rejected','Rejected','Enrolled','Cancelled'] } });
   } else if (role === 'University') {
     if (universityId) {
       andConditions.push({ university: universityId });
@@ -1165,16 +1166,16 @@ exports.submit = asyncHandler(async (req, res) => {
   ).populate('center','name').populate('counselor','name').populate('university','name');
   await pushHistory(req.params.id, 'Submitted', req.user, '');
 
-  // Notify the student's counselor and every other counselor working on the centre
-  const submitAlert = {
-    message: `New application: ${s.name} (${s.center?.name||''}) → ${s.university?.name||'University'} — needs review`,
-    type: 'student_submitted', role: 'Counselor', studentId: s._id,
-  };
-  const notified = await notifyCounselors({ counselorId: s.counselor, centerId: s.center }, submitAlert);
-  if (!notified.length) {
-    const any = await User.findOne({ role:'Counselor', isActive:true });
-    if (any) await notify(any._id, submitAlert);
+  // The admission goes straight to the accountant (no counselor review), together with the fee payments made before it
+  // was submitted — they skip the counselor too. Payments added later go the usual way: counselor, then accountant.
+  const withAdmission = await forwardPendingFeePaymentsToAccountant(req.params.id, req.user, 'Fee payment sent to the accountant with the admission');
+  if (withAdmission > 0) {
+    await pushHistory(req.params.id, 'Fee_Payment_Forwarded', req.user, `${withAdmission} fee payment${withAdmission > 1 ? 's' : ''} sent to the accountant with the admission`);
   }
+  await notifyRole('Accountant', {
+    message: `New admission: ${s.name} (${updated?.center?.name||''}) → ${s.university?.name||'University'}${withAdmission ? ` — with ${withAdmission} fee payment${withAdmission > 1 ? 's' : ''}` : ''}. Verify it.`,
+    type: 'student_submitted', role: 'Accountant', studentId: s._id,
+  });
   const paymentForCoordinator = await Payment.findOne({ student: s._id }).select('installments').lean();
   if ((paymentForCoordinator?.installments || []).length > 0) {
     await notifyRole('PaymentCoordinator', {
@@ -1250,13 +1251,20 @@ exports.accountantAction = asyncHandler(async (req, res) => {
   const { action, note } = req.body;
   const s = await Student.findById(req.params.id).populate('university','name _id');
   if (!s) { const e = new Error('Not found'); e.status = 404; throw e; }
-  if (!['Counselor_Approved','Accountant_Pending','University_Rejected'].includes(s.applicationStatus)) {
+  if (!['Submitted','Counselor_Approved','Accountant_Pending','University_Rejected'].includes(s.applicationStatus)) {
     const e = new Error('Not in accountant queue'); e.status = 400; throw e;
   }
 
   let updateFields = {};
   if (action === 'approve') {
     updateFields = { applicationStatus: 'Sent_To_University' };
+    // a fee payment made before the admission was submitted, still marked for the counselor (from before admissions went
+    // straight to the accountant), is part of what the accountant approves now. A payment added after the submission
+    // keeps the usual way: counselor, then accountant.
+    if (['Submitted', 'Accountant_Pending'].includes(s.applicationStatus)) {
+      const submittedAt = [...(s.statusHistory || [])].reverse().find(h => h.status === 'Submitted')?.at;
+      if (submittedAt) await forwardPendingFeePaymentsToAccountant(req.params.id, req.user, 'Fee payment taken by the accountant with the admission', new Date(submittedAt));
+    }
     const verifiedPayments = await verifyPendingFeePaymentsWithAdmission(req.params.id, req.user, note);
     if (verifiedPayments > 0) {
       await pushHistory(req.params.id, 'Fee_Payment_Verified', req.user, `${verifiedPayments} fee payment${verifiedPayments > 1 ? 's' : ''} verified with admission approval`);
@@ -1768,7 +1776,7 @@ exports.accountantStudentsQueue = asyncHandler(async (req, res) => {
   const { queue } = req.query;
   let filter;
   if (queue === 'admissions') {
-    filter = { applicationStatus: { $in: ['Counselor_Approved','Accountant_Pending'] } };
+    filter = { applicationStatus: { $in: ['Submitted','Counselor_Approved','Accountant_Pending'] } };
   } else if (queue === 'unirejected') {
     filter = { $or: [
       { applicationStatus: 'University_Rejected' },
@@ -1809,6 +1817,16 @@ exports.accountantStudentsQueue = asyncHandler(async (req, res) => {
       .skip(skip)
       .limit(limit),
   ]);
+  if (queue === 'admissions' && students.length) {
+    // each admission card shows the fee payment that came with it
+    const payments = await Payment.find({ student: { $in: students.map(st => st._id) } })
+      .select('student totalFee discount netFee paidAmount dueAmount transactions')
+      .populate('transactions.recordedBy', 'name role')
+      .populate('transactions.lastUpdatedBy', 'name role')
+      .lean();
+    const byStudent = new Map(payments.map(p => [String(p.student), p]));
+    return res.json({ students: students.map(st => ({ ...st.toObject(), feePayment: byStudent.get(String(st._id)) || null })), total, page, pages: Math.ceil(total / limit) || 1 });
+  }
   res.json({ students, total, page, pages: Math.ceil(total / limit) || 1 });
 });
 
