@@ -396,7 +396,7 @@ export function AppLayout() {
 
         {/* Page content */}
         <main className={cn('flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 mx-auto w-full',
-          ['/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/marksheet-record'].some(p => location.pathname.startsWith(p))
+          ['/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/marksheet-record', '/dispatch', '/inventory-desk', '/marksheet-requests'].some(p => location.pathname.startsWith(p))
             ? cn('max-w-[100vw]', collapsed ? 'lg:max-w-[calc(100vw-4rem)]' : 'lg:max-w-[calc(100vw-15rem)]')
             : collapsed ? 'max-w-6xl lg:max-w-[1400px]' : 'max-w-6xl')}>
           <Outlet />

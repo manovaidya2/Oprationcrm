@@ -1,14 +1,15 @@
 import { MEDIA } from '../lib/api';
-import { Fragment, useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, Archive, Building2, CheckCircle2, ClipboardCheck, Download, Eye, Hash, History,
+  AlertTriangle, Archive, Building2, CheckCircle2, ChevronRight, ClipboardCheck, Download, Eye, Hash, History,
   Loader2, Package, PackageCheck, RotateCcw, Search, Send, Trash2, Truck, Undo2, Upload, User, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -486,26 +487,83 @@ function centreGroupsOf(entries) {
   return [...map.values()].map(g => ({ ...g, students: g.studentIds.size })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// ── One row of the list ──
-function ListRow({ entry, active, selectable, selected, onToggle, onOpen, now }) {
+// ── The list: one row per document, the details open in a side drawer ──
+// what matters about a document at this stage (the list's middle column)
+const STAGE_COL = { ask: 'Requested', requests: 'At the university', check: 'Received', scan: 'Checked', progress: 'Where it is',
+  ready: 'Fee', dispatched: 'Courier', done: 'In inventory', closed: 'Closed', deleted: 'Deleted' };
+function stageInfoOf(e, stage) {
+  const d = e.item;
+  if (e.kind === 'inv') return { main: 'Added to the New Inventory', sub: fmtDt(d.createdAt) };
+  const paid = (d.payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  switch (stage) {
+    case 'ask':        return { main: fmtDt(d.createdAt), sub: d.uploadedBy?.name ? `by ${d.uploadedBy.name}` : '' };
+    case 'requests':   return { main: d.correctionOpen ? 'Sent back for correction' : 'Requested', sub: fmtDt(lastAt(d, 'Sent_To_University') || d.createdAt) };
+    case 'check':      return { main: d.correctionOpen ? 'Corrected copy' : 'From the university', sub: fmtDt(d.receivedFromUniversityAt || lastAt(d, 'Dispatch_Received')) };
+    case 'scan':       return { main: 'Correction checked', sub: fmtDt(d.correctionCheckedAt || lastAt(d, 'Dispatch_Received')) };
+    case 'progress':   return { main: whereText(d), sub: fmtDt(stageSince(d)) };
+    case 'ready':      return { main: Number(d.chargeFee) > 0 ? `${fmtMoney(paid)} paid` : 'No charge', sub: `Ready ${fmtDt(lastAt(d, 'Payment_Verified'))}` };
+    case 'dispatched': return d.status === 'Delivered'
+      ? { main: 'Received by the centre', sub: fmtDt(lastAt(d, 'Delivered')) }
+      : { main: [d.centerCourierInfo?.company, d.centerCourierInfo?.trackingNo].filter(Boolean).join(' · ') || 'Couriered', sub: `Sent ${fmtDt(d.centerCourierInfo?.dispatchDate || lastAt(d, 'Dispatched'))}` };
+    case 'done':       return { main: 'Checked, in inventory', sub: fmtDt(lastAt(d, 'In_Inventory')) };
+    case 'closed':     return { main: fmtDt(d.closedAt), sub: d.closedReason || '' };
+    case 'deleted':    return { main: fmtDt(d.deletedAt), sub: d.deletedBy?.name ? `by ${d.deletedBy.name}` : '' };
+    default:           return { main: whereText(d), sub: '' };
+  }
+}
+
+const BTN_TONE = {
+  indigo: 'bg-indigo-600 text-white hover:bg-indigo-700', green: 'bg-green-600 text-white hover:bg-green-700',
+  emerald: 'bg-emerald-600 text-white hover:bg-emerald-700', sky: 'bg-sky-600 text-white hover:bg-sky-700',
+  violet: 'bg-violet-600 text-white hover:bg-violet-700', orange: 'bg-orange-600 text-white hover:bg-orange-700',
+  slate: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+};
+const COLS = showCentre => (showCentre
+  ? 'md:grid-cols-[20px_minmax(0,2.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,1.5fr)_56px_minmax(150px,auto)]'
+  : 'md:grid-cols-[20px_minmax(0,2.4fr)_minmax(0,1.7fr)_minmax(0,1.7fr)_56px_minmax(150px,auto)]');
+
+function TableRow({ entry, stage, showCentre, open, selectable, selected, onToggle, onOpen, action, busy, now }) {
   const isInv = entry.kind === 'inv';
   const d = entry.item;
   const tags = isInv ? [{ k: 'sec', tone: TAG.marksheet, label: 'Marksheet' }, { k: 'inv', tone: TAG.inv, label: 'Added to inventory' }] : docTags(d);
-  const sub = isInv ? `${d.student?.name || '—'}${d.center?.name ? ` · ${d.center.name}` : ''}` : `${d.student?.name || '—'}${d.center?.name ? ` · ${d.center.name}` : ''}`;
+  const info = stageInfoOf(entry, stage);
+  const stop = e => e.stopPropagation();
   return (
-    <li className={`flex gap-2.5 rounded-xl border p-2.5 transition-colors ${active ? 'border-indigo-300 bg-indigo-50/70' : 'border-transparent hover:bg-slate-50'}`}>
-      {selectable && (
-        <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`Select ${d.name}`} className="mt-1 h-4 w-4 shrink-0 accent-indigo-600"/>
+    <div role="row" onClick={onOpen} aria-selected={open}
+      className={`grid cursor-pointer grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-b border-slate-100 px-4 py-3 transition-colors last:border-b-0 ${COLS(showCentre)} ${open ? 'bg-indigo-50/70' : selected ? 'bg-indigo-50/40' : 'hover:bg-slate-50'}`}>
+      <span onClick={stop} className="flex items-center">
+        {selectable && <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`Select ${d.name}`} className="h-4 w-4 accent-indigo-600"/>}
+      </span>
+      <div className="min-w-0">
+        <div className="truncate text-sm font-semibold text-slate-900">{d.name}</div>
+        <div className="mt-1 flex flex-wrap gap-1">{tags.map(t => <Tag key={t.k + t.label} tone={t.tone}>{t.label}</Tag>)}</div>
+      </div>
+      <div className="col-start-2 min-w-0 md:col-start-auto">
+        <div className="truncate text-sm font-medium text-slate-800">{d.student?.name || '—'}</div>
+        <div className="truncate text-xs text-slate-500">{[d.student?.enrollmentNumber, d.student?.courseName].filter(Boolean).join(' · ') || '—'}</div>
+      </div>
+      {showCentre && (
+        <div className="col-start-2 flex min-w-0 items-center gap-1.5 text-sm text-slate-700 md:col-start-auto">
+          <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400"/><span className="truncate">{d.center?.name || '—'}</span>
+        </div>
       )}
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 gap-2 text-left">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-slate-900">{d.name}</span>
-          <span className="mt-0.5 block truncate text-xs text-slate-500">{sub}</span>
-          <span className="mt-1.5 flex flex-wrap gap-1">{tags.map(t => <Tag key={t.k + t.label} tone={t.tone}>{t.label}</Tag>)}</span>
-        </span>
-        <WaitBadge since={isInv ? d.createdAt : stageSince(d)} now={now}/>
-      </button>
-    </li>
+      <div className="col-start-2 min-w-0 md:col-start-auto">
+        <div className="truncate text-sm text-slate-800">{info.main}</div>
+        {info.sub && <div className="truncate text-xs text-slate-500">{info.sub}</div>}
+      </div>
+      <div className="col-start-2 md:col-start-auto"><WaitBadge since={isInv ? d.createdAt : stageSince(d)} now={now}/></div>
+      <div onClick={stop} className="col-start-2 flex flex-wrap items-center justify-start gap-1.5 md:col-start-auto md:justify-end">
+        {action && (
+          <button type="button" disabled={busy} onClick={action.onClick || onOpen}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 ${BTN_TONE[action.tone]}`}>
+            <action.icon className="h-3.5 w-3.5"/>{action.label}
+          </button>
+        )}
+        <button type="button" onClick={onOpen} className="inline-flex h-8 items-center gap-0.5 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+          View<ChevronRight className="h-3.5 w-3.5"/>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -528,6 +586,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const [centreFilter, setCentreFilter] = useState('');      // Ready to dispatch / Dispatched: one centre ('' = all)
   const [focusId, setFocusId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkOpen, setBulkOpen] = useState(false);   // the drawer shows what to do with the selected ones
   const [toDelete, setToDelete] = useState(null);   // the request waiting for "Delete?" to be confirmed
 
   const load = useCallback(async (quiet = false) => {   // quiet: a live refresh, no spinner
@@ -596,13 +655,16 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const byCentre = ['ready', 'dispatched'].includes(stage);
   const centreGroups = byCentre ? centreGroupsOf(stageList) : [];
   const activeCentre = centreGroups.some(g => g.key === centreFilter) ? centreFilter : '';   // a centre no longer here: all
-  const shownGroups = centreGroups.filter(g => !activeCentre || g.key === activeCentre);
-  const list = byCentre ? shownGroups.flatMap(g => g.entries) : stageList;
+  const centreOf = centreGroups.find(g => g.key === activeCentre) || null;   // the centre chosen in the filter
+  const list = activeCentre ? stageList.filter(e => String(e.item.center?._id || e.item.center || '') === activeCentre) : stageList;
+  const showCentre = !activeCentre;   // the centre column (not needed when one centre is shown)
   // which rows can be ticked for a bulk action
   const canSelect = e => !['progress', 'done', 'deleted'].includes(stage) && !(stage === 'dispatched' && e.item.status !== 'Dispatched');
   const selectable = list.filter(canSelect);
   const selected = selectable.filter(e => selectedIds.includes(e.id));
-  const focused = list.find(e => e.id === focusId) || list[0] || null;
+  const opened = focusId ? list.find(e => e.id === focusId) || null : null;   // the document shown in the drawer
+  const drawerOpen = !!opened || (bulkOpen && selected.length > 0);
+  function closeDrawer() { setFocusId(''); setBulkOpen(false); }
 
   function goStage(key) { setStage(key); setSelectedIds([]); setFocusId(''); }
   function toggle(id) { setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])); }
@@ -971,6 +1033,36 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     );
   }
 
+  // a row's own button: done at once when it needs nothing more, else it opens the drawer (a form there)
+  function rowAction(e) {
+    const d = e.item;
+    if (e.kind === 'inv') return { label: 'Check', icon: ClipboardCheck, tone: 'orange' };
+    switch (stage) {
+      case 'ask':        return { label: 'Request', icon: Send, tone: 'sky', onClick: () => askUniversity([d]) };
+      case 'requests':   return { label: 'Mark received', icon: PackageCheck, tone: 'indigo' };
+      case 'check':      return { label: 'Check', icon: ClipboardCheck, tone: 'orange' };
+      case 'scan':       return { label: 'Upload scan', icon: Upload, tone: 'violet' };
+      case 'ready':      return { label: 'Dispatch', icon: Truck, tone: 'green' };
+      case 'dispatched': return d.status === 'Dispatched' ? { label: 'Received by centre', icon: CheckCircle2, tone: 'emerald', onClick: () => centreReceived([d]) } : null;
+      case 'closed':     return { label: 'Reopen', icon: RotateCcw, tone: 'slate', onClick: () => reopen([d]) };
+      default:           return null;
+    }
+  }
+  function bulkAction() {
+    const docs = selected.filter(e => e.kind === 'doc').map(e => e.item);
+    const n = selected.length;
+    switch (stage) {
+      case 'ask':        return { label: `Request ${n} from University`, icon: Send, tone: 'sky', onClick: () => askUniversity(docs) };
+      case 'requests':   return { label: `Mark ${n} received…`, icon: PackageCheck, tone: 'indigo' };
+      case 'check':      return { label: `Check ${n}…`, icon: ClipboardCheck, tone: 'orange' };
+      case 'ready':      return { label: `Dispatch ${n}…`, icon: Truck, tone: 'green' };
+      case 'dispatched': return { label: `Received by centre (${n})`, icon: CheckCircle2, tone: 'emerald', onClick: () => centreReceived(docs) };
+      case 'closed':     return { label: `Reopen ${n}`, icon: RotateCcw, tone: 'slate', onClick: () => reopen(docs) };
+      default:           return { label: 'Actions…', icon: ChevronRight, tone: 'indigo' };
+    }
+  }
+  const openDoc = id => { setFocusId(id); setBulkOpen(false); };
+
   if (loading) return (
     <div className="flex h-64 items-center justify-center">
       <Loader2 className="h-8 w-8 animate-spin text-muted-foreground"/>
@@ -1016,11 +1108,11 @@ export default function DispatchPage({ mode = 'dispatch' }) {
         ? 'Check each marksheet from the university. Correct: it is kept in the New Inventory and the counselor is told. Wrong: send it back to the university.'
         : STAGE_NOTE[stage]}</p>
 
-      <div className="flex flex-wrap items-start gap-4">
-        {/* the list */}
-        <section aria-label={stageInfo?.label} className="min-w-0 max-w-full flex-[1_1_340px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:max-w-[440px]">
+      {/* filters */}
+      {(((stage === 'requests' && !isMarksheetDesk) || stage === 'dispatched') || (byCentre && centreGroups.length > 0)) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
           {((stage === 'requests' && !isMarksheetDesk) || stage === 'dispatched') && (
-            <div className="flex flex-wrap gap-1.5 border-b border-slate-100 p-3">
+            <div className="flex flex-wrap gap-1.5">
               {(stage === 'requests'
                 ? [['all', `All ${requests.length}`], ['Marksheet', `Marksheet ${requests.filter(d => requestSection(d) === 'Marksheet').length}`], ['Other', `Other ${requests.filter(d => requestSection(d) === 'Other').length}`], ['urgent', `Urgent ${urgentRequests}`]]
                 : [['awaiting', `Not confirmed ${counts.dispatched}`], ['received', `Received by centre ${dispatched.filter(d => d.status === 'Delivered').length}`]]
@@ -1029,8 +1121,8 @@ export default function DispatchPage({ mode = 'dispatch' }) {
                 const urgentChip = val === 'urgent';
                 return (
                   <button key={val} type="button" aria-pressed={on}
-                    onClick={() => { (stage === 'requests' ? setReqFilter : setDispFilter)(val); setSelectedIds([]); setFocusId(''); }}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${on ? (urgentChip ? 'bg-red-600 text-white' : 'bg-slate-900 text-white') : urgentChip ? 'border border-red-200 bg-red-50 text-red-700' : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>
+                    onClick={() => { (stage === 'requests' ? setReqFilter : setDispFilter)(val); setSelectedIds([]); closeDrawer(); }}
+                    className={`h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${on ? (urgentChip ? 'bg-red-600 text-white' : 'bg-slate-900 text-white') : urgentChip ? 'border border-red-200 bg-red-50 text-red-700' : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>
                     {label}
                   </button>
                 );
@@ -1038,79 +1130,90 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             </div>
           )}
           {byCentre && centreGroups.length > 0 && (
-            <div className="space-y-1.5 border-b border-slate-100 p-3">
+            <div className={`flex min-w-[260px] flex-1 flex-wrap items-center gap-2 ${(stage === 'requests' && !isMarksheetDesk) || stage === 'dispatched' ? 'sm:justify-end' : ''}`}>
               <label htmlFor="disp-centre" className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"><Building2 className="h-3.5 w-3.5"/>Centre</label>
               <select id="disp-centre" value={activeCentre} onChange={e => pickCentre(e.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 outline-none focus:border-indigo-300">
+                className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 outline-none focus:border-indigo-300 sm:max-w-sm">
                 <option value="">All centres — {pl(centreGroups.length, 'centre')} · {pl(stageList.length, 'document')}</option>
                 {centreGroups.map(g => <option key={g.key} value={g.key}>{g.name} — {pl(g.students, 'student')} · {pl(g.entries.length, 'document')}</option>)}
               </select>
-              {activeCentre && (
-                <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                  <span><b className="text-slate-700">{shownGroups[0]?.name}</b>: {pl(shownGroups[0]?.students || 0, 'student')} · {pl(list.length, 'document')}</span>
-                  <button type="button" className="font-semibold text-indigo-600 hover:underline" onClick={() => pickCentre('')}>Show all centres</button>
+              {activeCentre && <button type="button" className="text-xs font-semibold text-indigo-600 hover:underline" onClick={() => pickCentre('')}>Show all</button>}
+              {centreOf && (
+                <p className="text-xs text-slate-500">
+                  <b className="text-slate-700">{centreOf.name}</b>: {pl(centreOf.students, 'student')} · {pl(centreOf.entries.length, 'document')}
+                  {selectable.length > 0 && selected.length < selectable.length && (
+                    <button type="button" className="ml-2 font-semibold text-indigo-600 hover:underline" onClick={() => toggleAll(true)}>Select all {selectable.length}</button>
+                  )}
                 </p>
               )}
             </div>
           )}
-          {selectable.length > 0 && (
-            <label className="flex items-center gap-2 border-b border-slate-100 px-3.5 py-2 text-sm text-slate-600">
-              <input type="checkbox" checked={allSelected} onChange={e => toggleAll(e.target.checked)} className="h-4 w-4 accent-indigo-600"/>
-              Select all{selected.length > 0 && <span className="font-semibold text-indigo-700"> · {selected.length} selected</span>}
-            </label>
-          )}
-          {list.length === 0 ? (
-            <div className="px-4 py-14 text-center text-sm text-slate-500">
-              <AlertTriangle className="mx-auto mb-2 h-6 w-6 text-slate-300"/>
-              {q ? `Nothing matches "${search}"` : `Nothing in “${stageInfo?.label}”`}
-            </div>
-          ) : (
-            <ul className="max-h-[68vh] space-y-1 overflow-y-auto p-2">
-              {byCentre ? shownGroups.map(g => {
-                const sel = g.entries.filter(canSelect);
-                const allOn = sel.length > 0 && sel.every(e => selectedIds.includes(e.id));
-                return (
-                  <Fragment key={g.key}>
-                    {/* the centre: tick it to select all its documents */}
-                    <li className="sticky top-0 z-10 flex items-center gap-2 rounded-lg bg-slate-100/95 px-2.5 py-1.5 backdrop-blur">
-                      {sel.length > 0 && (
-                        <input type="checkbox" checked={allOn} onChange={e => toggleIds(sel.map(x => x.id), e.target.checked)}
-                          aria-label={`Select all documents of ${g.name}`} className="h-4 w-4 shrink-0 accent-indigo-600"/>
-                      )}
-                      <button type="button" onClick={() => pickCentre(g.key)} title="Show only this centre"
-                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-bold text-slate-800 hover:text-indigo-700">
-                        <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400"/><span className="truncate">{g.name}</span>
-                      </button>
-                      <span className="shrink-0 text-[11px] font-semibold text-slate-500">{pl(g.students, 'student')} · {pl(g.entries.length, 'doc')}</span>
-                    </li>
-                    {g.entries.map(e => (
-                      <ListRow key={e.id} entry={e} now={now} active={focused?.id === e.id && selected.length === 0}
-                        selectable={canSelect(e)} selected={selectedIds.includes(e.id)} onToggle={() => toggle(e.id)}
-                        onOpen={() => { setFocusId(e.id); setSelectedIds([]); }}/>
-                    ))}
-                  </Fragment>
-                );
-              }) : list.map(e => (
-                <ListRow key={e.id} entry={e} now={now} active={focused?.id === e.id && selected.length === 0}
-                  selectable={canSelect(e)} selected={selectedIds.includes(e.id)} onToggle={() => toggle(e.id)}
-                  onOpen={() => { setFocusId(e.id); setSelectedIds([]); }}/>
-              ))}
-            </ul>
-          )}
-        </section>
+        </div>
+      )}
 
-        {/* the chosen document, or what to do with the selected ones */}
-        <section aria-label="Details" className="min-w-0 flex-[999_1_520px] lg:sticky lg:top-4">
-          {selected.length > 0 ? renderBulk()
-            : !focused ? (
-              <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-500">
-                <Package className="mx-auto mb-2 h-8 w-8 text-slate-300"/>Nothing to show here
-              </div>
-            )
-            : focused.kind === 'inv' ? renderInventoryItem(focused.item)
-            : renderDoc(focused.item)}
-        </section>
-      </div>
+      {/* the list: every document on a row; View (or the row) opens its details in the drawer */}
+      <section aria-label={stageInfo?.label} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {list.length === 0 ? (
+          <div className="px-4 py-16 text-center text-sm text-slate-500">
+            <AlertTriangle className="mx-auto mb-2 h-6 w-6 text-slate-300"/>
+            {q ? `Nothing matches "${search}"` : `Nothing in “${stageInfo?.label}”`}
+          </div>
+        ) : (
+          <div role="table" aria-label={stageInfo?.label}>
+            <div role="row" className={`hidden items-center gap-x-3 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid ${COLS(showCentre)}`}>
+              <span>{selectable.length > 0 && <input type="checkbox" checked={allSelected} onChange={e => toggleAll(e.target.checked)} aria-label="Select all" className="h-4 w-4 accent-indigo-600"/>}</span>
+              <span>Document</span>
+              <span>Student</span>
+              {showCentre && <span>Centre</span>}
+              <span>{stage === 'dispatched' && dispFilter === 'received' ? 'Received' : STAGE_COL[stage] || 'Where it is'}</span>
+              <span>Waiting</span>
+              <span className="text-right">Action</span>
+            </div>
+            {selectable.length > 0 && (
+              <label className="flex items-center gap-2 border-b border-slate-100 px-4 py-2 text-sm text-slate-600 md:hidden">
+                <input type="checkbox" checked={allSelected} onChange={e => toggleAll(e.target.checked)} className="h-4 w-4 accent-indigo-600"/>Select all
+              </label>
+            )}
+            {list.map(e => (
+              <TableRow key={e.id} entry={e} stage={stage} showCentre={showCentre} now={now} busy={busy}
+                open={drawerOpen && opened?.id === e.id} selectable={canSelect(e)} selected={selectedIds.includes(e.id)}
+                onToggle={() => toggle(e.id)} onOpen={() => openDoc(e.id)} action={rowAction(e)}/>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* the selected ones: what to do with them */}
+      {selected.length > 0 && !drawerOpen && (() => {
+        const act = bulkAction();
+        const selGroups = byCentre ? centreGroupsOf(selected.filter(e => e.kind === 'doc')) : [];
+        const selStudents = new Set(selected.map(e => String(e.item.student?._id || e.item.student || e.id))).size;
+        return (
+          <div className="sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur">
+            <div className="text-sm">
+              <b className="text-slate-900">{pl(selected.length, 'document')} selected</b>
+              <span className="ml-1.5 text-slate-500">{pl(selStudents, 'student')}{byCentre ? ` · ${pl(selGroups.length, 'centre')}` : ''}</span>
+            </div>
+            <button type="button" disabled={busy} onClick={act.onClick || (() => setBulkOpen(true))}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold shadow-sm disabled:opacity-50 ${BTN_TONE[act.tone]}`}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin"/> : <act.icon className="h-4 w-4"/>}{act.label}
+            </button>
+            {act.onClick && <Button variant="outline" className="h-10" onClick={() => setBulkOpen(true)}>More</Button>}
+            <Button variant="ghost" className="h-10 text-slate-500" onClick={() => setSelectedIds([])}><X className="mr-1 h-4 w-4"/>Clear</Button>
+          </div>
+        );
+      })()}
+
+      {/* the drawer: a document's details and what to do, or the selected ones */}
+      <Sheet open={drawerOpen} onOpenChange={o => { if (!o) closeDrawer(); }}>
+        <SheetContent side="right" aria-describedby={undefined} className="w-full overflow-y-auto bg-slate-50 p-4 sm:max-w-2xl sm:p-6">
+          <SheetTitle className="sr-only">{opened ? opened.item.name : `${selected.length} selected`}</SheetTitle>
+          <div className="pt-6">
+            {opened ? (opened.kind === 'inv' ? renderInventoryItem(opened.item) : renderDoc(opened.item))
+              : (bulkOpen && selected.length > 0) ? renderBulk() : null}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {detailDoc && <DocDetailModal doc={detailDoc} onClose={() => setDetailDoc(null)}/>}
 
