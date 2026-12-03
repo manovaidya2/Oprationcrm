@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, CalendarClock, CheckCircle2, History, Landmark, ListX, Loader2, RotateCcw, Search, Undo2, X } from 'lucide-react';
+import { Ban, CalendarClock, CheckCircle2, History, Hourglass, Landmark, ListX, Loader2, RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -117,44 +117,6 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
   );
 }
 
-// Confirm the admission was also cancelled at the university — permanent, no restore after this
-function UniversityCancelDialog({ student, onClose, onDone }) {
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  async function save() {
-    setSaving(true);
-    try {
-      await studentsApi.confirmUniversityCancel(student._id, note.trim());
-      toast.success(`${student.name} marked as cancelled at the university`);
-      onDone();
-    } catch (e) { toast.error(e.message); }
-    finally { setSaving(false); }
-  }
-
-  return (
-    <Dialog open onOpenChange={v => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle className="flex items-center gap-2"><Landmark className="h-4 w-4"/>Cancelled at university — {student.name}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-            Confirm that this admission has been <b>permanently cancelled at the university</b> as well.
-            This cannot be undone — the admission can no longer be restored.
-          </div>
-          <div>
-            <Label>Note / university reference</Label>
-            <Input value={note} onChange={e => setNote(e.target.value)} placeholder="Optional — e.g. cancellation letter no., date, who confirmed"/>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={saving} className="bg-red-600 hover:bg-red-700">{saving && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}Confirm cancelled at university</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // The university started the admission again: remove the mark so it can be restored with its payment
 function UndoUniversityCancelDialog({ student, onClose, onDone }) {
   const [reason, setReason] = useState('');
@@ -194,7 +156,9 @@ function UndoUniversityCancelDialog({ student, onClose, onDone }) {
   );
 }
 
-function CancelledList({ list, canRestore, canConfirm, onRestore, onConfirm, onUndo, onOpen }) {
+// Cancelled for late payment: a counselor can restore it for TIMELINE_DAYS.universityWait days; then it goes to the
+// Accountant's "Cancel These Admissions" tab, who cancels it at the university (no more restore after that)
+function CancelledList({ list, canRestore, canUndo, onRestore, onUndo, onOpen }) {
   const [filter, setFilter] = useState('pending');
   const counts = { pending: list.filter(s => !s.universityCancelled).length, done: list.filter(s => s.universityCancelled).length, all: list.length };
   const shown = list.filter(s => filter === 'all' || (filter === 'done' ? s.universityCancelled : !s.universityCancelled));
@@ -235,6 +199,15 @@ function CancelledList({ list, canRestore, canConfirm, onRestore, onConfirm, onU
                   {s.feeSet ? <>{fmtAmt(s.paid)} paid of {fmtAmt(s.netFee)} · <b>{fmtAmt(s.due)} due</b></> : 'Fee not set'}
                   {s.pending > 0 && <span className="text-blue-600"> · {fmtAmt(s.pending)} pending verification</span>}
                 </div>
+                {!s.universityCancelled && (s.withAccountant ? (
+                  <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                    <Landmark className="h-3 w-3"/>With the Accountant — to cancel at the university
+                  </div>
+                ) : s.toAccountantAt && (
+                  <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <Hourglass className="h-3 w-3"/>Can be restored till {fmtDate(new Date(new Date(s.toAccountantAt).getTime() - 1))} — then it goes to the Accountant
+                  </div>
+                ))}
                 {s.universityCancelled && (
                   <div className="mt-0.5 text-xs text-emerald-700">
                     Confirmed by {s.universityCancelledBy?.name || '—'}{s.universityCancelledBy?.role ? ` (${s.universityCancelledBy.role})` : ''} on {fmtDate(s.universityCancelledAt)}
@@ -242,21 +215,16 @@ function CancelledList({ list, canRestore, canConfirm, onRestore, onConfirm, onU
                   </div>
                 )}
               </button>
-              {s.universityCancelled && canConfirm && (
+              {s.universityCancelled && canUndo && (
                 <Button size="sm" variant="outline" className="flex-shrink-0" onClick={() => onUndo(s)}>
                   <Undo2 className="mr-1.5 h-3.5 w-3.5"/>Undo
                 </Button>
               )}
-              {!s.universityCancelled && (canRestore || canConfirm) && (
+              {!s.universityCancelled && canRestore && (
                 <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-                  {canRestore && (s.amountSettled
+                  {s.amountSettled
                     ? <span className="text-xs text-slate-400">Amount settled — cannot restore</span>
-                    : <Button size="sm" variant="outline" onClick={() => onRestore(s)}><RotateCcw className="mr-1.5 h-3.5 w-3.5"/>Restore</Button>)}
-                  {canConfirm && (
-                    <Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => onConfirm(s)}>
-                      <Landmark className="mr-1.5 h-3.5 w-3.5"/>Cancelled at university
-                    </Button>
-                  )}
+                    : <Button size="sm" variant="outline" onClick={() => onRestore(s)}><RotateCcw className="mr-1.5 h-3.5 w-3.5"/>Restore</Button>}
                 </div>
               )}
             </div>
@@ -456,7 +424,8 @@ export default function AdmissionTimelinePage() {
   // a counselor (or Admin) clicks a student on the timeline: their billing opens here (bill + payment query)
   const canBill = ['Admin', 'Counselor'].includes(user?.role);
   const [billingId, setBillingId] = useState('');
-  const canConfirm = ['Admin', 'Counselor', 'Accountant'].includes(user?.role);
+  // marking it cancelled at the university is the Accountant's "Cancel These Admissions" tab; undo stays here
+  const canUndo = ['Admin', 'Counselor', 'Accountant'].includes(user?.role);
   const canCancelList = ['Admin', 'Counselor'].includes(user?.role);   // put on / take off the cancel list
   const [centers, setCenters] = useState([]);
   const [centerId, setCenterId] = useState('all');
@@ -464,7 +433,6 @@ export default function AdmissionTimelinePage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState({ key: null, rows: [], cancelled: [], days: {} });
   const [restoring, setRestoring] = useState(null);
-  const [confirming, setConfirming] = useState(null);
   const [undoing, setUndoing] = useState(null);
   const [tab, setTab] = useState('timeline');
   const [hist, setHist] = useState({ key: null, events: [], total: 0, limit: 0 });
@@ -552,7 +520,7 @@ export default function AdmissionTimelinePage() {
         <TabsContent value="cancelled" className="mt-4">
           {loading
             ? <div className="flex h-32 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-slate-300"/></div>
-            : <CancelledList list={cancelled} canRestore={canRestore} canConfirm={canConfirm} onRestore={setRestoring} onConfirm={setConfirming} onUndo={setUndoing} onOpen={openStudent}/>}
+            : <CancelledList list={cancelled} canRestore={canRestore} canUndo={canUndo} onRestore={setRestoring} onUndo={setUndoing} onOpen={openStudent}/>}
         </TabsContent>
         <TabsContent value="history" className="mt-4">
           <HistoryList events={historyEvents} total={hist.total} limit={hist.limit} loading={hist.key !== loadKey} onOpen={openStudent}/>
@@ -566,13 +534,6 @@ export default function AdmissionTimelinePage() {
           verifiedAtOnce={['Admin', 'Accountant'].includes(user?.role)}
           onClose={() => setRestoring(null)}
           onRestored={() => { setRestoring(null); reload(); }}
-        />
-      )}
-      {confirming && (
-        <UniversityCancelDialog
-          student={confirming}
-          onClose={() => setConfirming(null)}
-          onDone={() => { setConfirming(null); reload(); }}
         />
       )}
       {billingId && <StudentBillingDialog studentId={billingId} onClose={() => setBillingId('')}/>}

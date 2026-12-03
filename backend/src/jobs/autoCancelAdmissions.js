@@ -4,8 +4,9 @@
 // Safe to run repeatedly or on several servers: a student is switched only while it is still in the status we read.
 const Student = require('../models/Student');
 const User    = require('../models/User');
-const { buildTimeline, TIMELINE_DAYS } = require('../utils/admissionTimeline');
-const { audit, notify, centreCounselorUserIds, adminUserIds } = require('../utils/helpers');
+const { buildTimeline, TIMELINE_DAYS, toAccountantAt } = require('../utils/admissionTimeline');
+const { universityCancelDue } = require('../utils/universityCancel');
+const { audit, notify, notifyRole, centreCounselorUserIds, adminUserIds } = require('../utils/helpers');
 
 const SYSTEM = { role: 'System' };
 const EVERY_MS = 60 * 60 * 1000;
@@ -70,6 +71,27 @@ async function runAutoCancel({ dryRun = false, now = new Date() } = {}) {
   return { cancelled: done };
 }
 
+// Admissions that reached the Accountant's "Cancel These Admissions" tab (utils/universityCancel.js): tell the
+// Accountants once — again only when it reaches the tab on a new date (e.g. restored and cancelled again)
+async function notifyUniversityCancelDue(now = new Date()) {
+  const { cancelled, active } = await universityCancelDue(now);
+  const told = new Map((await Student.find({ _id: { $in: [...cancelled, ...active].map(x => x._id) } }).select('uniCancelNotifiedFor').lean())
+    .map(x => [String(x._id), x.uniCancelNotifiedFor ? new Date(x.uniCancelNotifiedFor).getTime() : null]));
+  const fresh = [
+    ...cancelled.map(x => ({ _id: x._id, name: x.name, key: toAccountantAt(x.cancelledAt) })),
+    ...active.map(r => ({ _id: r._id, name: r.name, key: r.toAccountantAt })),
+  ].filter(x => told.get(String(x._id)) !== x.key.getTime());
+  if (!fresh.length) return { told: 0 };
+  for (const x of fresh) await Student.updateOne({ _id: x._id }, { $set: { uniCancelNotifiedFor: x.key } }, { timestamps: false });
+  const names = fresh.map(x => x.name);
+  const list = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+  await notifyRole('Accountant', {
+    message: `${names.length} admission${names.length === 1 ? '' : 's'} to cancel at the university: ${list}. See Fee Verification → Cancel These Admissions.`,
+    type: 'general', role: 'Accountant',
+  });
+  return { told: fresh.length };
+}
+
 function startAutoCancelJob() {
   if (String(process.env.AUTO_CANCEL_ADMISSIONS || '').toLowerCase() === 'off') {
     console.log('Auto-cancel of unpaid admissions is OFF (AUTO_CANCEL_ADMISSIONS=off)');
@@ -77,9 +99,11 @@ function startAutoCancelJob() {
   }
   const run = () => runAutoCancel()
     .then(({ cancelled }) => { if (cancelled.length) console.log(`Auto-cancelled ${cancelled.length} unpaid admission(s)`); })
+    .then(() => notifyUniversityCancelDue())
+    .then(({ told }) => { if (told) console.log(`${told} cancelled admission(s) now with the Accountant to cancel at the university`); })
     .catch(e => console.error('Auto-cancel failed:', e));
   run();
   setInterval(run, EVERY_MS);
 }
 
-module.exports = { runAutoCancel, startAutoCancelJob };
+module.exports = { runAutoCancel, notifyUniversityCancelDue, startAutoCancelJob };

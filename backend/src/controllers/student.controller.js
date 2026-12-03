@@ -7,9 +7,10 @@ const Counselor  = require('../models/Counselor');
 const Center     = require('../models/Center');
 const University = require('../models/University');
 const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
-const { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom } = require('../utils/admissionTimeline');
+const { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom, toAccountantAt, universityCancelCutoff } = require('../utils/admissionTimeline');
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
 const { markerHasCentre, markerCentreIds, notYourCentre } = require('../utils/teamGroups');
+const { universityCancelDue, cancelAtUniversity, tellCancelled } = require('../utils/universityCancel');
 
 const SUBMISSION_DOC_NAME = 'Upload All Documents (Single PDF)';
 const MAX_SUBMISSION_PDF_BYTES = 10 * 1024 * 1024;
@@ -353,6 +354,9 @@ exports.admissionTimeline = asyncHandler(async (req, res) => {
     universityCancelledAt: s.universityCancelledAt || null,
     universityCancelledBy: s.universityCancelledBy || null,
     universityCancelNote: s.universityCancelNote || '',
+    // it waits TIMELINE_DAYS.universityWait days (restore still possible), then the Accountant cancels it at the university
+    toAccountantAt: toAccountantAt(s.cancelledAt),
+    withAccountant: !s.universityCancelled && !!s.cancelledAt && s.cancelledAt < universityCancelCutoff(),
     amountSettled: !!s.amountSettled,
     settlementRequested: !!s.settlementRequested,
     ...feeSummary(paymentOf.get(String(s._id))),
@@ -482,29 +486,76 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   res.json({ ok: true, status: backTo, fullyPaid, awaitingVerification, graceDays: fullyPaid ? 0 : grace });
 });
 
-// POST /api/students/:id/university-cancelled  { note }
-// Counselor / accountant / admin confirm the cancelled admission was also cancelled at the university.
-// Permanent: after this the admission can no longer be restored.
-exports.confirmUniversityCancel = asyncHandler(async (req, res) => {
-  const s = await Student.findById(req.params.id).select('name center counselor applicationStatus universityCancelled');
-  if (!s) { const e = new Error('Student not found'); e.status = 404; throw e; }
-  if (s.applicationStatus !== 'Cancelled') { const e = new Error('Only a cancelled admission can be marked as cancelled at the university'); e.status = 400; throw e; }
-  if (s.universityCancelled) { const e = new Error('Already marked as cancelled at the university'); e.status = 400; throw e; }
-  if (req.user.role === 'Counselor') {
-    const me = await Counselor.findById(req.user.counselorId).select('centers').lean();
-    const mine = String(s.counselor || '') === String(req.user.counselorId || '')
-      || (me?.centers || []).some(id => String(id) === String(s.center));
-    if (!mine) { const e = new Error('You can confirm this only for your centres'); e.status = 403; throw e; }
-  }
-
-  const note = String(req.body.note || '').trim();
+// ── Cancel at the university (Accountant → "Cancel These Admissions") — rules in utils/universityCancel.js ──
+// GET /api/admission-university-cancel?status=pending|done[&countOnly=1] — Accountant / Admin
+exports.universityCancelList = asyncHandler(async (req, res) => {
+  const status = req.query.status === 'done' ? 'done' : 'pending';
   const now = new Date();
-  const result = await Student.updateOne({ _id: s._id, applicationStatus: 'Cancelled', universityCancelled: { $ne: true } }, {
-    $set: { universityCancelled: true, universityCancelledAt: now, universityCancelledBy: req.user._id, universityCancelNote: note },
+  const due = await universityCancelDue(now);
+  const counts = { pending: due.pending, waiting: due.waiting, done: due.done };
+  if (req.query.countOnly) return res.json({ counts, waitDays: TIMELINE_DAYS.universityWait });   // the tab's badge
+
+  const ids = status === 'done' ? null : [...due.cancelled.map(c => c._id), ...due.active.map(r => r._id)];
+  const students = await Student.find(status === 'done' ? { applicationStatus: 'Cancelled', autoCancelled: true, universityCancelled: true } : { _id: { $in: ids } })
+    .select('name phone enrollmentNumber courseName courseYear center counselor university universityName applicationStatus cancelledAt statusBeforeCancel rejectionReason statusHistory universityCancelledAt universityCancelledBy universityCancelNote')
+    .populate('center', 'name city')
+    .populate('counselor', 'name')
+    .populate('university', 'name shortName')
+    .populate('universityCancelledBy', 'name role')
+    .sort(status === 'done' ? { universityCancelledAt: -1 } : { _id: 1 })
+    .limit(status === 'done' ? 300 : 5000)
+    .lean();
+  const payments = await Payment.find({ student: { $in: students.map(x => x._id) } })
+    .select('student netFee paidAmount transactions.amount transactions.type transactions.documentRef transactions.verificationStatus').lean();
+  const paymentOf = new Map(payments.map(p => [String(p.student), p]));
+  const activeOf = new Map(due.active.map(r => [String(r._id), r]));
+  const DAY = 86400000;
+  const rows = students.map(x => {
+    const active = x.applicationStatus !== 'Cancelled' ? activeOf.get(String(x._id)) : null;
+    return {
+      _id: x._id, name: x.name, phone: x.phone || '', enrollmentNumber: x.enrollmentNumber || '',
+      university: x.university?.name || x.universityName || '', courseName: x.courseName || '', courseYear: x.courseYear || '',
+      center: x.center || null, counselor: x.counselor || null, submittedAt: firstSubmittedAt(x),
+      // 'cancelled': cancelled here already · 'active': an older admission still active here — marking cancels it here too
+      kind: active ? 'active' : 'cancelled',
+      applicationStatus: x.applicationStatus, dayOfTimeline: active ? active.days : null,
+      cancelledAt: active ? null : x.cancelledAt,
+      toAccountantAt: active ? active.toAccountantAt : toAccountantAt(x.cancelledAt),
+      daysSinceCancel: !active && x.cancelledAt ? Math.floor((now - new Date(x.cancelledAt)) / DAY) : null,
+      statusBeforeCancel: x.statusBeforeCancel || '', reason: x.rejectionReason || '',
+      universityCancelledAt: x.universityCancelledAt || null, universityCancelledBy: x.universityCancelledBy || null,
+      universityCancelNote: x.universityCancelNote || '',
+      ...feeSummary(paymentOf.get(String(x._id))),
+    };
   });
-  if (!result.modifiedCount) { const e = new Error('Already marked as cancelled at the university'); e.status = 400; throw e; }
-  await pushHistory(s._id, 'University_Cancel_Confirmed', req.user, note ? `Cancelled at the university — ${note}` : 'Cancelled at the university');
-  await audit('university_cancel_confirmed', 'Student', s._id, req.user, { note }, `${s.name} confirmed cancelled at the university`);
+  if (status === 'pending') rows.sort((a, b) => new Date(a.toAccountantAt) - new Date(b.toAccountantAt) || a.name.localeCompare(b.name));
+  res.json({ status, rows, counts, waitDays: TIMELINE_DAYS.universityWait });
+});
+
+// POST /api/admission-university-cancel  { ids, note } — Accountant / Admin mark them cancelled at the university
+exports.markUniversityCancelled = asyncHandler(async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(String))].filter(id => /^[a-f\d]{24}$/i.test(id));
+  if (!ids.length) { const e = new Error('Choose the admissions'); e.status = 400; throw e; }
+  if (ids.length > 500) { const e = new Error('At most 500 at a time'); e.status = 400; throw e; }
+  const note = String(req.body.note || '').trim().slice(0, 300);
+  const now = new Date();
+  const done = []; const failed = []; const cancelledHere = [];
+  for (const id of ids) {
+    const error = await cancelAtUniversity(id, req.user, note, now, row => cancelledHere.push(row));
+    if (error) failed.push({ id, name: (/^[a-f\d]{24}$/i.test(id) ? (await Student.findById(id).select('name').lean())?.name : '') || '', error });
+    else done.push(id);
+  }
+  if (cancelledHere.length) await tellCancelled(cancelledHere, req.user);
+  res.status(done.length ? 200 : 400).json({ done, cancelledHere: cancelledHere.length, failed, ...(done.length ? {} : { error: failed.map(f => `${f.name || 'Admission'}: ${f.error}`).join('; ') }) });
+});
+
+// POST /api/students/:id/university-cancelled  { note } — one admission (same rules as the tab)
+exports.confirmUniversityCancel = asyncHandler(async (req, res) => {
+  const now = new Date();
+  const cancelledHere = [];
+  const error = await cancelAtUniversity(req.params.id, req.user, String(req.body.note || '').trim().slice(0, 300), now, row => cancelledHere.push(row));
+  if (error) { const e = new Error(error); e.status = error === 'Student not found' ? 404 : 400; throw e; }
+  if (cancelledHere.length) await tellCancelled(cancelledHere, req.user);
   res.json({ ok: true, universityCancelledAt: now });
 });
 

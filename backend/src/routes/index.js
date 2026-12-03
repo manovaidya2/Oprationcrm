@@ -154,7 +154,10 @@ router.post('/admission-cancel-list/cancel',   protect, requireRole('Admin'),   
 // Restore an admission auto-cancelled for late payment, recording the payment that came in
 router.post('/students/:id/restore',                         protect, requireRole('Admin','Counselor','Accountant'), upload.single('paymentScreenshot'), studentC.restoreAdmission);
 // Confirm a cancelled admission was also cancelled at the university (permanent — no restore after this)
-router.post('/students/:id/university-cancelled',            protect, requireRole('Admin','Counselor','Accountant'), studentC.confirmUniversityCancel);
+// cancelled at the university: only the Accountant (and Admin), after the wait, from "Cancel These Admissions"
+router.post('/students/:id/university-cancelled',            protect, requireRole('Admin','Accountant'), studentC.confirmUniversityCancel);
+router.get ('/admission-university-cancel',                  protect, requireRole('Admin','Accountant'), studentC.universityCancelList);
+router.post('/admission-university-cancel',                  protect, requireRole('Admin','Accountant'), studentC.markUniversityCancelled);
 // Undo it when the university starts the admission again (then it can be restored with its payment)
 router.post('/students/:id/university-cancelled/undo',       protect, requireRole('Admin','Counselor','Accountant'), studentC.undoUniversityCancel);
 router.post('/students/:id/transfer-center',                 protect, requireRole('Admin'),               studentC.transferCenter);

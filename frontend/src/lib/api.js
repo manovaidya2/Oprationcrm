@@ -52,6 +52,13 @@ export const authApi = {
   makeMainCounselor: (id)    => request(`/auth/users/${id}/main-counselor`, { method: 'PUT' }),
 };
 
+// ── CANCEL AT THE UNIVERSITY (Accountant / Admin): late-payment cancels, 5 days after the cancel ──
+export const universityCancelApi = {
+  list: (status = 'pending') => request(`/admission-university-cancel?status=${status}`),
+  counts: ()                 => request('/admission-university-cancel?countOnly=1'),
+  mark: (ids, note)          => request('/admission-university-cancel', { method: 'POST', body: JSON.stringify({ ids, note }) }),
+};
+
 // ── TEAM GROUPS (Admin): a new centre goes to the creator's whole team ──
 export const teamGroupsApi = {
   list:   ()         => request('/team-groups'),
@@ -113,8 +120,7 @@ export const studentsApi = {
   admissionHistory: (params = {}) => request(`/admission-timeline/history?${new URLSearchParams(params)}`),
   // Restore an auto-cancelled admission with the payment that came in late
   restore: (id, data) => request(`/students/${id}/restore`, { method: 'POST', body: JSON.stringify(data) }),
-  // Mark a cancelled admission as cancelled at the university too (permanent)
-  confirmUniversityCancel: (id, note) => request(`/students/${id}/university-cancelled`, { method: 'POST', body: JSON.stringify({ note }) }),
+  // (marking an admission cancelled at the university is the Accountant's "Cancel These Admissions" tab: universityCancelApi)
   // Remove that mark when the university starts the admission again
   undoUniversityCancel: (id, reason) => request(`/students/${id}/university-cancelled/undo`, { method: 'POST', body: JSON.stringify({ reason }) }),
   addedDocs: {

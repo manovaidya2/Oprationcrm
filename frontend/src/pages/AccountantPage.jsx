@@ -4,7 +4,9 @@ import { useLazyList } from '@/lib/useLazyList';
 import { usePagedFetch } from '@/lib/usePagedFetch';
 import { PagerBar } from '@/components/PagerBar';
 import { DocRequestCard } from '@/components/DocRequestCard';
-import { accountantQueueApi } from '@/lib/api';
+import { accountantQueueApi, universityCancelApi } from '@/lib/api';
+import { UniversityCancelTab } from '@/components/UniversityCancelTab';
+import { useLiveRefresh } from '@/lib/realtime';
 import {
   Loader2, IndianRupee, CheckCircle2, XCircle, Clock, Eye,
   Paperclip, History, User, Calendar, Hash, Search, X, Send, Download, Trash2,
@@ -450,6 +452,16 @@ export default function AccountantPage() {
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('feepay');
+
+  // "Cancel These Admissions": late-payment cancels whose 5-day wait is over (the tab loads its own list)
+  const [uniCancelCount, setUniCancelCount] = useState(0);
+  const [uniCancelTick, setUniCancelTick] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    universityCancelApi.counts().then(r => { if (!cancelled) setUniCancelCount(r.counts?.pending || 0); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [uniCancelTick]);
+  useLiveRefresh(['students'], () => setUniCancelTick(t => t + 1));
 
   // Background prefetch queue — 'feepay' (default tab) loads immediately,
   // then every other tab's FIRST page loads on its own, staggered in the
@@ -1186,6 +1198,7 @@ export default function AccountantPage() {
             { val:'admissions',  label:'Admissions',     count: admissionsList.total,          dot:'bg-blue-500'   },
             { val:'unireject',   label:'Uni Rejected',   count: uniRejectedList.total,    dot:'bg-orange-500' },
             { val:'amountsettle',label:'Amount Settle',  count: amountSettleList.total, dot:'bg-emerald-500', badge: pendingSettleCount },
+            { val:'unicancel',   label:'Cancel These Admissions', count: uniCancelCount, dot:'bg-rose-500' },
             { val:'feepay',      label:'Fee Payments',   count: feePayPending.total,    dot:'bg-amber-500'  },
             { val:'marksheetreq',label:'Marksheet Requests', count: reqCount(marksheetReqList), dot:'bg-violet-500' },
             { val:'docreq',      label:'Other Doc Requests', count: reqCount(otherReqList),     dot: otherReqList.meta?.urgent ? 'bg-red-500' : 'bg-indigo-500' },
@@ -1203,6 +1216,11 @@ export default function AccountantPage() {
             </TabsTrigger>
           ))}
         </TabsList>
+
+        {/* Cancel These Admissions: late-payment cancels, to cancel at the university */}
+        <TabsContent value="unicancel" className="mt-3">
+          <UniversityCancelTab onCount={setUniCancelCount}/>
+        </TabsContent>
 
         {/* Uni Rejected Tab */}
         <TabsContent value="unireject" className="space-y-2 mt-3">

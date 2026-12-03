@@ -14,7 +14,9 @@ const Payment = require('../models/Payment');
 require('../models/Center');      // registered here so populate('center') also works outside the API (job / scripts)
 require('../models/Counselor');   // same for populate('counselor')
 
-const TIMELINE_DAYS = { yellow: 15, orange: 30, red: 45, cancel: 50, restoreGrace: 20 };
+// universityWait: a cancelled admission waits this many days (it can still be restored), then goes to the Accountant's
+// "Cancel These Admissions" tab to be cancelled at the university
+const TIMELINE_DAYS = { yellow: 15, orange: 30, red: 45, cancel: 50, restoreGrace: 20, universityWait: 5 };
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 86400000;
 const istDay = d => Math.floor((new Date(d).getTime() + IST_OFFSET_MS) / DAY_MS);
@@ -111,6 +113,10 @@ function timelineRow(student, payment, today, cancelFrom) {
     autoCancel,
     overdue: daysLeft <= 0,                  // past the limit
     cancelDue: autoCancel && daysLeft <= 0,  // the job cancels it
+    // still not cancelled universityWait days past the limit (an older admission the job does not cancel): it is on
+    // the Accountant's "Cancel These Admissions" tab, who cancels it here and at the university
+    withAccountant: daysLeft <= -TIMELINE_DAYS.universityWait,
+    toAccountantAt: new Date((istDay(clockStart) + limit + TIMELINE_DAYS.universityWait) * DAY_MS - IST_OFFSET_MS),
     // on the cancel list (a counselor marked it; Admin cancels it)
     cancelList: student.cancelListedAt ? { at: student.cancelListedAt, by: student.cancelListedBy || null, reason: student.cancelListReason || '' } : null,
     ...fee,
@@ -137,4 +143,13 @@ async function buildTimeline(conditions = [], now = new Date()) {
     .sort((a, b) => a.daysLeft - b.daysLeft || b.days - a.days);
 }
 
-module.exports = { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom };
+// When a cancelled admission goes to the Accountant (start of the IST day, universityWait days after the cancel)
+function toAccountantAt(cancelledAt) {
+  return cancelledAt ? new Date((istDay(cancelledAt) + TIMELINE_DAYS.universityWait) * DAY_MS - IST_OFFSET_MS) : null;
+}
+// Admissions cancelled before this moment have waited long enough: cancelledAt < universityCancelCutoff(now)
+function universityCancelCutoff(now = new Date()) {
+  return new Date((istDay(now) - TIMELINE_DAYS.universityWait + 1) * DAY_MS - IST_OFFSET_MS);
+}
+
+module.exports = { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom, toAccountantAt, universityCancelCutoff };

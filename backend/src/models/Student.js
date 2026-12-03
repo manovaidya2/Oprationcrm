@@ -81,6 +81,8 @@ const studentSchema = new mongoose.Schema({
   universityCancelledAt: { type: Date },
   universityCancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   universityCancelNote:  { type: String, trim: true },
+  // the date it reached the Accountants' "Cancel These Admissions" tab when they were told, so they are told once
+  uniCancelNotifiedFor:  { type: Date },
 
   // Notes for rejection / changes
   rejectionReason:    { type: String, trim: true },

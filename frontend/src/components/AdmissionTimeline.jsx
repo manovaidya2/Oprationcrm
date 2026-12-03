@@ -16,7 +16,7 @@ function clockLabel(row) {
 // Red pill near / past the limit: a countdown for admissions under the auto-cancel rule, or
 // "Cancel admission" for older admissions past day 50 (they are not cancelled automatically — decide by hand)
 function CancelPill({ row }) {
-  const text = !row.autoCancel ? 'Cancel admission'
+  const text = !row.autoCancel ? (row.withAccountant ? 'With Accountant to cancel' : 'Cancel admission')
     : row.daysLeft <= 0 ? 'Auto-cancelling' : `Auto-cancel in ${row.daysLeft} day${row.daysLeft === 1 ? '' : 's'}`;
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white"
