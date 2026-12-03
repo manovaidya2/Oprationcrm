@@ -9,7 +9,7 @@ const InventoryDocument = require('../models/InventoryDocument');
 const { findDocumentInStock } = require('./newInventory.controller');
 const mongoose      = require('mongoose');
 const fs            = require('fs');
-const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
+const { audit, notify, notifyRole, notifyCounselors, centreCounselorUserIds, adminUserIds } = require('../utils/helpers');
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
 // Centre Documents tab a request is raised from; older requests without one go by their name (Marksheet: names with
 // "marksheet", not Duplicate Marksheet; transcripts and everything else: Other)
@@ -1393,6 +1393,71 @@ exports.verifyPayment = asyncHandler(async (req, res) => {
 });
 
 // Dispatch sends courier to center (with courier details sent to counselor too)
+// one document couriered to its centre (the caller checked it is ready); no notifications here
+async function dispatchOne(doc, user, { company, trackingNo, dispatchDate, documentsDesc }) {
+  doc.centerCourierInfo = { company: company || '', trackingNo, dispatchDate: dispatchDate ? new Date(dispatchDate) : new Date(), documentsDesc: documentsDesc || doc.name, sentBy: user._id, sentAt: new Date() };
+  pushHistory(doc, 'Dispatched', user, `Courier: ${company || ''} - ${trackingNo}`);
+  await noteCentreStep(doc, user, 'sent');
+  await doc.save();
+  await audit('doc_dispatched', 'StudentDocument', doc._id, user, { company, trackingNo }, `Dispatched: ${doc.name}`);
+}
+
+// POST /documents/dispatch-to-center { ids, company, trackingNo, dispatchDate?, documentsDesc? } — several documents
+// of ONE centre in one courier (Dispatch's "select the centre's documents"). Each is dispatched as on its own; the
+// counselor and the centre get one message for the whole courier. One not ready any more is reported back.
+exports.dispatchManyToCenter = asyncHandler(async (req, res) => {
+  const { company, trackingNo, dispatchDate, documentsDesc } = req.body;
+  if (!String(trackingNo || '').trim()) { const e = new Error('Tracking number required'); e.status = 400; throw e; }
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(String))].filter(isValidObjectId);
+  if (!ids.length) { const e = new Error('Select the documents to dispatch'); e.status = 400; throw e; }
+  if (ids.length > 200) { const e = new Error('Dispatch at most 200 documents at a time'); e.status = 400; throw e; }
+  const docs = await Promise.all(ids.map(id => loadDoc(id).catch(() => null)));
+  const centres = new Set(docs.filter(Boolean).map(d => String(d.center?._id || d.center || '')));
+  if (centres.size > 1) { const e = new Error('These documents are for different centres — one courier goes to one centre'); e.status = 400; throw e; }
+
+  const info = { company, trackingNo: String(trackingNo).trim(), dispatchDate, documentsDesc };
+  const dispatched = [];
+  const failed = [];
+  for (let i = 0; i < ids.length; i++) {
+    const doc = docs[i];
+    if (!doc) { failed.push({ id: ids[i], error: 'Not found' }); continue; }
+    if (doc.status !== 'Payment_Verified') { failed.push({ id: ids[i], name: doc.name, error: 'Not ready to dispatch any more' }); continue; }
+    try {
+      await dispatchOne(doc, req.user, { ...info, documentsDesc: documentsDesc || docs.filter(Boolean).map(d => d.name).join(', ') });
+      dispatched.push(doc);
+    } catch (e) { failed.push({ id: ids[i], name: doc.name, error: e.message }); }
+  }
+
+  if (dispatched.length) {
+    const first = dispatched[0];
+    const centreName = first.center?.name || 'the centre';
+    const names = dispatched.map(d => `"${d.name}"${d.student?.name ? ` (${d.student.name})` : ''}`);
+    const list = names.slice(0, 6).join(', ') + (names.length > 6 ? ` and ${names.length - 6} more` : '');
+    const courier = `${company || ''}${company ? ', ' : ''}Tracking: ${info.trackingNo}`;
+    // the counselors of these students and of the centre, each once (or Admin when nobody works on the centre)
+    const centerId = first.center?._id || first.center;
+    const userIds = new Set();
+    for (const counselorId of new Set(dispatched.map(d => String(d.counselor?._id || d.counselor || '')))) {
+      (await centreCounselorUserIds({ counselorId: counselorId || undefined, centerId })).forEach(uid => userIds.add(String(uid)));
+    }
+    if (!userIds.size) (await adminUserIds()).forEach(uid => userIds.add(String(uid)));
+    await notify([...userIds], {
+      message: dispatched.length === 1
+        ? `Document dispatched to center: "${first.name}" - ${courier}`
+        : `${dispatched.length} documents dispatched to ${centreName} in one courier: ${list} - ${courier}`,
+      type: 'doc_dispatched', ...(dispatched.length === 1 ? { documentId: first._id } : {}),
+    });
+    const centerUser = await User.findOne({ centerId: first.center?._id || first.center, role: 'Center', isActive: true });
+    if (centerUser) {
+      await notify(centerUser._id, {
+        message: dispatched.length === 1 ? `Document en route: "${first.name}" - ${courier}` : `${dispatched.length} documents en route in one courier: ${list} - ${courier}`,
+        type: 'doc_dispatched', role: 'Center', ...(dispatched.length === 1 ? { documentId: first._id } : {}),
+      });
+    }
+  }
+  res.json({ dispatched: dispatched.map(d => String(d._id)), failed });
+});
+
 exports.dispatchToCenter = asyncHandler(async (req, res) => {
   const { company, trackingNo, dispatchDate, documentsDesc } = req.body;
   if (!trackingNo?.trim()) { const e = new Error('Tracking number required'); e.status = 400; throw e; }
@@ -1400,11 +1465,7 @@ exports.dispatchToCenter = asyncHandler(async (req, res) => {
   const doc = await loadDoc(req.params.id);
   if (doc.status !== 'Payment_Verified') { const e = new Error('Payment must be verified first'); e.status = 400; throw e; }
 
-  // Overwrite courierInfo with dispatch-to-center details
-  doc.centerCourierInfo = { company: company||'', trackingNo, dispatchDate: dispatchDate ? new Date(dispatchDate) : new Date(), documentsDesc: documentsDesc||doc.name, sentBy: req.user._id, sentAt: new Date() };
-  pushHistory(doc, 'Dispatched', req.user, `Courier: ${company||''} - ${trackingNo}`);
-  await noteCentreStep(doc, req.user, 'sent');
-  await doc.save();
+  await dispatchOne(doc, req.user, { company, trackingNo, dispatchDate, documentsDesc });
 
   // Notify COUNSELOR first with courier details
   await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center }, {
@@ -1419,7 +1480,6 @@ exports.dispatchToCenter = asyncHandler(async (req, res) => {
       type: 'doc_dispatched', documentId: doc._id, role: 'Center',
     });
   }
-  await audit('doc_dispatched', 'StudentDocument', doc._id, req.user, { company, trackingNo }, `Dispatched: ${doc.name}`);
   res.json(doc);
 });
 

@@ -1,5 +1,5 @@
 import { MEDIA } from '../lib/api';
-import { useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, Archive, Building2, CheckCircle2, ClipboardCheck, Download, Eye, Hash, History,
@@ -446,7 +446,7 @@ function ScanForm({ busy, onSubmit }) {
   );
 }
 
-function DispatchForm({ docs, busy, onSubmit }) {
+function DispatchForm({ docs, busy, onSubmit, centreName }) {
   const [f, setF] = useState({ company: '', trackingNo: '', dispatchDate: todayInput(), documentsDesc: docs.map(d => d.name).join(', ') });
   const set = patch => setF(p => ({ ...p, ...patch }));
   function submit(e) {
@@ -457,19 +457,33 @@ function DispatchForm({ docs, busy, onSubmit }) {
   }
   return (
     <form onSubmit={submit} className="space-y-3">
-      <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Truck className="h-4 w-4 text-green-600"/>Courier to the centre</div>
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Truck className="h-4 w-4 text-green-600"/>Courier to {centreName || 'the centre'}</div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label className="text-xs font-semibold text-slate-600">Courier company *</Label><Input value={f.company} onChange={e => set({ company: e.target.value })} placeholder="BlueDart, DTDC…" className={fieldCls}/></div>
         <div><Label className="text-xs font-semibold text-slate-600">Tracking no. *</Label><Input value={f.trackingNo} onChange={e => set({ trackingNo: e.target.value })} placeholder="e.g. BD123456789" className={fieldCls}/></div>
         <div><Label className="text-xs font-semibold text-slate-600">Dispatch date</Label><Input type="date" value={f.dispatchDate} onChange={e => set({ dispatchDate: e.target.value })} className={fieldCls}/></div>
         <div><Label className="text-xs font-semibold text-slate-600">Documents description</Label><Input value={f.documentsDesc} onChange={e => set({ documentsDesc: e.target.value })} className={fieldCls}/></div>
       </div>
-      <p className="text-xs text-slate-500">The counselor and the centre get the courier details.</p>
+      <p className="text-xs text-slate-500">{docs.length > 1 ? `All ${docs.length} go in this one courier. ` : ''}The counselor and the centre get the courier details.</p>
       <Button type="submit" disabled={busy} className="h-11 bg-green-600 text-base hover:bg-green-700">
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Truck className="mr-2 h-4 w-4"/>}{docs.length > 1 ? `Dispatch ${docs.length} documents` : 'Dispatch to centre'}
       </Button>
     </form>
   );
+}
+
+// Ready to dispatch / Dispatched: the documents of each centre together — how many students and documents
+const pl = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+function centreGroupsOf(entries) {
+  const map = new Map();
+  entries.forEach(e => {
+    const key = String(e.item.center?._id || e.item.center || '');
+    if (!map.has(key)) map.set(key, { key, name: e.item.center?.name || 'No centre', entries: [], studentIds: new Set() });
+    const g = map.get(key);
+    g.entries.push(e);
+    g.studentIds.add(String(e.item.student?._id || e.item.student || e.id));
+  });
+  return [...map.values()].map(g => ({ ...g, students: g.studentIds.size })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── One row of the list ──
@@ -510,7 +524,8 @@ export default function DispatchPage({ mode = 'dispatch' }) {
   const [search,  setSearch]  = useState('');
   const [stage,   setStage]   = useState(desk.stages[0]);
   const [reqFilter, setReqFilter] = useState('all');        // Requests: all | Marksheet | Other | urgent
-  const [dispFilter, setDispFilter] = useState('awaiting');  // Dispatched: awaiting the centre's receipt | all
+  const [dispFilter, setDispFilter] = useState('awaiting');  // Dispatched: awaiting the centre's receipt | received by the centre
+  const [centreFilter, setCentreFilter] = useState('');      // Ready to dispatch / Dispatched: one centre ('' = all)
   const [focusId, setFocusId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [toDelete, setToDelete] = useState(null);   // the request waiting for "Delete?" to be confirmed
@@ -571,13 +586,18 @@ export default function DispatchPage({ mode = 'dispatch' }) {
       case 'scan':     return asDocs(scanDocs);
       case 'progress': return asDocs(progress);
       case 'ready':    return asDocs(ready);
-      case 'dispatched': return asDocs(dispFilter === 'all' ? dispatched : dispatched.filter(d => d.status === 'Dispatched'));
+      case 'dispatched': return asDocs(dispatched.filter(d => d.status === (dispFilter === 'received' ? 'Delivered' : 'Dispatched')));
       case 'closed':   return asDocs(closed);
       case 'deleted':  return asDocs(deleted);
       default:         return [];
     }
   };
-  const list = listFor(stage);
+  const stageList = listFor(stage);
+  const byCentre = ['ready', 'dispatched'].includes(stage);
+  const centreGroups = byCentre ? centreGroupsOf(stageList) : [];
+  const activeCentre = centreGroups.some(g => g.key === centreFilter) ? centreFilter : '';   // a centre no longer here: all
+  const shownGroups = centreGroups.filter(g => !activeCentre || g.key === activeCentre);
+  const list = byCentre ? shownGroups.flatMap(g => g.entries) : stageList;
   // which rows can be ticked for a bulk action
   const canSelect = e => !['progress', 'done', 'deleted'].includes(stage) && !(stage === 'dispatched' && e.item.status !== 'Dispatched');
   const selectable = list.filter(canSelect);
@@ -586,10 +606,9 @@ export default function DispatchPage({ mode = 'dispatch' }) {
 
   function goStage(key) { setStage(key); setSelectedIds([]); setFocusId(''); }
   function toggle(id) { setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])); }
-  function toggleAll(on) {
-    const ids = selectable.map(e => e.id);
-    setSelectedIds(prev => (on ? [...new Set([...prev, ...ids])] : prev.filter(x => !ids.includes(x))));
-  }
+  function toggleIds(ids, on) { setSelectedIds(prev => (on ? [...new Set([...prev, ...ids])] : prev.filter(x => !ids.includes(x)))); }
+  function toggleAll(on) { toggleIds(selectable.map(e => e.id), on); }
+  function pickCentre(key) { setCentreFilter(key); setSelectedIds([]); setFocusId(''); }
 
   // ── actions (each: one or many; on success the list reloads and the done ones leave the selection) ──
   async function run(fn) {
@@ -651,16 +670,17 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     toast.success(`${doc.name}: scan uploaded — sent to the counselor`);
     load();
   });
+  // one courier to one centre: all the documents together (the counselor and the centre get one message)
   const dispatchDocs = (docs, f) => run(async () => {
-    for (const doc of docs) {
-      await docsApi.dispatchToCenter(doc._id, {
-        ...f,
-        documentsDesc: f.documentsDesc || docs.map(x => x.name).join(', '),
-        dispatchDate: f.dispatchDate ? new Date(f.dispatchDate) : new Date(),
-      });
-    }
-    toast.success(docs.length > 1 ? `${docs.length} documents dispatched. Counselor & centre notified.` : 'Dispatched! Counselor & centre notified.');
-    setSelectedIds([]);
+    const res = await docsApi.dispatchManyToCenter({
+      ids: docs.map(d => d._id), company: f.company, trackingNo: f.trackingNo,
+      documentsDesc: f.documentsDesc || docs.map(x => x.name).join(', '),
+      dispatchDate: f.dispatchDate ? new Date(f.dispatchDate) : new Date(),
+    });
+    const n = res.dispatched?.length || 0;
+    if (n) toast.success(n > 1 ? `${n} documents dispatched in one courier. Counselor & centre notified.` : 'Dispatched! Counselor & centre notified.');
+    (res.failed || []).forEach(x => toast.error(`${x.name || nameOf(docs, x.id) || 'A document'}: ${x.error}`));
+    setSelectedIds(prev => prev.filter(id => !(res.dispatched || []).includes(id)));
     load();
   });
   const deleteDoc = doc => run(async () => {
@@ -680,20 +700,46 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     const items = selected.filter(e => e.kind === 'inv').map(e => e.item);
     const n = selected.length;
     const key = selected.map(e => e.id).join(',');
+    const selGroups = byCentre ? centreGroupsOf(selected.filter(e => e.kind === 'doc')) : [];
+    const selStudents = new Set(selected.map(e => String(e.item.student?._id || e.item.student || e.id))).size;
     return (
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-slate-900">{n} selected</h2>
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">{pl(n, 'document')} selected</h2>
+            <p className="text-xs text-slate-500">{pl(selStudents, 'student')}{byCentre ? ` · ${pl(selGroups.length, 'centre')}` : ''}</p>
+          </div>
           <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}><X className="mr-1 h-4 w-4"/>Clear</Button>
         </div>
-        <ul className="max-h-48 divide-y overflow-y-auto rounded-xl border border-slate-200 text-sm">
-          {selected.map(e => (
-            <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-2">
-              <span className="truncate font-medium">{e.item.name}</span>
-              <span className="shrink-0 text-xs text-slate-500">{e.item.student?.name}</span>
-            </li>
-          ))}
-        </ul>
+        {byCentre ? (
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {selGroups.map(g => (
+              <div key={g.key} className="overflow-hidden rounded-xl border border-slate-200 text-sm">
+                <div className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-1.5">
+                  <span className="flex min-w-0 items-center gap-1.5 truncate font-semibold text-slate-800"><Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400"/>{g.name}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{pl(g.students, 'student')} · {pl(g.entries.length, 'doc')}</span>
+                </div>
+                <ul className="divide-y">
+                  {g.entries.map(e => (
+                    <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
+                      <span className="truncate font-medium">{e.item.name}</span>
+                      <span className="shrink-0 text-xs text-slate-500">{e.item.student?.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <ul className="max-h-48 divide-y overflow-y-auto rounded-xl border border-slate-200 text-sm">
+            {selected.map(e => (
+              <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="truncate font-medium">{e.item.name}</span>
+                <span className="shrink-0 text-xs text-slate-500">{e.item.student?.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         {stage === 'ask' && (
           <div className="space-y-3">
             <Button className="h-11 bg-sky-600 hover:bg-sky-700" disabled={busy} onClick={() => askUniversity(docs)}><Send className="mr-2 h-4 w-4"/>Request from University ({n})</Button>
@@ -722,7 +768,20 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             <CloseForm key={`c-${key}`} count={n} busy={busy} onSubmit={reason => closeDocs(docs, reason)}/>
           </div>
         )}
-        {stage === 'ready' && <DispatchForm key={`d-${key}`} docs={docs} busy={busy} onSubmit={f => dispatchDocs(docs, f)}/>}
+        {stage === 'ready' && (selGroups.length > 1 ? (
+          <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <p><b>These are for {selGroups.length} centres.</b> One courier goes to one centre — dispatch one centre at a time:</p>
+            <div className="flex flex-wrap gap-2">
+              {selGroups.map(g => (
+                <Button key={g.key} size="sm" variant="outline" className="h-8 border-amber-300 bg-white" onClick={() => setSelectedIds(g.entries.map(e => e.id))}>
+                  <Building2 className="mr-1.5 h-3.5 w-3.5"/>Only {g.name} ({g.entries.length})
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <DispatchForm key={`d-${key}`} docs={docs} busy={busy} centreName={selGroups[0]?.name} onSubmit={f => dispatchDocs(docs, f)}/>
+        ))}
         {stage === 'dispatched' && (
           <Button className="h-11 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => centreReceived(docs)}>
             <CheckCircle2 className="mr-2 h-4 w-4"/>Received by centre ({n})
@@ -964,7 +1023,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             <div className="flex flex-wrap gap-1.5 border-b border-slate-100 p-3">
               {(stage === 'requests'
                 ? [['all', `All ${requests.length}`], ['Marksheet', `Marksheet ${requests.filter(d => requestSection(d) === 'Marksheet').length}`], ['Other', `Other ${requests.filter(d => requestSection(d) === 'Other').length}`], ['urgent', `Urgent ${urgentRequests}`]]
-                : [['awaiting', `Not confirmed ${counts.dispatched}`], ['all', `All ${dispatched.length}`]]
+                : [['awaiting', `Not confirmed ${counts.dispatched}`], ['received', `Received by centre ${dispatched.filter(d => d.status === 'Delivered').length}`]]
               ).map(([val, label]) => {
                 const on = (stage === 'requests' ? reqFilter : dispFilter) === val;
                 const urgentChip = val === 'urgent';
@@ -976,6 +1035,22 @@ export default function DispatchPage({ mode = 'dispatch' }) {
                   </button>
                 );
               })}
+            </div>
+          )}
+          {byCentre && centreGroups.length > 0 && (
+            <div className="space-y-1.5 border-b border-slate-100 p-3">
+              <label htmlFor="disp-centre" className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"><Building2 className="h-3.5 w-3.5"/>Centre</label>
+              <select id="disp-centre" value={activeCentre} onChange={e => pickCentre(e.target.value)}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 outline-none focus:border-indigo-300">
+                <option value="">All centres — {pl(centreGroups.length, 'centre')} · {pl(stageList.length, 'document')}</option>
+                {centreGroups.map(g => <option key={g.key} value={g.key}>{g.name} — {pl(g.students, 'student')} · {pl(g.entries.length, 'document')}</option>)}
+              </select>
+              {activeCentre && (
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                  <span><b className="text-slate-700">{shownGroups[0]?.name}</b>: {pl(shownGroups[0]?.students || 0, 'student')} · {pl(list.length, 'document')}</span>
+                  <button type="button" className="font-semibold text-indigo-600 hover:underline" onClick={() => pickCentre('')}>Show all centres</button>
+                </p>
+              )}
             </div>
           )}
           {selectable.length > 0 && (
@@ -991,7 +1066,31 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             </div>
           ) : (
             <ul className="max-h-[68vh] space-y-1 overflow-y-auto p-2">
-              {list.map(e => (
+              {byCentre ? shownGroups.map(g => {
+                const sel = g.entries.filter(canSelect);
+                const allOn = sel.length > 0 && sel.every(e => selectedIds.includes(e.id));
+                return (
+                  <Fragment key={g.key}>
+                    {/* the centre: tick it to select all its documents */}
+                    <li className="sticky top-0 z-10 flex items-center gap-2 rounded-lg bg-slate-100/95 px-2.5 py-1.5 backdrop-blur">
+                      {sel.length > 0 && (
+                        <input type="checkbox" checked={allOn} onChange={e => toggleIds(sel.map(x => x.id), e.target.checked)}
+                          aria-label={`Select all documents of ${g.name}`} className="h-4 w-4 shrink-0 accent-indigo-600"/>
+                      )}
+                      <button type="button" onClick={() => pickCentre(g.key)} title="Show only this centre"
+                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-bold text-slate-800 hover:text-indigo-700">
+                        <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400"/><span className="truncate">{g.name}</span>
+                      </button>
+                      <span className="shrink-0 text-[11px] font-semibold text-slate-500">{pl(g.students, 'student')} · {pl(g.entries.length, 'doc')}</span>
+                    </li>
+                    {g.entries.map(e => (
+                      <ListRow key={e.id} entry={e} now={now} active={focused?.id === e.id && selected.length === 0}
+                        selectable={canSelect(e)} selected={selectedIds.includes(e.id)} onToggle={() => toggle(e.id)}
+                        onOpen={() => { setFocusId(e.id); setSelectedIds([]); }}/>
+                    ))}
+                  </Fragment>
+                );
+              }) : list.map(e => (
                 <ListRow key={e.id} entry={e} now={now} active={focused?.id === e.id && selected.length === 0}
                   selectable={canSelect(e)} selected={selectedIds.includes(e.id)} onToggle={() => toggle(e.id)}
                   onOpen={() => { setFocusId(e.id); setSelectedIds([]); }}/>

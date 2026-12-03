@@ -198,6 +198,7 @@ export const docsApi = {
   addPayment:     (id, data)    => request(`/documents/${id}/payments`, { method: 'POST', body: JSON.stringify(data) }),
   verifyPayment:  (id, approved, note) => request(`/documents/${id}/verify-payment`, { method: 'PATCH', body: JSON.stringify({ approved, note }) }),
   dispatchToCenter:(id, data)   => request(`/documents/${id}/dispatch-to-center`, { method: 'PATCH', body: JSON.stringify(data) }),
+  dispatchManyToCenter: (data)  => request('/documents/dispatch-to-center', { method: 'POST', body: JSON.stringify(data) }),   // { ids (one centre), company, trackingNo, dispatchDate, documentsDesc }
   accountantForwardScan:(id)    => request(`/documents/${id}/accountant-forward-scan`, { method: 'PATCH' }),
   universityDispatch:(id, data) => request(`/documents/${id}/university-dispatch`, { method: 'PATCH', body: JSON.stringify(data) }),
   forwardToCenter:  (id)        => request(`/documents/${id}/forward-to-center`, { method: 'PATCH' }),
