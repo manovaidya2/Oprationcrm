@@ -193,6 +193,15 @@ async function pendingRows(extra = []) {
   });
 }
 
+// the counts at the top of the list (also on Team Monitoring)
+const pendingCounts = rows => ({
+  students: rows.filter(r => r.pending > 0).length,                 // students with a marksheet pending
+  done: rows.filter(r => r.pending === 0).length,                     // students with nothing pending
+  marksheetsPending: rows.reduce((n, r) => n + r.pending, 0),
+  marksheetsDone: rows.reduce((n, r) => n + r.done, 0),
+});
+exports.pendingSummary = async () => pendingCounts(await pendingRows());
+
 // GET /api/new-inventory/pending?search=&centerId=&page=&limit=
 exports.pendingList = asyncHandler(async (req, res) => {
   const extra = [];
@@ -218,12 +227,7 @@ exports.pendingList = asyncHandler(async (req, res) => {
     columns: PENDING_COLUMNS,
     students: listed.slice((page - 1) * limit, page * limit),
     total: listed.length, page, pages: Math.ceil(listed.length / limit) || 1,
-    counts: {
-      students: all.filter(r => r.pending > 0).length,                 // students with a marksheet pending
-      done: all.filter(r => r.pending === 0).length,                     // students with nothing pending
-      marksheetsPending: all.reduce((n, r) => n + r.pending, 0),
-      marksheetsDone: all.reduce((n, r) => n + r.done, 0),
-    },
+    counts: pendingCounts(all),
     centres: [...centreCount.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     from: timelineFrom(),
   });

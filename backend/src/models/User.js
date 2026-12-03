@@ -10,7 +10,7 @@ const userSchema = new mongoose.Schema({
     type: String,
     // AdmissionMarker: adds admissions (student, fee, payment, submit) from inside the panels of the centres
     // assigned to them (Center.admissionMarker); sees only those centres and their students
-    enum: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Dispatch', 'Inventory', 'PaymentCoordinator', 'Payment', 'AdmissionMarker'],
+    enum: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Dispatch', 'Inventory', 'PaymentCoordinator', 'Payment', 'AdmissionMarker', 'Monitoring'],
     required: true,
   },
   // Counselor link

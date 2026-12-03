@@ -33,12 +33,13 @@ const navCountsC = require('../controllers/navCounts.controller');
 const studentBillC = require('../controllers/studentBill.controller');
 const centreBillC = require('../controllers/centreBill.controller');
 const marksheetRecordC = require('../controllers/marksheetRecord.controller');
+const monitoringC = require('../controllers/monitoring.controller');
 
 // ── Validation schemas ───────────────────────────────────────
 const loginSchema     = z.object({ email: z.string().email(), password: z.string().min(1) });
 const userCreateSchema= z.object({
   name: z.string().min(1), email: z.string().email(), password: z.string().min(6),
-  role: z.enum(['Admin','Counselor','ViewerCounselor','Center','Accountant','University','Dispatch','Inventory','PaymentCoordinator','Payment','AdmissionMarker']),
+  role: z.enum(['Admin','Counselor','ViewerCounselor','Center','Accountant','University','Dispatch','Inventory','PaymentCoordinator','Payment','AdmissionMarker','Monitoring']),
   centerId:     z.string().optional(),
   centerIds:    z.array(z.string()).optional(),
   universityId: z.string().optional(),
@@ -273,6 +274,9 @@ router.get  ('/centre-bills/:id',                 protect, requireRole('Admin','
 
 // what is open on each work page of this login (sidebar badges)
 router.get  ('/nav-counts',                 protect, navCountsC.counts);
+// Team Monitoring: the Inventory and Dispatch teams — pending work, work done, time taken; a reminder to the team
+router.get  ('/monitoring/overview',        protect, requireRole('Admin','Monitoring'), monitoringC.overview);
+router.post ('/monitoring/remind',          protect, requireRole('Admin','Monitoring'), monitoringC.remind);
 
 // ── NOTIFICATIONS ─────────────────────────────────────────────
 router.get   ('/notifications',          protect, misc.listNotifications);

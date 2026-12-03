@@ -5,7 +5,7 @@ import {
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
   CalendarClock, Check, FileSpreadsheet, FileText, Landmark, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning, Table2, ListChecks,
+  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -31,6 +31,8 @@ const NAV_CONFIG = {
     { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
     { to: '/dispatch',     label: 'Dispatch',     icon: Truck },
+    { to: '/monitoring/inventory', label: 'Inventory Monitoring', icon: Gauge },
+    { to: '/monitoring/dispatch', label: 'Dispatch Monitoring', icon: Radar },
     { to: '/payment-queries', label: 'Payment Queries', icon: MessageSquareWarning },
     { to: '/centre-billing', label: 'Centre Billing', icon: FileSpreadsheet },
     { to: '/account-ledger', label: 'Account Ledger', icon: FileSpreadsheet },
@@ -102,6 +104,12 @@ const NAV_CONFIG = {
     { to: '/students', label: 'Students', icon: GraduationCap },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
   ],
+  // a senior watching the Inventory and Dispatch teams
+  Monitoring: [
+    { to: '/monitoring/inventory', label: 'Inventory Monitoring', icon: Gauge },
+    { to: '/monitoring/dispatch', label: 'Dispatch Monitoring', icon: Radar },
+    { to: '/chat', label: 'Team Chat', icon: MessageSquare },
+  ],
   Payment: [
     { to: '/payment-desk', label: 'Payment Desk', icon: Landmark },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
@@ -132,6 +140,7 @@ const ROLE_COLORS = {
   PaymentCoordinator: 'bg-cyan-500',
   Payment: 'bg-sky-500',
   AdmissionMarker: 'bg-lime-500',
+  Monitoring: 'bg-rose-500',
 };
 
 // Readable role names for the sidebar header
@@ -141,6 +150,15 @@ const ROLE_LABELS = {
   Payment: 'Payment Desk',
   AdmissionMarker: 'Admission Marker',
 };
+
+// A new notification pops up for 5 seconds only — also while the mouse is over it or the tab was in the background
+// (the toast would pause then) — and once per notification (its id), however many times the list is checked.
+const NOTIF_TOAST_MS = 5000;
+function showNotifToast(n) {
+  const id = `notif-${n._id}`;
+  toast.info(n.message, { id, duration: NOTIF_TOAST_MS });
+  setTimeout(() => toast.dismiss(id), NOTIF_TOAST_MS);
+}
 
 // While the sidebar is collapsed to icons, hovering one shows what it is
 function NavTip({ show, label, children }) {
@@ -204,24 +222,17 @@ export function AppLayout() {
   const unread = notifs.filter(n => !n.read).length;
   const chatUnread = notifs.filter(n => !n.read && ['help_ticket', 'ticket_message', 'chat_message'].includes(n.type)).length;
 
+  // the notifications already known here (null until the first load): only a new one pops up
+  const seenNotifs = useRef(null);
   useEffect(() => {
-    notifApi.list().then(setNotifs).catch(() => {});
-    const check = () => {
-      notifApi.list().then(newNotifs => {
-        setNotifs(prev => {
-          // Check for genuinely new unread notifications
-          const prevUnread = prev.filter(n => !n.read).map(n => n._id);
-          const newUnread  = newNotifs.filter(n => !n.read);
-          const brandNew   = newUnread.filter(n => !prevUnread.includes(n._id));
-          if (brandNew.length > 0) {
-            brandNew.slice(0, 3).forEach(n => {
-              toast.info(n.message, { duration: 5000 });
-            });
-          }
-          return newNotifs;
-        });
-      }).catch(() => {});
+    const apply = (list, announce) => {
+      const known = seenNotifs.current;
+      if (announce && known) list.filter(n => !n.read && !known.has(n._id)).slice(0, 3).forEach(showNotifToast);
+      seenNotifs.current = new Set(list.map(n => n._id));
+      setNotifs(list);
     };
+    notifApi.list().then(list => apply(list, false)).catch(() => {});
+    const check = () => { notifApi.list().then(list => apply(list, true)).catch(() => {}); };
     const iv = setInterval(check, 30000);   // a new notification arrives at once through the socket; this is a fallback
     const off = onRealtime('notification', check);
     return () => { clearInterval(iv); off(); };

@@ -244,7 +244,7 @@ export const newInventoryApi = {
   // marksheets added straight to the inventory, waiting for Dispatch's correction check / checked { ids }
   checkPending: () => request('/new-inventory/check-pending'),
   correctionChecked: (data) => request('/new-inventory/correction-checked', { method: 'POST', body: JSON.stringify(data) }),
-  // Inventory Pending List: old students with nothing in the New Inventory yet
+  // Inventory Pending List: old students with a marksheet not in the New Inventory yet
   pending: (params = {}) => request(`/new-inventory/pending?${new URLSearchParams(params)}`),
   // a marksheet the student will not have ({ name, notNeeded }) — or { rest: true }: every one still pending
   setNotNeeded: (id, data) => request(`/new-inventory/pending/${id}/not-needed`, { method: 'POST', body: JSON.stringify(data) }),
@@ -255,6 +255,12 @@ export const marksheetRequestsApi = {
   students: (params = {}) => request(`/marksheet-requests/students?${new URLSearchParams(params)}`),
   list:     ()            => request('/marksheet-requests'),
   create:   (data)        => request('/marksheet-requests', { method: 'POST', body: JSON.stringify(data) }),   // { studentId, names }
+};
+
+// Inventory / Dispatch Monitoring: one team's pending work, work done, time taken (team: Inventory | Dispatch, days: 7 | 30 | 90)
+export const monitoringApi = {
+  overview: (team, days = 30) => request(`/monitoring/overview?${new URLSearchParams({ team, days })}`),
+  remind:   (data)      => request('/monitoring/remind', { method: 'POST', body: JSON.stringify(data) }),   // { team, userId?, message }
 };
 
 // what is open on each work page of this login: { '/payment-queries': 3, ... } (sidebar badges)

@@ -18,6 +18,7 @@ const ROLE_COLORS = {
   University:'bg-purple-100 text-purple-700', Dispatch:'bg-teal-100 text-teal-700', Inventory:'bg-violet-100 text-violet-700',
   PaymentCoordinator:'bg-cyan-100 text-cyan-700', Payment:'bg-sky-100 text-sky-700',
   AdmissionMarker:'bg-lime-100 text-lime-700',
+  Monitoring:'bg-rose-100 text-rose-700',
 };
 
 const ROLE_OPTIONS = [
@@ -32,6 +33,7 @@ const ROLE_OPTIONS = [
   { value: 'University', label: 'University' },
   { value: 'Inventory', label: 'Inventory' },
   { value: 'Dispatch', label: 'Dispatch' },
+  { value: 'Monitoring', label: 'Monitoring' },
 ];
 const ALL_ROLES = ROLE_OPTIONS.map(r => r.value);
 const roleLabel = role => ROLE_OPTIONS.find(r => r.value === role)?.label || role;
