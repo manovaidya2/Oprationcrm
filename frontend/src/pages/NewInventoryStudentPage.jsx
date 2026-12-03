@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Archive, CheckCircle2, ClipboardCheck, Download, FileText, GraduationCap, History, Loader2, Plus, Send, Truck, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Archive, CheckCircle2, ClipboardCheck, Download, FileText, GraduationCap, History, Loader2, Package, Pencil, Plus, Send, Truck, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { DocNameField } from '@/components/DocNameField';
-import { OTHER_NAME } from '@/lib/documentOptions';
+import { DocNamesPicker } from '@/components/DocNamesPicker';
 import { byLine } from '@/lib/docRequests';
 import { MEDIA, newInventoryApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -17,7 +16,11 @@ const TABS = [
 ];
 const CAN_ADD = ['Admin', 'Accountant', 'Counselor', 'Inventory'];
 const CAN_MARK = ['Admin', 'Inventory'];   // who marks where a document is now (Dispatch only looks)
-const EMPTY_FORM = { pick: '', customName: '', note: '', state: 'office' };
+// today in India, as YYYY-MM-DD (the date input's value)
+const todayYmd = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const ymdOf = d => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '');
+const emptyForm = () => ({ names: [], packetNo: '', receivedAt: todayYmd(), note: '', state: 'office' });
+const keyOf = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 // where a document is: held in the office, sent to the centre, received by the centre, or back at the
 // university for correction (until the corrected copy is received)
 const PLACES = {
@@ -37,9 +40,9 @@ function whenLine(item) {
     case 'received':   return `Received by the centre · ${fmtDt(item.centreReceivedAt)}`;
     case 'sent':       return `Sent to the centre · ${fmtDt(item.sentToCentreAt)}`;
     case 'correction': return `Sent back for correction · ${fmtDt(item.correctionSentAt)}`;
-    default:           return item.fromRequest || item.receivedAt
+    default:           return item.fromRequest
       ? `Received from the university · ${fmtDt(item.receivedAt || item.createdAt)}`
-      : `Added · ${fmtDt(item.createdAt)}`;
+      : item.receivedAt ? `Received · ${fmtDt(item.receivedAt)}` : `Added · ${fmtDt(item.createdAt)}`;
   }
 }
 
@@ -54,7 +57,8 @@ export default function NewInventoryStudentPage() {
   const [place, setPlace] = useState('all');    // filter: all | office | check | sent | received | correction
   const [openId, setOpenId] = useState('');     // the document in the side panel
   const [adding, setAdding] = useState(false);  // the side panel shows the add form
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(emptyForm);
+  const [details, setDetails] = useState(null);   // { id, packetNo, receivedAt } while a document's packet / date is edited
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState({ key: '', data: null, error: '' });
 
@@ -81,21 +85,36 @@ export default function NewInventoryStudentPage() {
     correction: items.filter(i => placeOf(i) === 'correction').length,
   };
 
-  function switchTab(key) { setTab(key); setPlace('all'); setOpenId(''); setForm(EMPTY_FORM); }
+  function switchTab(key) { setTab(key); setPlace('all'); setOpenId(''); setForm(emptyForm()); }
 
   async function add() {
-    const name = form.pick === OTHER_NAME ? form.customName.trim() : form.pick;
-    if (!name) return toast.error(form.pick === OTHER_NAME ? `Type the ${active.noun} name` : `Choose a ${active.noun}`);
+    if (!form.names.length) return toast.error(`Choose the ${active.noun}s to add`);
+    if (!form.receivedAt) return toast.error('Enter the date it was received');
     setSaving(true);
     try {
-      const data = await newInventoryApi.addItem(studentId, { section: tab, name, note: form.note.trim(), state: form.state });
+      const data = await newInventoryApi.addItem(studentId, {
+        section: tab, names: form.names, packetNo: form.packetNo.trim(), receivedAt: form.receivedAt, note: form.note.trim(), state: form.state,
+      });
       setResult({ key: studentId, data, error: '' });
-      setForm(EMPTY_FORM);
+      const n = data.added?.length || 0;
+      const toCheck = tab === 'Marksheet' && form.state === 'office';
+      setForm(emptyForm());
       setAdding(false);
       setPlace('all');
-      const added = (data.items || []).find(i => i.section === tab && i.name === name);
-      if (added) setOpenId(added._id);
-      toast.success(`${name} added to the inventory${tab === 'Marksheet' && form.state === 'office' ? ' — Dispatch will check it for corrections' : ''}`);
+      if (data.added?.[0]) setOpenId(data.added[0]._id);
+      toast.success(`${n === 1 ? data.added[0].name : `${n} ${active.noun}s`} added to the inventory${form.packetNo.trim() ? ` (packet ${form.packetNo.trim()})` : ''}${toCheck ? ' — the Inventory team will check for corrections' : ''}`);
+      if (data.failed?.length) toast.warning(`Not added: ${data.failed.map(x => `${x.name} (${x.error.toLowerCase()})`).join(', ')}`);
+    } catch (e) { toast.error(e.message); }
+    finally { setSaving(false); }
+  }
+
+  async function saveDetails() {
+    setSaving(true);
+    try {
+      const data = await newInventoryApi.updateDetails(details.id, { packetNo: details.packetNo.trim(), receivedAt: details.receivedAt });
+      setResult({ key: studentId, data, error: '' });
+      setDetails(null);
+      toast.success('Packet number / received date saved');
     } catch (e) { toast.error(e.message); }
     finally { setSaving(false); }
   }
@@ -135,11 +154,22 @@ export default function NewInventoryStudentPage() {
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Add {active.noun}</h2>
-            <p className="text-xs text-slate-500">A {active.noun} of {student.name}: kept in the office, or already with the centre.</p>
+            <p className="text-xs text-slate-500">One or several {active.noun}s of {student.name}: kept in the office, or already with the centre.</p>
           </div>
-          <Button variant="ghost" size="sm" aria-label="Close" onClick={() => { setAdding(false); setForm(EMPTY_FORM); }}><X className="h-4 w-4"/></Button>
+          <Button variant="ghost" size="sm" aria-label="Close" onClick={() => { setAdding(false); setForm(emptyForm()); }}><X className="h-4 w-4"/></Button>
         </div>
-        <DocNameField section={tab} value={form} onChange={patch => setForm(p => ({ ...p, ...patch }))}/>
+        <DocNamesPicker section={tab} selected={form.names} onChange={names => setForm(p => ({ ...p, names }))}
+          taken={new Map(inTab.map(i => [keyOf(i.name), 'in inventory']))}/>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <Label className="text-xs font-semibold text-slate-600">Packet number</Label>
+            <Input value={form.packetNo} maxLength={60} onChange={e => setForm(p => ({ ...p, packetNo: e.target.value }))} placeholder="e.g. PKT-104" className="mt-1 h-10 border-slate-200"/>
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-slate-600">Date received *</Label>
+            <Input type="date" value={form.receivedAt} max={todayYmd()} onChange={e => setForm(p => ({ ...p, receivedAt: e.target.value }))} className="mt-1 h-10 border-slate-200"/>
+          </div>
+        </div>
         <div>
           <Label className="text-xs font-semibold text-slate-600">Where is it now?</Label>
           <div className="mt-1 grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1" role="radiogroup" aria-label="Where is it now">
@@ -158,8 +188,8 @@ export default function NewInventoryStudentPage() {
         {tab === 'Marksheet' && form.state === 'office' && (
           <p className="rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-800">It is marked received from the university and goes to the Inventory Desk's Correction check. Checked, it stays here until a centre requests it.</p>
         )}
-        <Button className="h-11 w-full bg-indigo-600 hover:bg-indigo-700" disabled={saving} onClick={add}>
-          {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/> : <Plus className="mr-1.5 h-4 w-4"/>}Add to inventory
+        <Button className="h-11 w-full bg-indigo-600 hover:bg-indigo-700" disabled={saving || !form.names.length} onClick={add}>
+          {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/> : <Plus className="mr-1.5 h-4 w-4"/>}{form.names.length > 1 ? `Add ${form.names.length} ${active.noun}s to inventory` : 'Add to inventory'}
         </Button>
       </div>
     );
@@ -183,6 +213,34 @@ export default function NewInventoryStudentPage() {
             {item.fromRequest?.requestType && <> · {item.fromRequest.requestType} request</>}
           </p>
           {item.correctionCheckedAt && <p className="text-xs text-emerald-700">Checked by {byLine(item.correctionCheckedBy) || 'Inventory'} · {fmtDt(item.correctionCheckedAt)}</p>}
+          {details?.id === item._id ? (
+            <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-xs font-semibold text-slate-600">Packet number</Label>
+                  <Input value={details.packetNo} maxLength={60} onChange={e => setDetails(d => ({ ...d, packetNo: e.target.value }))} placeholder="e.g. PKT-104" className="mt-1 h-9 border-slate-200 bg-white"/>
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-slate-600">Date received</Label>
+                  <Input type="date" value={details.receivedAt} max={todayYmd()} onChange={e => setDetails(d => ({ ...d, receivedAt: e.target.value }))} className="mt-1 h-9 border-slate-200 bg-white"/>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setDetails(null)}>Cancel</Button>
+                <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" disabled={saving} onClick={saveDetails}>{saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/>}Save</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${item.packetNo ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-500'}`}><Package className="h-3.5 w-3.5"/>{item.packetNo ? `Packet ${item.packetNo}` : 'No packet number'}</span>
+              {canAdd && (
+                <button type="button" className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+                  onClick={() => setDetails({ id: item._id, packetNo: item.packetNo || '', receivedAt: ymdOf(item.receivedAt) || todayYmd() })}>
+                  <Pencil className="h-3 w-3"/>{item.packetNo ? 'Change' : 'Add packet / date'}
+                </button>
+              )}
+            </div>
+          )}
           {item.note && !item.fromRequest && <p className="text-xs italic text-slate-500">“{item.note}”</p>}
         </div>
 
@@ -268,7 +326,7 @@ export default function NewInventoryStudentPage() {
           {summary.check > 0 && <span className="rounded-lg bg-orange-50 px-3 py-1.5 text-orange-700">{summary.check} to check</span>}
           {summary.correction > 0 && <span className="rounded-lg bg-amber-50 px-3 py-1.5 text-amber-800">{summary.correction} at university</span>}
           {canAdd && (
-            <Button className="h-9 bg-indigo-600 hover:bg-indigo-700" onClick={() => { setAdding(true); setForm(EMPTY_FORM); }}>
+            <Button className="h-9 bg-indigo-600 hover:bg-indigo-700" onClick={() => { setAdding(true); setForm(emptyForm()); }}>
               <Plus className="mr-1.5 h-4 w-4"/>Add {active.noun}
             </Button>
           )}
@@ -330,6 +388,7 @@ export default function NewInventoryStudentPage() {
                     </span>
                     <span className="text-xs text-slate-500">{whenLine(item)}</span>
                     <span className="flex flex-wrap gap-1.5">
+                      {item.packetNo && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700"><Package className="h-3 w-3"/>Packet {item.packetNo}</span>}
                       {item.correctionCheckedAt && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Correction checked</span>}
                       {item.files?.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{item.files.length} scan{item.files.length === 1 ? '' : 's'}</span>}
                       {item.matches?.length > 0 && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">Answered {item.matches.length} request{item.matches.length === 1 ? '' : 's'}</span>}

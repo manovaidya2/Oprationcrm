@@ -697,9 +697,10 @@ exports.universityDispatch = asyncHandler(async (req, res) => {
 });
 
 // ── Inventory: received from the university ──────────────────
-// The Inventory team marks one or many requests received (the date it arrived, the courier if known). The request moves
-// on to Upload Scan, the university portal lists it as Sent with that date, and the document goes into the
-// student's New Inventory (held in the office).
+// The Inventory team marks one or many requests received (the date it arrived, the packet number and the courier if
+// known). The request moves on to Upload Scan, the university portal lists it as Sent with that date, and the document
+// goes into the student's New Inventory (held in the office) with that received date and packet number — the New
+// Inventory's Received date / Packet number filters find it.
 const RECEIVABLE_STATUSES = ['Sent_To_University', 'University_Dispatched'];
 
 function receivedDateOf(value) {
@@ -713,10 +714,10 @@ function receivedDateOf(value) {
 
 function receiptOptions(body = {}) {
   const text = (v, max) => String(v || '').trim().slice(0, max);
-  return { receivedAt: receivedDateOf(body.receivedAt), company: text(body.company, 80), trackingNo: text(body.trackingNo, 80), note: text(body.note, 300) };
+  return { receivedAt: receivedDateOf(body.receivedAt), packetNo: text(body.packetNo, 60).replace(/\s+/g, ' '), company: text(body.company, 80), trackingNo: text(body.trackingNo, 80), note: text(body.note, 300) };
 }
 
-async function receiveFromUniversity(doc, user, { receivedAt, company, trackingNo, note }) {
+async function receiveFromUniversity(doc, user, { receivedAt, packetNo, company, trackingNo, note }) {
   if (doc.status === 'Sent_To_University') {
     pushHistory(doc, 'University_Dispatched', user, 'Sent by the university', receivedAt);
   }
@@ -737,12 +738,13 @@ async function receiveFromUniversity(doc, user, { receivedAt, company, trackingN
   doc.correctionCheckedBy = undefined;
   const what = doc.correctionOpen ? 'Corrected copy received from the university' : 'Received from the university';
   const courier = [company, trackingNo].filter(Boolean).join(' - ');
-  pushHistory(doc, 'Dispatch_Received', user, [what, courier && `Courier: ${courier}`, note].filter(Boolean).join(' · '), receivedAt);
+  pushHistory(doc, 'Dispatch_Received', user, [what, packetNo && `Packet ${packetNo}`, courier && `Courier: ${courier}`, note].filter(Boolean).join(' · '), receivedAt);
 
   const itemId = await inventoryEntryFor(doc, user, receivedAt);
   await doc.save();
-  if (itemId) await logInventory(itemId, what, user, courier ? `Courier: ${courier}` : '',
-    { $set: { correctionCheckPending: true }, $unset: { correctionSentAt: 1, correctionCheckedAt: 1, correctionCheckedBy: 1 } }, receivedAt);
+  // the entry takes this arrival's date and packet (a corrected copy that came again: its new date / packet)
+  if (itemId) await logInventory(itemId, what, user, [packetNo && `Packet ${packetNo}`, courier && `Courier: ${courier}`].filter(Boolean).join(' · '),
+    { $set: { correctionCheckPending: true, receivedAt, ...(packetNo ? { packetNo } : {}) }, $unset: { correctionSentAt: 1, correctionCheckedAt: 1, correctionCheckedBy: 1 } }, receivedAt);
 }
 
 // a line in the New Inventory entry's log (plus any other change to the entry)
@@ -800,7 +802,7 @@ async function noteCentreStep(doc, user, step, at = new Date()) {
   }
 }
 
-// PATCH /documents/:id/dispatch-receive { receivedAt?, company?, trackingNo?, note? }
+// PATCH /documents/:id/dispatch-receive { receivedAt?, packetNo?, company?, trackingNo?, note? }
 exports.dispatchReceive = asyncHandler(async (req, res) => {
   const doc = await loadDoc(req.params.id);
   // Now dispatch can confirm receipt from either University_Dispatched OR Sent_To_University
@@ -828,11 +830,11 @@ exports.dispatchReceive = asyncHandler(async (req, res) => {
     });
   }
 
-  await audit('dispatch_received', 'StudentDocument', doc._id, req.user, { receivedAt: opts.receivedAt, inventory: doc.receivedIntoInventory }, `Courier received for ${doc.name}`);
+  await audit('dispatch_received', 'StudentDocument', doc._id, req.user, { receivedAt: opts.receivedAt, packetNo: opts.packetNo, inventory: doc.receivedIntoInventory }, `Courier received for ${doc.name}`);
   res.json(doc);
 });
 
-// POST /documents/dispatch-receive { ids, receivedAt?, company?, trackingNo?, note? } — several at once.
+// POST /documents/dispatch-receive { ids, receivedAt?, packetNo?, company?, trackingNo?, note? } — several at once.
 // Each request is done on its own: one that is no longer waiting is reported back, the rest still go through.
 exports.dispatchReceiveMany = asyncHandler(async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(String))].filter(isValidObjectId);
@@ -851,7 +853,7 @@ exports.dispatchReceiveMany = asyncHandler(async (req, res) => {
       }
       await receiveFromUniversity(doc, req.user, opts);
       received.push(doc);
-      await audit('dispatch_received', 'StudentDocument', doc._id, req.user, { receivedAt: opts.receivedAt, inventory: doc.receivedIntoInventory, bulk: true }, `Courier received for ${doc.name}`);
+      await audit('dispatch_received', 'StudentDocument', doc._id, req.user, { receivedAt: opts.receivedAt, packetNo: opts.packetNo, inventory: doc.receivedIntoInventory, bulk: true }, `Courier received for ${doc.name}`);
     } catch (e) {
       failed.push({ id, error: e.message });
     }

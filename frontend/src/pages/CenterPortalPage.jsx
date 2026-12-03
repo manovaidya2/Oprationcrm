@@ -25,6 +25,7 @@ import { studentsApi, paymentsApi, docsApi, centersApi, counselorsApi, universit
 import { activeUniversities } from '@/lib/universities';
 import { OTHER_NAME, requestOptions, requestSection } from '@/lib/documentOptions';
 import { DocNameField } from '@/components/DocNameField';
+import { DocNamesPicker } from '@/components/DocNamesPicker';
 import { useLiveRefresh } from '@/lib/realtime';
 
 const fmt   = n => `₹${(Number(n)||0).toLocaleString('en-IN')}`;
@@ -1376,6 +1377,9 @@ const REQUEST_TABS = [
 ];
 const requestTab = key => REQUEST_TABS.find(t => t.key === key) || REQUEST_TABS[1];
 const requestNameOf = f => (f.pick === OTHER_NAME ? f.customName.trim() : f.pick);
+const docKeyOf = n => String(n || '').trim().toLowerCase().replace(/s+/g, ' ');
+// a request that is over (a new one for the same document can be made)
+const REQUEST_DONE = ['Delivered', 'Closed', 'Deleted', 'Fee_Rejected', 'Rejected'];
 
 function DocsSection({ studentId, isEnrolled, isCancelled }) {
   const { user, switchedCenter } = useAuth();
@@ -1394,7 +1398,7 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
   const [accMap,setAccMap]=useState({});
   const fileRef=useRef();
   const EMPTY_PF = {amount:'',mode:'',upiId:'',utrRef:'',bankName:'',accountHolder:'',accountNumber:'',ifscCode:'',note:'',paidAt:'',paidToAccount:'',paidToAccountLabel:'',paymentScreenshot:null};
-  const EMPTY_DF = {pick:'',customName:'',chargeFee:'',note:'',payAmount:'',requestType:'Soft Copy'};
+  const EMPTY_DF = {pick:'',customName:'',names:[],chargeFee:'',note:'',payAmount:'',requestType:'Soft Copy'};   // names: the marksheets (one or several)
   const [df,setDf]=useState({...EMPTY_DF});
   const [editDf,setEditDf]=useState({section:'Other',pick:'',customName:'',chargeFee:'',note:'',requestType:'Soft Copy'});
   const [dfPay,setDfPay]=useState({...EMPTY_PF});
@@ -1443,7 +1447,32 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
     return '';
   }
 
+  // marksheets: one or several in one go (no charge, no payment) — one request each
+  async function addMarksheets(){
+    const names = df.names;
+    if(!names.length) return toast.error('Choose the marksheets');
+    setSaving(true);
+    const done = [], failed = [];
+    for(const name of names){
+      try{
+        const fd=new FormData();
+        fd.append('studentId',studentId); fd.append('name',name); fd.append('section','Marksheet');
+        fd.append('note',df.note); fd.append('chargeFee',0); fd.append('requestType',df.requestType||'Soft Copy');
+        if(isCounselorSwitch) fd.append('actingAsCenter','true');
+        await docsApi.create(fd);
+        done.push(name);
+      } catch(e){ failed.push(`${name} (${e.message})`); }
+    }
+    setSaving(false);
+    if(done.length){
+      toast.success(done.length === 1 ? `Marksheet request submitted: ${done[0]}` : `${done.length} marksheet requests submitted`);
+      setAddOpen(false); setDf({...EMPTY_DF}); load();
+    }
+    if(failed.length) toast.error(`Not requested: ${failed.join(', ')}`);
+  }
+
   async function addDoc(){
+    if(tab === 'Marksheet') return addMarksheets();
     const name = requestNameOf(df);
     if(!name) return toast.error(df.pick === OTHER_NAME ? `Type the ${activeTab.noun} name` : `Choose a ${activeTab.noun}`);
     if(Number(df.chargeFee) < 0) return toast.error('Charge cannot be negative');
@@ -1811,7 +1840,12 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="text-slate-800">{tab === 'Marksheet' ? 'Request Marksheet' : 'Request Document'}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <DocNameField section={tab} value={df} onChange={patch=>setDf(p=>({...p,...patch}))}/>
+            {tab === 'Marksheet' ? (
+              <DocNamesPicker section="Marksheet" selected={df.names} onChange={names=>setDf(p=>({...p,names}))}
+                taken={new Map(tabDocs.filter(d => !REQUEST_DONE.includes(d.status)).map(d => [docKeyOf(d.name), 'requested']))}/>
+            ) : (
+              <DocNameField section={tab} value={df} onChange={patch=>setDf(p=>({...p,...patch}))}/>
+            )}
             <div className={`grid grid-cols-1 gap-3 ${tab === 'Marksheet' ? '' : 'sm:grid-cols-2'}`}>
               <div>
                 <Label className="text-xs font-semibold text-slate-600">Request Type *</Label>
@@ -1861,7 +1895,7 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
               </div>
             </div> */}
           </div>
-          <DialogFooter><Button variant="outline" onClick={()=>setAddOpen(false)} className="border-slate-200">Cancel</Button><Button onClick={addDoc} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700">{saving&&<Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{paymentRequired ? 'Submit Request with Payment' : 'Submit Request'}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={()=>setAddOpen(false)} className="border-slate-200">Cancel</Button><Button onClick={addDoc} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700">{saving&&<Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{paymentRequired ? 'Submit Request with Payment' : tab === 'Marksheet' && df.names.length > 1 ? `Submit ${df.names.length} Requests` : 'Submit Request'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

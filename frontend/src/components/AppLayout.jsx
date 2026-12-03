@@ -27,7 +27,7 @@ const NAV_CONFIG = {
     { to: '/centers',      label: 'Centers',      icon: Building2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
-    { to: '/marksheet-requests', label: 'Marksheet Requests', icon: ScrollText },
+    { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
     { to: '/dispatch',     label: 'Dispatch',     icon: Truck },
     { to: '/payment-queries', label: 'Payment Queries', icon: MessageSquareWarning },
@@ -94,7 +94,7 @@ const NAV_CONFIG = {
   // the Inventory team: documents from the university — receive, correction check, scan — and the New Inventory
   Inventory: [
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
-    { to: '/marksheet-requests', label: 'Marksheet Requests', icon: ScrollText },
+    { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/students', label: 'Students', icon: GraduationCap },

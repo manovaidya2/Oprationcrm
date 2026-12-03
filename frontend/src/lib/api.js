@@ -214,7 +214,8 @@ export const docsApi = {
 export const newInventoryApi = {
   students: (params = {})      => request(`/new-inventory/students?${new URLSearchParams(params)}`),
   student:  (id)               => request(`/new-inventory/students/${id}`),
-  addItem:  (id, data)         => request(`/new-inventory/students/${id}/items`, { method: 'POST', body: JSON.stringify(data) }),
+  addItem:  (id, data)         => request(`/new-inventory/students/${id}/items`, { method: 'POST', body: JSON.stringify(data) }),   // { section, names, packetNo, receivedAt, note, state }
+  updateDetails: (itemId, data) => request(`/new-inventory/items/${itemId}/details`, { method: 'PATCH', body: JSON.stringify(data) }),   // { packetNo, receivedAt }
   // where a document is now: 'office' | 'sent' | 'received' (by the centre)
   setCentreState: (itemId, state) => request(`/new-inventory/items/${itemId}/centre`, { method: 'PATCH', body: JSON.stringify({ state }) }),
   // marksheets added straight to the inventory, waiting for Dispatch's correction check / checked { ids }

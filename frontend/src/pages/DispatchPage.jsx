@@ -22,10 +22,10 @@ import { useLiveRefresh } from '@/lib/realtime';
 
 // One page for two desks: a list of the documents at one stage on the left, the chosen one (or the selected ones)
 // on the right with what to do next.
-//   Inventory Desk (/inventory-desk): To request (marksheets not in the New Inventory: ask the university) → Requests
+//   Inventory Desk (/inventory-desk): To request (marksheets not in the New Inventory: ask the university) → Waiting to receive from university
 //     (waiting for the university's courier) → Correction check → Upload scan → In progress (counselor / centre) · Closed
-//   Marksheet Requests (/marksheet-requests): counselors' marksheet requests straight to the Inventory team —
-//     To request → Requests → Correction check → In inventory · Closed
+//   Marksheet Request from Counselor (/marksheet-requests): counselors' marksheet requests straight to the Inventory team —
+//     To request → Waiting to receive from university → Correction check → In inventory · Closed
 //   Dispatch (/dispatch): Ready to dispatch → Dispatched
 
 const fmtDt   = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
@@ -57,7 +57,7 @@ const STATUS_INFO = {
 // one colour per stage (the same on every page)
 const STAGES = [
   { key: 'ask',        label: 'Required to request from university', dot: 'bg-sky-500', count: 'bg-sky-50 text-sky-700' },
-  { key: 'requests',   label: 'Requests',          dot: 'bg-blue-600',   count: 'bg-blue-50 text-blue-700' },
+  { key: 'requests',   label: 'Waiting to receive from university', dot: 'bg-blue-600', count: 'bg-blue-50 text-blue-700' },
   { key: 'check',      label: 'Correction check',  dot: 'bg-orange-600', count: 'bg-orange-50 text-orange-700' },
   { key: 'scan',       label: 'Upload scan',       dot: 'bg-violet-600', count: 'bg-violet-50 text-violet-700' },
   { key: 'progress',   label: 'In progress',       dot: 'bg-teal-600',   count: 'bg-teal-50 text-teal-700' },
@@ -74,7 +74,7 @@ const DESKS = {
     stages: ['ask', 'requests', 'check', 'scan', 'progress', 'closed'],
   },
   marksheet: {
-    title: 'Marksheet Requests', sub: "Counselors' marksheet requests — ask the university, mark received, check for corrections",
+    title: 'Marksheet Request from Counselor', sub: "Counselors' marksheet requests — ask the university, mark received, check for corrections",
     stages: ['ask', 'requests', 'check', 'done', 'closed'],
   },
   dispatch: {
@@ -84,7 +84,7 @@ const DESKS = {
 };
 
 const STAGE_NOTE = {
-  ask:        'Not in the New Inventory — request it from the university. It then waits in Requests for the courier.',
+  ask:        'Not in the New Inventory — request it from the university. It then waits in "Waiting to receive from university" for the courier.',
   done:       'Received from the university and correction checked — kept in the New Inventory. The counselor has been told.',
   requests:   "Waiting for the university's courier. When it arrives, mark it received: it goes into the student's New Inventory and on to the correction check.",
   check:      'Check each copy from the university. Correct: a soft copy goes to Upload Scan, a hard copy goes to Dispatch (Ready to dispatch). Wrong: send it back to the university.',
@@ -353,7 +353,7 @@ function DocDetailModal({ doc, onClose }) {
 const fieldCls = 'mt-1 h-10 border-slate-200';
 
 function ReceiveForm({ count, busy, onSubmit }) {
-  const [f, setF] = useState({ receivedAt: todayInput(), company: '', trackingNo: '', note: '' });
+  const [f, setF] = useState({ receivedAt: todayInput(), packetNo: '', company: '', trackingNo: '', note: '' });
   const set = patch => setF(p => ({ ...p, ...patch }));
   function submit(e) {
     e.preventDefault();
@@ -364,13 +364,16 @@ function ReceiveForm({ count, busy, onSubmit }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><PackageCheck className="h-4 w-4 text-indigo-600"/>Courier arrived?</div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div><Label className="text-xs font-semibold text-slate-600">Received on *</Label><Input type="date" max={todayInput()} value={f.receivedAt} onChange={e => set({ receivedAt: e.target.value })} className={fieldCls}/></div>
+        <div><Label className="text-xs font-semibold text-slate-600">Packet number</Label><Input value={f.packetNo} maxLength={60} onChange={e => set({ packetNo: e.target.value })} placeholder="e.g. PKT-104" className={fieldCls}/></div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
         <div><Label className="text-xs font-semibold text-slate-600">Courier (optional)</Label><Input value={f.company} maxLength={80} onChange={e => set({ company: e.target.value })} placeholder="BlueDart, DTDC…" className={fieldCls}/></div>
         <div><Label className="text-xs font-semibold text-slate-600">Tracking no. (optional)</Label><Input value={f.trackingNo} maxLength={80} onChange={e => set({ trackingNo: e.target.value })} placeholder="e.g. BD123456" className={fieldCls}/></div>
       </div>
       <div><Label className="text-xs font-semibold text-slate-600">Note</Label><Input value={f.note} maxLength={300} onChange={e => set({ note: e.target.value })} placeholder="Optional" className={fieldCls}/></div>
-      {count > 1 && <p className="text-xs text-slate-500">The same date and courier are saved for all {count}.</p>}
+      <p className="text-xs text-slate-500">{count > 1 ? `The same date, packet number and courier are saved for all ${count}. ` : ''}The date and packet number go to the New Inventory — its Received date and Packet number filters find them.</p>
       <Button type="submit" disabled={busy} className="h-11 w-full bg-indigo-600 text-base hover:bg-indigo-700 sm:w-auto">
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <PackageCheck className="mr-2 h-4 w-4"/>}
         {count > 1 ? `Mark ${count} received` : 'Mark received'} → Correction check
@@ -395,7 +398,7 @@ function SendBackForm({ count, busy, onSubmit }) {
       className="w-full space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
       <Label className="text-xs font-semibold text-amber-900">What needs to be corrected? *</Label>
       <Input autoFocus value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="e.g. Father's name misspelt" className="h-10 border-amber-200 bg-white"/>
-      <p className="text-xs text-amber-800">It goes to the university's Correction Needed tab, and back to Requests here marked "Sent for correction".</p>
+      <p className="text-xs text-amber-800">It goes to the university's Correction Needed tab, and back to "Waiting to receive from university" here, marked "Sent for correction".</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy} className="bg-amber-600 hover:bg-amber-700">{busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/>}Send back to University</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
@@ -606,13 +609,14 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     const res = await docsApi.dispatchReceiveMany({
       ids: docs.map(d => d._id),
       ...(f.receivedAt !== todayInput() ? { receivedAt: f.receivedAt } : {}),   // today: the time now
-      company: f.company.trim(), trackingNo: f.trackingNo.trim(), note: f.note.trim(),
+      packetNo: f.packetNo.trim(), company: f.company.trim(), trackingNo: f.trackingNo.trim(), note: f.note.trim(),
     });
-    report(docs, res.received || [], res.failed, 'received — in the New Inventory, now in Correction check', 'received — in the New Inventory, now in Correction check');
+    const where = `received — in the New Inventory${f.packetNo.trim() ? ` (packet ${f.packetNo.trim()})` : ''}, now in Correction check`;
+    report(docs, res.received || [], res.failed, where, where);
   });
   const askUniversity = docs => run(async () => {
     const res = await docsApi.requestFromUniversity({ ids: docs.map(d => d._id) });
-    report(docs, res.requested || [], res.failed, 'requested from the university — now in Requests', 'requested from the university — now in Requests');
+    report(docs, res.requested || [], res.failed, 'requested from the university — now waiting to receive', 'requested from the university — now waiting to receive');
   });
   const closeDocs = (docs, reason) => run(async () => {
     const res = await docsApi.closeRequests({ ids: docs.map(d => d._id), reason });

@@ -43,6 +43,8 @@ const inventoryDocumentSchema = new mongoose.Schema({
   // added by Dispatch marking a request received from the university: that request and the date it arrived
   fromRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'StudentDocument' },
   receivedAt:  { type: Date },
+  // the packet / bundle it came in (typed when it is added; can be changed later) — the New Inventory list filters by it
+  packetNo:    { type: String, trim: true, maxlength: 60 },
   files: [fileSchema],
   // where the document is now: in the office until it is sent to the centre (Dispatch couriers it), then
   // received by the centre (the centre confirms, or Dispatch marks it). Only one still in the office answers a request.
@@ -65,6 +67,8 @@ const inventoryDocumentSchema = new mongoose.Schema({
 
 // one entry per document name in each tab of a student
 inventoryDocumentSchema.index({ student: 1, section: 1, nameKey: 1 }, { unique: true });
+inventoryDocumentSchema.index({ packetNo: 1 });
+inventoryDocumentSchema.index({ receivedAt: 1 });
 
 inventoryDocumentSchema.pre('validate', function (next) {
   this.nameKey = nameKeyOf(this.name);

@@ -14,7 +14,7 @@ import { refreshNavCounts } from '@/lib/navCounts';
 
 // Request Marksheet Record (Inventory): every student and their marksheets as one sheet — in the New Inventory,
 // requested from the university, or missing. Tick missing marksheets (any students) and request them from the
-// university together; they then go through the usual flow on Marksheet Requests (received → correction check →
+// university together; they then go through the usual flow on Marksheet Request from Counselor (received → correction check →
 // New Inventory).
 
 const COLUMNS = [
@@ -40,7 +40,7 @@ const STATE = {
   correction: { label: 'At uni for correction',    tone: 'border-rose-200 bg-rose-50 text-rose-700',         hint: 'Sent back to the university for correction' },
   sent:       { label: 'Sent to centre',           tone: 'border-teal-200 bg-teal-50 text-teal-700',         hint: 'In the New Inventory — sent to the centre' },
   received:   { label: 'With centre',              tone: 'border-teal-200 bg-teal-50 text-teal-700',         hint: 'In the New Inventory — received by the centre' },
-  university: { label: 'Requested to university',  tone: 'border-blue-200 bg-blue-50 text-blue-700',         hint: 'Requested from the university — mark it received on Marksheet Requests' },
+  university: { label: 'Requested to university',  tone: 'border-blue-200 bg-blue-50 text-blue-700',         hint: 'Requested from the university — mark it received on Marksheet Request from Counselor' },
   inventory:  { label: 'Counselor asked',          tone: 'border-sky-200 bg-sky-50 text-sky-700',            hint: 'A counselor asked the Inventory for it — tick to request it from the university' },
   centre:     { label: 'Centre request',           tone: 'border-slate-200 bg-slate-100 text-slate-600',     hint: "The centre's request — still with the counselor / accountant" },
 };
@@ -169,9 +169,9 @@ export default function RequestMarksheetRecordPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900"><Table2 className="h-6 w-6 text-indigo-600"/>Request Marksheet Record</h1>
-          <p className="text-sm text-slate-500">Every student and their marksheets. Tick the ones not in the inventory and request them from the university together — then receive and check them on Marksheet Requests.</p>
+          <p className="text-sm text-slate-500">Every student and their marksheets. Tick the ones not in the inventory and request them from the university together — then receive and check them on Marksheet Request from Counselor.</p>
         </div>
-        <Button asChild variant="outline"><Link to="/marksheet-requests">Marksheet Requests</Link></Button>
+        <Button asChild variant="outline"><Link to="/marksheet-requests">Marksheet Request from Counselor</Link></Button>
       </header>
 
       {/* filters */}
@@ -356,7 +356,7 @@ export default function RequestMarksheetRecordPage() {
       <Dialog open={confirming} onOpenChange={v => { if (!v) setConfirming(false); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Request {selectedList.length} marksheet{selectedList.length === 1 ? '' : 's'} from the university?</DialogTitle></DialogHeader>
-          <p className="text-sm text-slate-600">They show as <b>Requested to university</b> here and on Marksheet Requests. When the university sends them, mark them received there — then the correction check, and they go into the New Inventory.</p>
+          <p className="text-sm text-slate-600">They show as <b>Requested to university</b> here and on Marksheet Request from Counselor. When the university sends them, mark them received there — then the correction check, and they go into the New Inventory.</p>
           <ul className="max-h-72 divide-y overflow-y-auto rounded-xl border border-slate-200 text-sm">
             {groupedSelection.map(g => (
               <li key={g.student} className="px-3 py-2">
