@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, FileText, Loader2, MessageSquareWarning, Search, Send } from 'lucide-react';
+import { ArrowLeft, Building2, CheckCircle2, Clock, FileText, GraduationCap, Loader2, MessageSquareWarning, Search, Send, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,23 +10,233 @@ import { paymentQueriesApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
-import { openBill } from '@/lib/billPrint';
+import { openBill, openCentreBill } from '@/lib/billPrint';
 
-// Payment queries: a counselor asks the centre's Viewer Counselor to get a student's course fee from the centre.
-// Both sides write what happened; it is closed once confirmed (e.g. the centre has paid).
+// Payment queries: a counselor asks the centre's Viewer Counselor to get the fee from the centre — about one student
+// (with the student's bill), or about many students of a centre (with a centre bill from Centre Billing). A newer bill
+// is sent on the same open query. Both sides write what happened; it is closed once confirmed.
+// Layout: the queries on the left; the chosen one on the right — who / what is due, the bills sent on it, and the
+// conversation (the first message, the updates, each new bill), with the reply box at the bottom.
 
 const fmtDt = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
-const fmtFull = d => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '');
+const fmtTime = d => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '');
 const money = v => `₹${Number(v || 0).toLocaleString('en-IN')}`;
 const daysSince = d => Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86400000));
+const students = n => `${n} student${n === 1 ? '' : 's'}`;
+const isCentre = x => x.kind === 'centre';
+const titleOf = x => (isCentre(x) ? `${x.center?.name || 'Centre'}${x.center?.city ? ` (${x.center.city})` : ''}` : x.student?.name || 'Student');
+const dueOf = x => (isCentre(x) ? Number(x.centreNow?.due || 0) : Number(x.fee?.dueAmount || 0));
+const lastAt = x => x.updates?.length ? x.updates[x.updates.length - 1].at : x.createdAt;
+const openAnyBill = b => (b.kind === 'centre' || b.studentCount != null ? openCentreBill(b._id) : openBill(b._id));
+const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+function AgeChip({ x }) {
+  const age = daysSince(x.createdAt);
+  const tone = age >= 7 ? 'bg-red-50 text-red-700' : age >= 3 ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-600';
+  return <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${tone}`}>{age === 0 ? 'today' : `${age} d open`}</span>;
+}
+
+// one query in the list
+function QueryRow({ x, active, onClick, closed }) {
+  const centre = isCentre(x);
+  const due = dueOf(x);
+  const bill = centre ? x.centreBill : x.bill;
+  return (
+    <li>
+      <button type="button" onClick={onClick}
+        className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${active ? 'border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${centre ? 'bg-indigo-100 text-indigo-700' : 'bg-sky-100 text-sky-700'}`}>
+              {centre ? <Building2 className="h-4 w-4"/> : <GraduationCap className="h-4 w-4"/>}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-slate-900">{titleOf(x)}</div>
+              <div className="truncate text-xs text-slate-500">
+                {centre ? `Centre · ${students(x.centreBill?.studentCount || 0)}` : [x.student?.enrollmentNumber, x.center?.name].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+          </div>
+          <div className={`shrink-0 text-right text-sm font-bold tabular-nums ${due > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>{due > 0 ? money(due) : 'Paid'}</div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+          {closed ? <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">Closed {fmtDt(x.closedAt)}</span> : <AgeChip x={x}/>}
+          {bill && <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">{bill.billNo}</span>}
+          {x.updates?.length > 0 && <span>{x.updates.length} update{x.updates.length === 1 ? '' : 's'}</span>}
+          <span className="ml-auto">{fmtTime(lastAt(x))}</span>
+        </div>
+      </button>
+    </li>
+  );
+}
+
+// a bill card (in the "Bills" list and in the conversation)
+function BillCard({ b, current, compact }) {
+  const centre = b.kind === 'centre' || b.studentCount != null;
+  const split = b.docDue > 0 ? `course fee ${money(centre ? b.feeDue : b.course?.due)} + documents ${money(b.docDue)}` : '';
+  return (
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2 ${current ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white'}`}>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${current ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}><FileText className="h-4 w-4"/></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold text-slate-900">{b.billNo}</span>
+          {current && <span className="rounded bg-indigo-600 px-1.5 text-[10px] font-bold uppercase tracking-wide text-white">Latest</span>}
+          <span className="font-semibold tabular-nums text-amber-800">{money(b.grandDue)} due</span>
+        </div>
+        {!compact && (
+          <div className="text-xs text-slate-500">
+            {[centre ? `${b.studentCount} student${b.studentCount === 1 ? '' : 's'}` : '', split, fmtDt(b.createdAt), b.createdBy?.name].filter(Boolean).join(' · ')}
+          </div>
+        )}
+      </div>
+      <Button variant="outline" size="sm" className="h-8 bg-white" onClick={() => openAnyBill(b)}>Open bill</Button>
+    </div>
+  );
+}
+
+// the conversation: the first message, then each update; a new bill shows as a bill card
+function Thread({ x, me }) {
+  const items = [
+    { _id: 'first', by: x.raisedBy, at: x.createdAt, text: x.message || '', first: true },
+    ...(x.updates || []),
+  ];
+  return (
+    <ol className="space-y-3">
+      {items.map(u => {
+        const mine = String(u.by?._id || '') === String(me || '');
+        const bill = u.centreBill ? { ...u.centreBill, kind: 'centre' } : u.bill ? { ...u.bill, kind: 'student' } : null;
+        if (bill) {
+          const note = (u.text.match(/new bill attached\.\s*(.+)$/) || [])[1];
+          return (
+            <li key={u._id} className="flex justify-center">
+              <div className="w-full max-w-lg space-y-1.5 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 p-2.5">
+                <div className="text-center text-xs text-slate-500"><b className="text-slate-700">{u.by?.name || '—'}</b> sent a new bill · {fmtTime(u.at)}</div>
+                <BillCard b={bill} compact/>
+                {note && <p className="px-1 text-sm text-slate-700">{note}</p>}
+              </div>
+            </li>
+          );
+        }
+        return (
+          <li key={u._id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${mine ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'}`}>{initials(u.by?.name)}</span>
+            <div className={`max-w-[78%] ${mine ? 'text-right' : ''}`}>
+              <div className="mb-0.5 text-[11px] text-slate-500">
+                <b className="text-slate-700">{mine ? 'You' : u.by?.name || '—'}</b>{u.by?.role ? ` · ${u.by.role === 'ViewerCounselor' ? 'Viewer Counselor' : u.by.role}` : ''} · {fmtTime(u.at)}{u.first ? ' · raised the query' : ''}
+              </div>
+              <div className={`inline-block whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-left text-sm ${mine ? 'rounded-br-md bg-indigo-600 text-white' : 'rounded-bl-md bg-slate-100 text-slate-800'}`}>{u.text || '—'}</div>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Detail({ x, status, me, isViewer, draft, setDraft, busy, onSend, onClose, onBack }) {
+  const centre = isCentre(x);
+  const due = dueOf(x);
+  const currentBill = centre ? x.centreBill : x.bill;
+  const bills = x.bills?.length ? x.bills : (currentBill ? [{ ...currentBill, kind: centre ? 'centre' : 'student' }] : []);
+  // the conversation box opens at its newest message (only the box scrolls, not the page)
+  const boxRef = useRef(null);
+  const updateCount = x.updates?.length || 0;
+  useEffect(() => { const el = boxRef.current; if (el) el.scrollTop = el.scrollHeight; }, [updateCount]);
+  return (
+    <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {/* who / what is due */}
+      <header className="border-b border-slate-100 p-4">
+        <button type="button" onClick={onBack} className="mb-2 flex items-center gap-1 text-xs font-semibold text-indigo-600 lg:hidden"><ArrowLeft className="h-3.5 w-3.5"/>All queries</button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {centre ? (
+                <h2 className="flex items-center gap-1.5 text-lg font-bold text-slate-900"><Building2 className="h-5 w-5 text-indigo-600"/>{titleOf(x)}</h2>
+              ) : (
+                <Link to={`/students/${x.student?._id}`} className="text-lg font-bold text-slate-900 hover:text-indigo-700 hover:underline">{titleOf(x)}</Link>
+              )}
+              <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${centre ? 'bg-indigo-50 text-indigo-700' : 'bg-sky-50 text-sky-700'}`}>{centre ? 'Centre query' : 'Student query'}</span>
+              {status === 'Open' ? <AgeChip x={x}/> : <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">Closed</span>}
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              {centre ? `${students(x.centreBill?.studentCount || 0)} on the bill` : [x.student?.enrollmentNumber, [x.student?.courseName, x.student?.courseYear].filter(Boolean).join(' '), x.center?.name, x.student?.phone].filter(Boolean).join(' · ')}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+              <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5"/>Raised {fmtDt(x.createdAt)} by <b className="text-slate-700">{x.raisedBy?.name}</b></span>
+              {x.viewers?.length > 0 && <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5"/>To {x.viewers.map(v => v.name).join(', ')}</span>}
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <div className={`rounded-xl px-3 py-2 text-right ${due > 0 ? 'bg-amber-50' : 'bg-emerald-50'}`}>
+              <div className={`text-lg font-bold tabular-nums ${due > 0 ? 'text-amber-800' : 'text-emerald-700'}`}>{due > 0 ? `${money(due)} due now` : centre ? 'All paid' : 'Course fee paid'}</div>
+              <div className="text-[11px] text-slate-600">
+                {centre
+                  ? `${x.centreNow?.stillDue || 0} of ${x.centreNow?.students || 0} students still owe`
+                  : `paid ${money(x.fee?.paidAmount)} of ${money(x.fee?.netFee)}`}
+                {(centre ? x.centreNow?.pending : x.fee?.pendingAmount) > 0 ? ` · ${money(centre ? x.centreNow.pending : x.fee.pendingAmount)} to verify` : ''}
+              </div>
+              <div className="text-[11px] text-slate-500">when raised: {money(x.feeAtRaise?.dueAmount)}</div>
+            </div>
+          </div>
+        </div>
+        {status === 'Open' && (
+          <div className="mt-3 flex justify-end">
+            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={!!busy} onClick={onClose}><CheckCircle2 className="mr-1.5 h-4 w-4"/>Close query</Button>
+          </div>
+        )}
+      </header>
+
+      {/* bills sent on this query */}
+      {bills.length > 0 && (
+        <div className="border-b border-slate-100 px-4 py-3">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Bills on this query ({bills.length})</h3>
+          <div className="space-y-1.5">
+            {[...bills].reverse().map(b => <BillCard key={b._id} b={b} current={String(b._id) === String(currentBill?._id)}/>)}
+          </div>
+        </div>
+      )}
+
+      {/* the conversation */}
+      <div className="px-4 py-3">
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Conversation</h3>
+        <div ref={boxRef} className="max-h-[52vh] overflow-y-auto pr-1">
+          <Thread x={x} me={me}/>
+        </div>
+      </div>
+
+      {status === 'Open' ? (
+        <div className="mt-auto border-t border-slate-100 p-3">
+          <div className="flex items-end gap-2">
+            <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2}
+              onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim()) onSend(); }}
+              placeholder={isViewer ? 'What happened — talked to the centre, promised date…' : 'Write to the Viewer Counselor…'} className="min-h-[44px] flex-1 resize-none"/>
+            <Button className="h-11 bg-indigo-600 hover:bg-indigo-700" disabled={!!busy || !draft.trim()} onClick={onSend}>
+              {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}<span className="ml-1.5 hidden sm:inline">Send</span>
+            </Button>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-400">Ctrl + Enter to send. {isViewer ? 'The counselor is told.' : 'The Viewer Counselor is told.'}</p>
+        </div>
+      ) : (
+        <div className="mt-auto border-t border-emerald-100 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-800">
+          <CheckCircle2 className="mr-1.5 inline h-4 w-4"/>Closed {fmtDt(x.closedAt)}{x.closedBy?.name ? ` by ${x.closedBy.name}` : ''}{x.closeNote ? ` — “${x.closeNote}”` : ''}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function PaymentQueriesPage() {
   const { user } = useAuth();
+  const me = user?.id || user?._id;
+  const isViewer = user?.role === 'ViewerCounselor';
   const [status, setStatus] = useState('Open');
   const [data, setData] = useState({ queries: [], counts: { Open: 0 } });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [drafts, setDrafts] = useState({});        // query id -> update being written
+  const [kind, setKind] = useState('all');          // all | student | centre
+  const [selectedId, setSelectedId] = useState('');
+  const [showDetail, setShowDetail] = useState(false);   // small screens: the list or the chosen query
+  const [drafts, setDrafts] = useState({});        // query id -> message being written
   const [closing, setClosing] = useState(null);    // query being closed
   const [closeNote, setCloseNote] = useState('');
   const [busy, setBusy] = useState('');
@@ -44,25 +254,30 @@ export default function PaymentQueriesPage() {
   useLiveRefresh(['payment-queries', 'payments'], load);   // a query raised / updated / closed, or a fee paid, anywhere
 
   const q = search.trim().toLowerCase();
-  const shown = data.queries.filter(x => !q || [x.student?.name, x.student?.enrollmentNumber, x.center?.name, x.raisedBy?.name].some(v => String(v || '').toLowerCase().includes(q)));
+  const shown = data.queries
+    .filter(x => kind === 'all' || (kind === 'centre' ? isCentre(x) : !isCentre(x)))
+    .filter(x => !q || [x.student?.name, x.student?.enrollmentNumber, x.center?.name, x.raisedBy?.name, x.centreBill?.billNo, x.bill?.billNo].some(v => String(v || '').toLowerCase().includes(q)))
+    .sort((a, b) => new Date(lastAt(b)) - new Date(lastAt(a)));   // latest activity first
+  const selected = shown.find(x => x._id === selectedId) || shown[0] || null;
+  const counts = { all: data.queries.length, student: data.queries.filter(x => !isCentre(x)).length, centre: data.queries.filter(isCentre).length };
 
-  async function addUpdate(x) {
+  async function send() {
+    const x = selected;
     const text = (drafts[x._id] || '').trim();
-    if (!text) return toast.error('Write the update');
-    setBusy(x._id);
+    if (!text) return;
+    setBusy('send');
     try {
       await paymentQueriesApi.addUpdate(x._id, text);
       setDrafts(d => ({ ...d, [x._id]: '' }));
-      toast.success('Update added');
       load();
     } catch (e) { toast.error(e.message); } finally { setBusy(''); }
   }
 
   async function close() {
-    setBusy(closing._id);
+    setBusy('close');
     try {
       await paymentQueriesApi.close(closing._id, closeNote.trim());
-      toast.success(`Query for ${closing.student?.name} closed`);
+      toast.success(`Query for ${titleOf(closing)} closed`);
       setClosing(null);
       load();
     } catch (e) { toast.error(e.message); } finally { setBusy(''); }
@@ -76,102 +291,76 @@ export default function PaymentQueriesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Payment Queries</h1>
           <p className="text-sm text-slate-500">
-            {user?.role === 'ViewerCounselor'
-              ? "Course fee not received — talk to the centre, write what happened, and close the query once the fee is confirmed."
-              : 'Course fee queries sent to the Viewer Counselors of your centres.'}
+            {isViewer
+              ? 'Fee not received — talk to the centre, write what happened, and close the query once the fee is confirmed.'
+              : 'Fee queries (one student, or a whole centre with a centre bill) sent to the Viewer Counselors of your centres.'}
           </p>
         </div>
-        <label className="flex h-10 min-w-[260px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400">
-          <Search className="h-4 w-4"/>
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search student, centre, counselor"
-            aria-label="Search" className="flex-1 bg-transparent text-sm text-slate-900 outline-none"/>
-        </label>
+        <div role="tablist" aria-label="Status" className="inline-flex rounded-xl bg-slate-100 p-1">
+          {[['Open', data.counts?.Open], ['Closed', null]].map(([k, n]) => (
+            <button key={k} type="button" role="tab" aria-selected={status === k} onClick={() => { setLoading(true); setStatus(k); setSelectedId(''); setShowDetail(false); }}
+              className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold ${status === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+              {k}{n > 0 && <span className={`rounded-full px-1.5 text-[11px] leading-4 tabular-nums ${status === k ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}`}>{n}</span>}
+            </button>
+          ))}
+        </div>
       </header>
 
-      <div role="tablist" aria-label="Status" className="inline-flex rounded-xl bg-slate-100 p-1">
-        {[['Open', data.counts?.Open], ['Closed', null]].map(([k, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={status === k} onClick={() => { setLoading(true); setStatus(k); }}
-            className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold ${status === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
-            {k}{n > 0 && <span className={`rounded-full px-1.5 text-[11px] leading-4 tabular-nums ${status === k ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}`}>{n}</span>}
-          </button>
-        ))}
-      </div>
-
-      {shown.length === 0 ? (
+      {data.queries.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-500">
-          <MessageSquareWarning className="mx-auto mb-2 h-8 w-8 text-slate-300"/>{q ? `Nothing matches "${search}"` : `No ${status.toLowerCase()} payment queries`}
+          <MessageSquareWarning className="mx-auto mb-2 h-8 w-8 text-slate-300"/>No {status.toLowerCase()} payment queries
         </div>
       ) : (
-        <ul className="space-y-3">
-          {shown.map(x => {
-            const paidNow = x.fee?.dueAmount <= 0;
-            const age = daysSince(x.createdAt);
-            return (
-              <li key={x._id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link to={`/students/${x.student?._id}`} className="text-base font-bold text-slate-900 hover:text-indigo-700 hover:underline">{x.student?.name}</Link>
-                      {status === 'Open' && <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${age >= 7 ? 'bg-red-50 text-red-700' : age >= 3 ? 'bg-orange-50 text-orange-700' : 'bg-slate-100 text-slate-600'}`}>{age === 0 ? 'today' : `${age} d`}</span>}
-                    </div>
-                    <div className="text-xs text-slate-500">{[x.student?.enrollmentNumber, x.student?.courseName, x.center?.name, x.student?.phone].filter(Boolean).join(' · ')}</div>
-                    <div className="mt-1 text-xs text-slate-500">Raised by <b className="text-slate-700">{x.raisedBy?.name}</b> on {fmtDt(x.createdAt)}{x.viewers?.length ? ` · to ${x.viewers.map(v => v.name).join(', ')}` : ''}</div>
-                  </div>
-                  <div className={`rounded-xl px-3 py-2 text-right text-sm ${paidNow ? 'bg-emerald-50' : 'bg-amber-50'}`}>
-                    <div className={`font-bold ${paidNow ? 'text-emerald-700' : 'text-amber-800'}`}>{paidNow ? 'Course fee paid' : `${money(x.fee?.dueAmount)} due`}</div>
-                    <div className="text-xs text-slate-600">paid {money(x.fee?.paidAmount)} of {money(x.fee?.netFee)}{x.fee?.pendingAmount > 0 ? ` · ${money(x.fee.pendingAmount)} to verify` : ''}</div>
-                    <div className="text-[11px] text-slate-500">when raised: {money(x.feeAtRaise?.dueAmount)} due</div>
-                  </div>
-                </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,380px)_1fr]">
+          {/* the list */}
+          <aside className={`space-y-2 ${showDetail ? 'hidden lg:block' : ''}`}>
+            <label className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400">
+              <Search className="h-4 w-4"/>
+              <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search student, centre, bill no."
+                aria-label="Search" className="flex-1 bg-transparent text-sm text-slate-900 outline-none"/>
+            </label>
+            <div className="flex gap-1">
+              {[['all', 'All'], ['student', 'Students'], ['centre', 'Centres']].map(([k, label]) => (
+                <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${kind === k ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}>
+                  {label} <span className="tabular-nums opacity-70">{counts[k]}</span>
+                </button>
+              ))}
+            </div>
+            {shown.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-white px-3 py-8 text-center text-sm text-slate-500">{q ? `Nothing matches "${search}"` : 'Nothing here'}</p>
+            ) : (
+              <ul className="max-h-[calc(100vh-260px)] space-y-1.5 overflow-y-auto pr-1" aria-label="Queries">
+                {shown.map(x => (
+                  <QueryRow key={x._id} x={x} closed={status === 'Closed'} active={selected?._id === x._id}
+                    onClick={() => { setSelectedId(x._id); setShowDetail(true); }}/>
+                ))}
+              </ul>
+            )}
+          </aside>
 
-                {x.message && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{x.message}</p>}
-                {x.bill && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm">
-                    <FileText className="h-4 w-4 text-indigo-600"/>
-                    <span className="font-semibold text-indigo-900">Bill {x.bill.billNo}</span>
-                    <span className="text-indigo-800">{money(x.bill.grandDue)} due{x.bill.docDue > 0 ? ` (course fee ${money(x.bill.course?.due)} + documents ${money(x.bill.docDue)})` : ''} · {fmtDt(x.bill.createdAt)}</span>
-                    <Button variant="outline" size="sm" className="ml-auto h-8 bg-white" onClick={() => openBill(x.bill._id)}>Open bill</Button>
-                  </div>
-                )}
-
-                {x.updates?.length > 0 && (
-                  <ol className="mt-3 space-y-2 border-l-2 border-slate-200 pl-3">
-                    {x.updates.map(u => (
-                      <li key={u._id} className="text-sm">
-                        <span className="font-semibold text-slate-800">{u.by?.name || '—'}</span>
-                        <span className="text-xs text-slate-500"> · {fmtFull(u.at)}</span>
-                        <div className="text-slate-700">{u.text}{u.bill && <button type="button" className="ml-2 text-xs font-semibold text-indigo-600 hover:underline" onClick={() => openBill(u.bill._id)}>Open {u.bill.billNo}</button>}</div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-
-                {status === 'Open' ? (
-                  <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
-                    <Textarea value={drafts[x._id] || ''} onChange={e => setDrafts(d => ({ ...d, [x._id]: e.target.value }))} rows={1}
-                      placeholder="What happened — talked to the centre, promised date…" className="min-h-[40px] flex-1 basis-72"/>
-                    <Button variant="outline" disabled={busy === x._id || !(drafts[x._id] || '').trim()} onClick={() => addUpdate(x)}><Send className="mr-1.5 h-4 w-4"/>Add update</Button>
-                    <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={busy === x._id} onClick={() => { setClosing(x); setCloseNote(paidNow ? 'Course fee received' : ''); }}>
-                      <CheckCircle2 className="mr-1.5 h-4 w-4"/>Close query
-                    </Button>
-                  </div>
-                ) : (
-                  <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-emerald-700">
-                    Closed {fmtDt(x.closedAt)}{x.closedBy?.name ? ` by ${x.closedBy.name}` : ''}{x.closeNote ? ` — “${x.closeNote}”` : ''}
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+          {/* the chosen query */}
+          <div className={showDetail ? '' : 'hidden lg:block'}>
+            {selected ? (
+              <Detail key={selected._id} x={selected} status={status} me={me} isViewer={isViewer}
+                draft={drafts[selected._id] || ''} setDraft={v => setDrafts(d => ({ ...d, [selected._id]: v }))}
+                busy={busy} onSend={send} onBack={() => setShowDetail(false)}
+                onClose={() => { setClosing(selected); setCloseNote(dueOf(selected) <= 0 ? (isCentre(selected) ? 'Centre paid the bill' : 'Course fee received') : ''); }}/>
+            ) : (
+              <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-500">Choose a query</div>
+            )}
+          </div>
+        </div>
       )}
 
       <Dialog open={!!closing} onOpenChange={open => { if (!open) setClosing(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Close the payment query?</DialogTitle></DialogHeader>
           <p className="text-sm text-slate-600">
-            {closing?.student?.name} · {closing?.fee?.dueAmount > 0 ? <b className="text-amber-800">{money(closing.fee.dueAmount)} still due in the system</b> : <b className="text-emerald-700">course fee paid</b>}.
-            Close it only once it is confirmed — the counselor{user?.role === 'ViewerCounselor' ? '' : ' and the Viewer Counselor'} will be told.
+            {closing && titleOf(closing)} · {closing && isCentre(closing)
+              ? (closing.centreNow?.due > 0 ? <b className="text-amber-800">{money(closing.centreNow.due)} still due in the system for the students on the bill</b> : <b className="text-emerald-700">all paid</b>)
+              : (closing?.fee?.dueAmount > 0 ? <b className="text-amber-800">{money(closing.fee.dueAmount)} still due in the system</b> : <b className="text-emerald-700">course fee paid</b>)}.
+            Close it only once it is confirmed — the counselor{isViewer ? '' : ' and the Viewer Counselor'} will be told.
           </p>
           <div>
             <Label className="text-xs font-semibold text-slate-600">Note</Label>
@@ -179,7 +368,7 @@ export default function PaymentQueriesPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setClosing(null)}>Cancel</Button>
-            <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={!!busy} onClick={close}>{busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/>}Confirm and close</Button>
+            <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={!!busy} onClick={close}>{busy === 'close' && <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/>}Confirm and close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

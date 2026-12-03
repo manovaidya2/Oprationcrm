@@ -8,10 +8,15 @@ const updateSchema = new mongoose.Schema({
   at:   { type: Date, default: Date.now },
   text: { type: String, trim: true, maxlength: 1000 },
   bill: { type: mongoose.Schema.Types.ObjectId, ref: 'StudentBill' },   // a bill attached with this update
+  centreBill: { type: mongoose.Schema.Types.ObjectId, ref: 'CentreBill' },
 }, { _id: true });
 
+// kind 'student': about one student (from the Admission Timeline / Request Marksheets) — one open query per student.
+// kind 'centre': about many students of a centre, with a centre bill (from Centre Billing) — one open query per centre.
+// A newer bill is attached to the open query instead of raising another.
 const paymentQuerySchema = new mongoose.Schema({
-  student:  { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
+  kind:     { type: String, enum: ['student', 'centre'], default: 'student' },
+  student:  { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: function () { return this.kind !== 'centre'; } },
   center:   { type: mongoose.Schema.Types.ObjectId, ref: 'Center', required: true },
   raisedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   message:  { type: String, trim: true, maxlength: 1000 },
@@ -23,7 +28,8 @@ const paymentQuerySchema = new mongoose.Schema({
   },
   // the bill sent with it (made from the Admission Timeline); a newer bill attached later replaces it here
   bill:      { type: mongoose.Schema.Types.ObjectId, ref: 'StudentBill' },
-  status:    { type: String, enum: ['Open', 'Closed'], default: 'Open' },
+  centreBill: { type: mongoose.Schema.Types.ObjectId, ref: 'CentreBill' },   // kind 'centre': the centre bill sent with it (the newest attached)
+  status:   { type: String, enum: ['Open', 'Closed'], default: 'Open' },
   updates:   [updateSchema],
   closedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   closedAt:  { type: Date },
@@ -32,5 +38,6 @@ const paymentQuerySchema = new mongoose.Schema({
 
 paymentQuerySchema.index({ center: 1, status: 1, createdAt: -1 });
 paymentQuerySchema.index({ student: 1, status: 1 });
+paymentQuerySchema.index({ center: 1, kind: 1, status: 1 });
 
 module.exports = mongoose.model('PaymentQuery', paymentQuerySchema);

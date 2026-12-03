@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Building2, ChevronRight, Download, FileSpreadsheet, History, IndianRupee, Loader2, Pencil, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowLeft, Building2, ChevronRight, Download, FileSpreadsheet, History, IndianRupee, Loader2, Pencil, Receipt, RotateCcw, Search, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { accountLedgerApi, paymentsApi } from '@/lib/api';
 import { useInstantResource } from '@/lib/useInstantResource';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { CentreBillDialog, CentreBillsPanel } from '@/components/CentreBilling';
 
 const fmt = value => `Rs ${(Number(value) || 0).toLocaleString('en-IN')}`;
 const fmtDate = value => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
@@ -229,6 +230,12 @@ function CenterBilling() {
     }
   );
   const canSettle = ['Admin', 'Accountant'].includes(user?.role);
+  // a bill to the centre for the ticked students (or all shown), sent to its Viewer Counselor with a payment query
+  const canBill = ['Admin', 'Counselor'].includes(user?.role);
+  const [selected, setSelected] = useState(() => new Set());
+  const [billFor, setBillFor] = useState(null);         // { ids, period } while the Generate bill dialog is open
+  const [billsState, setBillsState] = useState(null);   // the centre's bills and open query (from the panel)
+  const [billsKey, setBillsKey] = useState(0);
   const [feeStudent, setFeeStudent] = useState(null);
   const [feeForm, setFeeForm] = useState({ totalFee: '', discount: '' });
   const [feeSaving, setFeeSaving] = useState(false);
@@ -281,6 +288,34 @@ function CenterBilling() {
     paid: totals.amountPaid + totals.docAmountPaid,
     due: totals.amountDue + totals.docAmountDue,
   };
+  const pendingTotal = filteredRows.reduce((sum, row) => sum + Number(row.pendingAmount || 0), 0);
+  const pendingCount = filteredRows.filter(row => Number(row.pendingAmount || 0) > 0).length;
+  const selectedRows = filteredRows.filter(row => selected.has(row.student?._id));
+  const allShownSelected = filteredRows.length > 0 && filteredRows.every(row => selected.has(row.student?._id));
+
+  function toggleStudent(id) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleShown() {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (allShownSelected) filteredRows.forEach(row => next.delete(row.student?._id));
+      else filteredRows.forEach(row => next.add(row.student?._id));
+      return next;
+    });
+  }
+
+  function openBillDialog() {
+    const list = selectedRows.length ? selectedRows : filteredRows;
+    // the filter the students came from (a date filter is printed on the bill as its period); none for a ticked list
+    const period = selectedRows.length ? '' : (dateMode === 'all' ? '' : activeRangeLabel);
+    setBillFor({ ids: list.map(row => row.student._id), period });
+  }
   const selectedMonth = dateMode === 'month' ? dateFilters.month : '';
   const monthlyRows = selectedMonth ? rows.filter(row => matchesDateFilter(row, dateBasis, dateMode, dateFilters)) : [];
   const settlementRows = selectedMonth
@@ -427,7 +462,7 @@ function CenterBilling() {
       'Student Name', 'Enrollment Number', 'Course', dateHeader,
       'Course Fee Total', 'Course Fee Paid', 'Course Fee Due',
       'Document Charge Total', 'Document Charge Paid', 'Document Charge Due',
-      'Grand Total', 'Grand Paid', 'Grand Due',
+      'Grand Total', 'Grand Paid', 'Grand Due', 'Waiting for Verification',
       ...txHeaders, ...docHeaders,
     ];
     const exportRows = filteredRows.map(row => {
@@ -455,6 +490,7 @@ function CenterBilling() {
         (Number(row.totalAmount || 0) + Number(row.docTotalAmount || 0)),
         (Number(row.amountPaid || 0) + Number(row.docAmountPaid || 0)),
         (Number(row.amountDue || 0) + Number(row.docAmountDue || 0)),
+        Number(row.pendingAmount || 0),
         ...txValues,
         ...docValues,
       ];
@@ -564,10 +600,19 @@ function CenterBilling() {
             </div>
           </div>
         </div>
-        <Button size="sm" variant="outline" onClick={downloadExcel} disabled={filteredRows.length === 0}>
-          <Download className="mr-1 h-4 w-4" />
-          Excel
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canBill && (
+            <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={openBillDialog} disabled={filteredRows.length === 0 || data?.partial}
+              title={data?.partial ? 'Loading the complete sheet…' : 'A bill to the centre for these students'}>
+              <Receipt className="mr-1 h-4 w-4" />
+              {selectedRows.length ? `Generate bill (${selectedRows.length} selected)` : `Generate bill — all ${filteredRows.length} shown`}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={downloadExcel} disabled={filteredRows.length === 0}>
+            <Download className="mr-1 h-4 w-4" />
+            Excel
+          </Button>
+        </div>
       </div>
       {refreshing && (
         <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-700">
@@ -621,7 +666,15 @@ function CenterBilling() {
             <div className="truncate text-lg font-bold text-amber-800">{fmt(grand.due)}</div>
           </div>
         </div>
+        {pendingTotal > 0 && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-800">
+            <b>{fmt(pendingTotal)}</b> paid by {pendingCount} student{pendingCount === 1 ? '' : 's'} is still <b>waiting for verification</b> — not counted as paid above (see the "Waiting for verification" column).
+          </div>
+        )}
       </div>
+
+      <CentreBillsPanel centerId={centerId} canBill={canBill} showQueriesLink={['Admin', 'Counselor', 'ViewerCounselor'].includes(user?.role)}
+        reloadKey={billsKey} onState={setBillsState} />
 
       <div className="rounded-xl border bg-white p-4 shadow-sm">
         <div className="grid gap-3 lg:grid-cols-[1fr_auto_auto_auto] lg:items-end">
@@ -702,10 +755,17 @@ function CenterBilling() {
 
       <div className="w-full min-w-0 max-w-full overflow-hidden rounded-xl border bg-white shadow-sm">
         <div className="max-h-[68vh] w-full min-w-0 max-w-full overflow-auto">
-          <table className="border-collapse text-left text-xs" style={{ minWidth: `${1180 + (canSettle ? 90 : 0) + (maxTransactions * 980) + (maxDocTransactions * 900)}px` }}>
+          <table className="border-collapse text-left text-xs" style={{ minWidth: `${1300 + (canSettle ? 90 : 0) + (maxTransactions * 980) + (maxDocTransactions * 900)}px` }}>
             <thead className="sticky top-0 z-20 bg-slate-100 text-slate-700">
               <tr>
-                <th className="sticky left-0 z-30 border-b border-r bg-slate-100 px-3 py-2" rowSpan="2">Student Name</th>
+                <th className="sticky left-0 z-30 border-b border-r bg-slate-100 px-3 py-2" rowSpan="2">
+                  {canBill ? (
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input type="checkbox" checked={allShownSelected} onChange={toggleShown} aria-label="Select all shown students" className="h-4 w-4 accent-indigo-600" />
+                      Student Name
+                    </label>
+                  ) : 'Student Name'}
+                </th>
                 <th className="border-b border-r px-3 py-2" rowSpan="2">Enrollment Number</th>
                 <th className="border-b border-r px-3 py-2" rowSpan="2">Course</th>
                 <th className="border-b border-r bg-indigo-50 px-3 py-2 text-right text-indigo-700" rowSpan="2">Fee Total</th>
@@ -715,6 +775,7 @@ function CenterBilling() {
                 <th className="border-b border-r bg-violet-50 px-3 py-2 text-right text-violet-700" rowSpan="2">Doc Paid</th>
                 <th className="border-b border-r bg-violet-50 px-3 py-2 text-right text-violet-700" rowSpan="2">Doc Due</th>
                 <th className="border-b border-r bg-slate-200 px-3 py-2 text-right text-slate-800" rowSpan="2">Grand Due</th>
+                <th className="border-b border-r bg-blue-50 px-3 py-2 text-right text-blue-700" rowSpan="2">Waiting for verification</th>
                 {canSettle && <th className="border-b border-r px-3 py-2 text-center" rowSpan="2">Fee Action</th>}
                 {Array.from({ length: maxTransactions }).map((_, index) => (
                   <th key={`fee-${index}`} className="border-b border-r bg-indigo-50 px-3 py-2 text-center font-bold text-indigo-700" colSpan="9">
@@ -743,11 +804,18 @@ function CenterBilling() {
             <tbody>
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-10 text-center text-sm text-muted-foreground" colSpan={10 + (canSettle ? 1 : 0) + (maxTransactions * 9) + (maxDocTransactions * 8)}>No students found</td>
+                  <td className="px-4 py-10 text-center text-sm text-muted-foreground" colSpan={11 + (canSettle ? 1 : 0) + (maxTransactions * 9) + (maxDocTransactions * 8)}>No students found</td>
                 </tr>
               ) : filteredRows.map(row => (
                 <tr key={row.student?._id} className="hover:bg-slate-50">
-                  <td className="sticky left-0 z-10 min-w-56 border-b border-r bg-white px-3 py-2 font-semibold text-slate-800">{row.student?.name || ''}</td>
+                  <td className={`sticky left-0 z-10 min-w-56 border-b border-r px-3 py-2 font-semibold text-slate-800 ${selected.has(row.student?._id) ? 'bg-indigo-50' : 'bg-white'}`}>
+                    {canBill ? (
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input type="checkbox" checked={selected.has(row.student?._id)} onChange={() => toggleStudent(row.student?._id)} aria-label={`Select ${row.student?.name || 'student'}`} className="h-4 w-4 shrink-0 accent-indigo-600" />
+                        {row.student?.name || ''}
+                      </label>
+                    ) : (row.student?.name || '')}
+                  </td>
                   <td className="min-w-40 border-b border-r px-3 py-2 font-mono text-emerald-700">{row.student?.enrollmentNumber || ''}</td>
                   <td className="min-w-48 border-b border-r px-3 py-2 font-medium text-slate-700">{row.student?.courseName || ''}</td>
                   <td className="min-w-28 border-b border-r px-3 py-2 text-right font-semibold">{fmt(row.totalAmount)}</td>
@@ -757,6 +825,9 @@ function CenterBilling() {
                   <td className="min-w-28 border-b border-r px-3 py-2 text-right font-semibold text-emerald-700">{fmt(row.docAmountPaid)}</td>
                   <td className="min-w-28 border-b border-r px-3 py-2 text-right font-semibold text-amber-700">{fmt(row.docAmountDue)}</td>
                   <td className="min-w-28 border-b border-r bg-slate-50 px-3 py-2 text-right font-bold text-slate-800">{fmt(Number(row.amountDue || 0) + Number(row.docAmountDue || 0))}</td>
+                  <td className="min-w-32 border-b border-r px-3 py-2 text-right font-semibold text-blue-700" title={row.pendingAmount > 0 ? `Course fee ${fmt(row.pendingFee)} · documents ${fmt(row.pendingDoc)} — not counted as paid until verified` : undefined}>
+                    {Number(row.pendingAmount || 0) > 0 ? fmt(row.pendingAmount) : <span className="text-slate-300">—</span>}
+                  </td>
                   {canSettle && (
                     <td className="min-w-24 border-b border-r px-2 py-2 text-center">
                       <button type="button" onClick={() => openFeeEdit(row)} className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800" title="Edit course fee">
@@ -813,6 +884,13 @@ function CenterBilling() {
             ))}
           </div>
         </div>
+      )}
+
+      {billFor && (
+        <CentreBillDialog centerId={centerId} center={data?.center} studentIds={billFor.ids} period={billFor.period}
+          openQuery={billsState?.openQuery || null}
+          onClose={() => setBillFor(null)}
+          onMade={() => { setBillFor(null); setSelected(new Set()); setBillsKey(k => k + 1); }} />
       )}
 
       <Dialog open={Boolean(feeStudent)} onOpenChange={open => !open && setFeeStudent(null)}>

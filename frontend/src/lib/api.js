@@ -237,10 +237,10 @@ export const navApi = {
 // Payment queries: counselor -> the centre's Viewer Counselors, to get the course fee from the centre
 export const paymentQueriesApi = {
   list:      (status = 'Open') => request(`/payment-queries?status=${status}`),
-  create:    (data)            => request('/payment-queries', { method: 'POST', body: JSON.stringify(data) }),   // { studentId, message }
+  create:    (data)            => request('/payment-queries', { method: 'POST', body: JSON.stringify(data) }),   // { studentId, message, billId? } or { centreBillId, message }
   addUpdate: (id, text)        => request(`/payment-queries/${id}/updates`, { method: 'POST', body: JSON.stringify({ text }) }),
   close:     (id, note)        => request(`/payment-queries/${id}/close`, { method: 'POST', body: JSON.stringify({ confirm: true, note }) }),
-  attachBill: (id, billId)     => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId }) }),
+  attachBill: (id, billId, text) => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId, text }) }),   // a newer bill on the same open query
 };
 
 // Cancel list (Admission Timeline): a counselor lists old unpaid admissions past day 50, Admin cancels them
@@ -257,6 +257,14 @@ export const marksheetRecordApi = {
 };
 
 // a student's billing from the Admission Timeline: what is due, bills to send with a payment query
+// Centre Billing: a bill to a centre for many of its students (sent with a centre payment query)
+export const centreBillingApi = {
+  list:       (centerId)       => request(`/centre-billing/${centerId}/bills`),
+  preview:    (centerId, studentIds) => request(`/centre-billing/${centerId}/preview`, { method: 'POST', body: JSON.stringify({ studentIds }) }),
+  createBill: (centerId, data) => request(`/centre-billing/${centerId}/bills`, { method: 'POST', body: JSON.stringify(data) }),
+  bill:       (id)             => request(`/centre-bills/${id}`),
+};
+
 export const studentBillingApi = {
   get:        (studentId)       => request(`/student-billing/${studentId}`),
   createBill: (studentId, data) => request(`/student-billing/${studentId}/bills`, { method: 'POST', body: JSON.stringify(data || {}) }),

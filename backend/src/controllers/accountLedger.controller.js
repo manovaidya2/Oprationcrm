@@ -34,6 +34,8 @@ async function assertLedgerCenterAccess(req, centerId) {
   }
 }
 
+const PENDING_TX = ['pending_counselor', 'pending_accountant'];   // fee payments waiting for verification
+
 // ── Course fee (admission) side ─────────────────────────────────
 function feeTransactions(payment = {}) {
   return (payment.transactions || [])
@@ -194,6 +196,13 @@ async function buildRows(students) {
     }));
 
     const docSummary = summarizeDocuments(documentsByStudent.get(String(student._id)) || []);
+    // paid but still waiting for verification: not in the ledger, shown apart
+    const pendingFee = (payment.transactions || [])
+      .filter(tx => (tx.type || 'Fee') === 'Fee' && !tx.documentRef && PENDING_TX.includes(tx.verificationStatus))
+      .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+    const pendingDoc = (documentsByStudent.get(String(student._id)) || []).filter(isLedgerDocument)
+      .flatMap(doc => (doc.payments || []).filter(p => !p.verified))
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
     return {
       student: {
@@ -225,6 +234,9 @@ async function buildRows(students) {
       grandTotalAmount: summary.netFee + docSummary.docTotalAmount,
       grandAmountPaid: summary.paidAmount + docSummary.docAmountPaid,
       grandAmountDue: summary.dueAmount + docSummary.docAmountDue,
+      pendingFee,
+      pendingDoc,
+      pendingAmount: pendingFee + pendingDoc,
     };
   });
 }

@@ -22,6 +22,7 @@ const marksheetReqC = require('../controllers/marksheetRequest.controller');
 const payQueryC = require('../controllers/paymentQuery.controller');
 const navCountsC = require('../controllers/navCounts.controller');
 const studentBillC = require('../controllers/studentBill.controller');
+const centreBillC = require('../controllers/centreBill.controller');
 const marksheetRecordC = require('../controllers/marksheetRecord.controller');
 
 // ── Validation schemas ───────────────────────────────────────
@@ -232,6 +233,11 @@ router.post ('/payment-queries/:id/bill',   protect, requireRole('Admin','Counse
 router.get  ('/student-billing/:studentId',       protect, requireRole('Admin','Counselor'), studentBillC.statement);
 router.post ('/student-billing/:studentId/bills', protect, requireRole('Admin','Counselor'), studentBillC.createBill);
 router.get  ('/student-bills/:id',                protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), studentBillC.getBill);
+// Centre Billing: a bill to a centre for many of its students (sent with a centre payment query)
+router.get  ('/centre-billing/:centerId/bills',   protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), centreBillC.list);
+router.post ('/centre-billing/:centerId/preview', protect, requireRole('Admin','Counselor'), centreBillC.preview);
+router.post ('/centre-billing/:centerId/bills',   protect, requireRole('Admin','Counselor'), centreBillC.createBill);
+router.get  ('/centre-bills/:id',                 protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), centreBillC.getBill);
 
 // what is open on each work page of this login (sidebar badges)
 router.get  ('/nav-counts',                 protect, navCountsC.counts);

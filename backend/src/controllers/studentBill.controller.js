@@ -52,16 +52,34 @@ const line = (tx, verified = true) => ({
 });
 const byPaidAt = (a, b) => new Date(a.paidAt || 0) - new Date(b.paidAt || 0);
 
+const DOC_FILTER = { origin: { $nin: ['Inventory', 'Counselor'] }, chargeFee: { $gt: 0 } };
+const DOC_FIELDS = 'student name requestType status chargeFee payments createdAt';
+
 // what the student owes now. include: ids of payments still waiting for verification that the counselor chose
 // to count as paid (on a bill); every other one waiting for verification is left out
 async function statementOf(student, include = []) {
-  const inc = new Set(include.map(String));
-  const chosen = x => inc.has(String(x._id));
   const [payment, docs] = await Promise.all([
     Payment.findOne({ student: student._id }).lean(),
-    StudentDocument.find({ student: student._id, origin: { $nin: ['Inventory', 'Counselor'] }, chargeFee: { $gt: 0 } })
-      .select('name requestType status chargeFee payments createdAt').sort('createdAt').lean(),
+    StudentDocument.find({ student: student._id, ...DOC_FILTER }).select(DOC_FIELDS).sort('createdAt').lean(),
   ]);
+  return computeStatement(payment, docs, include);
+}
+
+// the same for many students at once (Centre Billing): Map studentId -> statement
+async function statementsOf(studentIds, include = []) {
+  const [payments, docs] = await Promise.all([
+    Payment.find({ student: { $in: studentIds } }).lean(),
+    StudentDocument.find({ student: { $in: studentIds }, ...DOC_FILTER }).select(DOC_FIELDS).sort('createdAt').lean(),
+  ]);
+  const payBy = new Map(payments.map(p => [String(p.student), p]));
+  const docsBy = new Map();
+  docs.forEach(d => { const k = String(d.student); if (!docsBy.has(k)) docsBy.set(k, []); docsBy.get(k).push(d); });
+  return new Map(studentIds.map(sid => [String(sid), computeStatement(payBy.get(String(sid)), docsBy.get(String(sid)) || [], include)]));
+}
+
+function computeStatement(payment, docs, include = []) {
+  const inc = new Set(include.map(String));
+  const chosen = x => inc.has(String(x._id));
   const fees = (payment?.transactions || []).filter(t => (t.type || 'Fee') === 'Fee')
     .sort((a, b) => new Date(a.paidAt || a.createdAt || 0) - new Date(b.paidAt || b.createdAt || 0));
   const counted = fees.filter(t => COUNTED.includes(t.verificationStatus || 'not_required'));
@@ -89,6 +107,7 @@ async function statementOf(student, include = []) {
     return {
       _id: d._id, name: d.name || '', requestType: d.requestType || 'Soft Copy', status: d.status || '',
       chargeFee, paid: docPaid, due: r2(Math.max(0, chargeFee - docPaid)),
+      payments: [...verified.map(p => line(p)), ...takenDoc.map(p => line(p, false))].sort(byPaidAt),   // what counts as paid
       unverifiedIncluded: sum(takenDoc),
       pending: sum(leftDoc), pendingPayments: leftDoc.map(p => line(p, false)).sort(byPaidAt),
     };
@@ -119,7 +138,7 @@ exports.statement = asyncHandler(async (req, res) => {
     statementOf(student),
     StudentBill.find({ student: student._id }).select('billNo grandDue course.due docDue unverifiedIncluded createdAt createdBy query note')
       .populate('createdBy', 'name').sort('-createdAt').limit(30).lean(),
-    // a student can have several open payment queries
+    // the open payment query (one per student; a newer bill is attached to it). Older data may have more than one.
     PaymentQuery.find({ student: student._id, status: 'Open' }).select('message createdAt raisedBy bill')
       .populate('raisedBy', 'name').populate('bill', 'billNo grandDue createdAt').sort('-createdAt').lean(),
   ]);
@@ -183,3 +202,4 @@ exports.getBill = asyncHandler(async (req, res) => {
 });
 
 exports.statementOf = statementOf;
+exports.statementsOf = statementsOf;
