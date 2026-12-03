@@ -83,6 +83,8 @@ const studentSchema = new mongoose.Schema({
   universityCancelNote:  { type: String, trim: true },
   // the date it reached the Accountants' "Cancel These Admissions" tab when they were told, so they are told once
   uniCancelNotifiedFor:  { type: Date },
+  // Inventory Pending List: the marksheets this student will not have (name keys, e.g. Year Four of a 3-year course)
+  inventoryNotNeeded: { type: [String], default: undefined },
 
   // Notes for rejection / changes
   rejectionReason:    { type: String, trim: true },

@@ -203,6 +203,8 @@ router.get  ('/new-inventory/students/:id',       protect, requireRole('Admin','
 router.post ('/new-inventory/students/:id/items', protect, requireRole('Admin','Accountant','Counselor','Inventory'), newInvC.addItem);
 router.patch('/new-inventory/items/:itemId/centre', protect, requireRole('Admin','Inventory'), newInvC.setCentreState);
 router.patch('/new-inventory/items/:itemId/details', protect, requireRole('Admin','Accountant','Counselor','Inventory'), newInvC.updateDetails);   // packet number / received date
+router.get  ('/new-inventory/pending',           protect, requireRole('Admin','Inventory'), newInvC.pendingList);   // Inventory Pending List
+router.post ('/new-inventory/pending/:id/not-needed', protect, requireRole('Admin','Inventory'), newInvC.setNotNeeded);
 router.get  ('/new-inventory/check-pending',      protect, requireRole('Admin','Inventory'), newInvC.checkPending);
 router.post ('/new-inventory/correction-checked', protect, requireRole('Admin','Inventory'), newInvC.correctionChecked);
 // ── DOCUMENTS ────────────────────────────────────────────────

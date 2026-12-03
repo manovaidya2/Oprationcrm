@@ -19,6 +19,7 @@ const RequestMarksheetsPage = lazy(() => import('@/pages/RequestMarksheetsPage')
 const RequestMarksheetRecordPage = lazy(() => import('@/pages/RequestMarksheetRecordPage'));
 const PaymentQueriesPage   = lazy(() => import('@/pages/PaymentQueriesPage'));
 const NewInventoryStudentPage = lazy(() => import('@/pages/NewInventoryStudentPage'));
+const InventoryPendingPage = lazy(() => import('@/pages/InventoryPendingPage'));
 const StudentsPage         = lazy(() => import('@/pages/StudentsPage'));
 const CentersPage          = lazy(() => import('@/pages/CentersPage'));
 const SettingsPage              = lazy(() => import('@/pages/SettingsPage'));
@@ -63,7 +64,7 @@ const ROLE_ALLOWED = {
   Accountant: ['/admission-timeline', '/accountant','/students', '/students/', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
-  Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/chat'],
+  Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
   PaymentCoordinator: ['/payment-coordinator', '/payment-due-timeline', '/center', '/students', '/students/', '/new-inventory', '/chat'],
   Payment:    ['/payment-desk', '/chat'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
@@ -120,6 +121,7 @@ export default function App() {
           <Route path="payment-queries"     element={<W><PaymentQueriesPage /></W>} />
           <Route path="new-inventory"       element={<W><NewInventoryPage /></W>} />
           <Route path="new-inventory/:studentId" element={<W><NewInventoryStudentPage /></W>} />
+          <Route path="inventory-pending"    element={<W><InventoryPendingPage /></W>} />
           {/* Admin / Counselor shared */}
           <Route path="students"            element={<W><StudentsPage /></W>} />
           <Route path="centers"             element={<W><CentersPage /></W>} />

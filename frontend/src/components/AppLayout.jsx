@@ -5,7 +5,7 @@ import {
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
   CalendarClock, Check, FileSpreadsheet, FileText, Landmark, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning, Table2,
+  ScrollText, MessageSquareWarning, Table2, ListChecks,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -26,6 +26,7 @@ const NAV_CONFIG = {
     { to: '/students',     label: 'Students',     icon: GraduationCap },
     { to: '/centers',      label: 'Centers',      icon: Building2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
+    { to: '/inventory-pending', label: 'Inventory Pending List', icon: ListChecks },
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
     { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
@@ -97,6 +98,7 @@ const NAV_CONFIG = {
     { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
+    { to: '/inventory-pending', label: 'Inventory Pending List', icon: ListChecks },
     { to: '/students', label: 'Students', icon: GraduationCap },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
   ],

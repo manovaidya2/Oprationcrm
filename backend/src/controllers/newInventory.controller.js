@@ -8,6 +8,8 @@ const InventoryDocument = require('../models/InventoryDocument');
 const StudentDoc = require('../models/StudentDocument');
 const { audit, notifyCounselors, notifyRole } = require('../utils/helpers');
 const { movedToOther } = require('../utils/docSection');   // Duplicate Marksheet / transcripts: Other documents
+const Center = require('../models/Center');
+const { timelineFrom, firstSubmittedAt } = require('../utils/admissionTimeline');   // the Inventory Pending List: students before the start
 
 const SECTIONS = ['Marksheet', 'Other'];
 // where a document is: 'office' (held here), 'sent' (couriered to the centre), 'received' (the centre has it)
@@ -140,6 +142,119 @@ exports.students = asyncHandler(async (req, res) => {
     total, page, pages: Math.ceil(total / limit) || 1,
     ...(matchedTotal ? { matchedTotal } : {}),
   });
+});
+
+// ── Inventory Pending List ──
+// Old students — enrolled, first submitted before the timeline start (1 Nov 2026), or added without a submission before
+// it — and their marksheets: each of the usual marksheets is Done (in the New Inventory), Pending (not added yet) or
+// Not needed (marked by the Inventory team, e.g. Year Four of a 3-year course). A student is on the list while a
+// marksheet is pending, and leaves it when every one is done or not needed. (Other documents are not counted.)
+const PENDING_COLUMNS = ['Marksheet Year One', 'Marksheet Year Two', 'Marksheet Year Three', 'Marksheet Year Four', 'Marksheet Year Five', 'Consolidated Marksheet', 'Final Marksheet'];
+const COLUMN_KEYS = PENDING_COLUMNS.map(n => InventoryDocument.nameKeyOf(n));
+const placeOfItem = i => (i.correctionSentAt ? 'correction' : i.centreReceivedAt ? 'received' : i.sentToCentreAt ? 'sent' : i.correctionCheckPending ? 'check' : 'office');
+
+function oldEnrolledFilter() {
+  const from = timelineFrom();
+  return { $and: [
+    { applicationStatus: 'Enrolled', enrollmentNumber: { $exists: true, $ne: '' } },
+    { $or: [
+      { statusHistory: { $elemMatch: { status: 'Submitted', at: { $lt: from } } } },   // a submission before the start = the first one was
+      { 'statusHistory.status': { $ne: 'Submitted' }, createdAt: { $lt: from } },
+    ] },
+  ] };
+}
+
+// every old student (matching the filter) with the state of each marksheet
+async function pendingRows(extra = []) {
+  const students = await Student.find({ $and: [oldEnrolledFilter(), ...extra] })
+    .select('name enrollmentNumber courseName courseYear center university counselor statusHistory createdAt inventoryNotNeeded')
+    .populate('center', 'name city').populate('university', 'name shortName').populate('counselor', 'name')
+    .sort({ name: 1 }).lean();
+  const items = await InventoryDocument.find({ student: { $in: students.map(st => st._id) }, section: 'Marksheet' })
+    .select('student name nameKey receivedAt createdAt correctionCheckPending correctionSentAt sentToCentreAt centreReceivedAt').lean();
+  const itemsBy = new Map();
+  items.forEach(i => { const k = String(i.student); if (!itemsBy.has(k)) itemsBy.set(k, []); itemsBy.get(k).push(i); });
+  return students.map(({ statusHistory, createdAt, inventoryNotNeeded, ...st }) => {
+    const held = itemsBy.get(String(st._id)) || [];
+    const heldOf = new Map(held.map(i => [i.nameKey, i]));
+    const notNeeded = new Set(inventoryNotNeeded || []);
+    const marksheets = PENDING_COLUMNS.map((name, idx) => {
+      const item = heldOf.get(COLUMN_KEYS[idx]);
+      if (item) return { name, state: 'done', place: placeOfItem(item), at: item.receivedAt || item.createdAt };
+      return { name, state: notNeeded.has(COLUMN_KEYS[idx]) ? 'not_needed' : 'pending' };
+    });
+    // marksheets held under another name (e.g. semester-wise): shown as done too
+    const others = held.filter(i => !COLUMN_KEYS.includes(i.nameKey)).map(i => ({ name: i.name, place: placeOfItem(i) }));
+    return {
+      ...st, submittedAt: firstSubmittedAt({ statusHistory }) || createdAt, marksheets, others,
+      done: marksheets.filter(m => m.state === 'done').length + others.length,
+      pending: marksheets.filter(m => m.state === 'pending').length,
+    };
+  });
+}
+
+// GET /api/new-inventory/pending?search=&centerId=&page=&limit=
+exports.pendingList = asyncHandler(async (req, res) => {
+  const extra = [];
+  if (isId(req.query.centerId)) extra.push({ center: req.query.centerId });
+  const q = String(req.query.search || '').trim();
+  if (q) {
+    const re = new RegExp(escapeRegex(q), 'i');
+    extra.push({ $or: [{ name: re }, { enrollmentNumber: re }] });
+  }
+  const [rows, everyone] = await Promise.all([pendingRows(extra), extra.length ? pendingRows() : null]);
+  const all = everyone || rows;
+  const listed = rows.filter(r => r.pending > 0);
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+  const centreCount = new Map();
+  all.filter(r => r.pending > 0).forEach(r => {
+    const k = String(r.center?._id || '');
+    if (!k) return;
+    const c = centreCount.get(k) || { _id: r.center._id, name: r.center.name, city: r.center.city || '', count: 0 };
+    c.count += 1; centreCount.set(k, c);
+  });
+  res.json({
+    columns: PENDING_COLUMNS,
+    students: listed.slice((page - 1) * limit, page * limit),
+    total: listed.length, page, pages: Math.ceil(listed.length / limit) || 1,
+    counts: {
+      students: all.filter(r => r.pending > 0).length,                 // students with a marksheet pending
+      done: all.filter(r => r.pending === 0).length,                     // students with nothing pending
+      marksheetsPending: all.reduce((n, r) => n + r.pending, 0),
+      marksheetsDone: all.reduce((n, r) => n + r.done, 0),
+    },
+    centres: [...centreCount.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    from: timelineFrom(),
+  });
+});
+
+// POST /api/new-inventory/pending/:id/not-needed { name, notNeeded } — a marksheet this student will not have (or back
+// to pending); { rest: true } — every marksheet still pending
+exports.setNotNeeded = asyncHandler(async (req, res) => {
+  if (!isId(req.params.id)) throw fail(404, 'Student not found');
+  const s = await Student.findOne({ _id: req.params.id, ...oldEnrolledFilter() }).select('name').lean();
+  if (!s) throw fail(404, 'Not on the Inventory Pending List');
+  const [row] = await pendingRows([{ _id: s._id }]);
+  let keys;
+  if (req.body.rest === true) {
+    keys = row.marksheets.filter(m => m.state === 'pending').map(m => InventoryDocument.nameKeyOf(m.name));
+    if (!keys.length) throw fail(400, 'Nothing pending');
+    await Student.updateOne({ _id: s._id }, { $addToSet: { inventoryNotNeeded: { $each: keys } } }, { timestamps: false });
+  } else {
+    const cell = row.marksheets.find(m => InventoryDocument.nameKeyOf(m.name) === InventoryDocument.nameKeyOf(req.body.name));
+    if (!cell) throw fail(400, 'Not one of the marksheets on this list');
+    if (cell.state === 'done') throw fail(400, `${cell.name} is already in the New Inventory`);
+    const notNeeded = req.body.notNeeded !== false;
+    if ((cell.state === 'not_needed') === notNeeded) throw fail(400, 'Nothing changed');
+    keys = [InventoryDocument.nameKeyOf(cell.name)];
+    await Student.updateOne({ _id: s._id }, notNeeded ? { $addToSet: { inventoryNotNeeded: keys[0] } } : { $pull: { inventoryNotNeeded: keys[0] } }, { timestamps: false });
+  }
+  const names = PENDING_COLUMNS.filter(n => keys.includes(InventoryDocument.nameKeyOf(n)));
+  await audit('inventory_not_needed', 'Student', s._id, req.user, { names, notNeeded: req.body.notNeeded !== false },
+    `${s.name}: ${names.join(', ')} — ${req.body.notNeeded === false ? 'back to pending' : 'not needed'} (Inventory Pending List)`);
+  const [after] = await pendingRows([{ _id: s._id }]);
+  res.json(after);
 });
 
 // GET /api/new-inventory/students/:id — the student and every document held for them

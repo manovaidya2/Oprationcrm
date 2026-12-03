@@ -244,6 +244,10 @@ export const newInventoryApi = {
   // marksheets added straight to the inventory, waiting for Dispatch's correction check / checked { ids }
   checkPending: () => request('/new-inventory/check-pending'),
   correctionChecked: (data) => request('/new-inventory/correction-checked', { method: 'POST', body: JSON.stringify(data) }),
+  // Inventory Pending List: old students with nothing in the New Inventory yet
+  pending: (params = {}) => request(`/new-inventory/pending?${new URLSearchParams(params)}`),
+  // a marksheet the student will not have ({ name, notNeeded }) — or { rest: true }: every one still pending
+  setNotNeeded: (id, data) => request(`/new-inventory/pending/${id}/not-needed`, { method: 'POST', body: JSON.stringify(data) }),
 };
 
 // A counselor's marksheet requests straight to the Inventory team (enrolled students with part of the fee paid)
