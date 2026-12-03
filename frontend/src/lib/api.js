@@ -281,7 +281,9 @@ export const chatApi = {
   deleteChat:    (id)          => request(`/chat/conversations/${id}`, { method: 'DELETE' }),
   createTicket:  (data)        => request('/chat/tickets', { method: 'POST', body: JSON.stringify(data) }),
   messages:      (id)          => request(`/chat/conversations/${id}/messages`),
-  sendMessage:   (id, body)    => request(`/chat/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
+  sendMessage:   (id, body)    => request(`/chat/conversations/${id}/messages`, { method: 'POST', body: body instanceof FormData ? body : JSON.stringify({ body }) }),   // text, or FormData (body, files, meta, billKind, billId)
+  bills:         (search = '') => request(`/chat/bills?${new URLSearchParams(search ? { search } : {})}`),   // bills this login can attach
+  messageBill:   (messageId)   => request(`/chat/messages/${messageId}/bill`),   // a bill shared in a chat, to open
   updateTicket:  (id, status, data = {})  => request(`/chat/tickets/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...data }) }),
 };
 

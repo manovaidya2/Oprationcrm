@@ -16,6 +16,17 @@ app.use(express.json({ limit: '5mb' }));
 app.use(morgan('dev'));
 
 // Static uploads
+// chat files: a gzipped one (e.g. a PDF stored as .pdf.gz) is sent with Content-Encoding: gzip and its own type, so
+// the browser opens the normal file; no byte ranges for these (they would be ranges of the gzipped bytes)
+app.use('/uploads/chat', express.static(path.join(__dirname, '../uploads/chat'), {
+  acceptRanges: false,
+  setHeaders: (res, filePath) => {
+    if (!filePath.endsWith('.gz')) return;
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Type', express.static.mime.lookup(filePath.slice(0, -3)) || 'application/octet-stream');
+    res.setHeader('Vary', 'Accept-Encoding');
+  },
+}));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // Health check

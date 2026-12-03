@@ -16,6 +16,14 @@ const misc    = require('../controllers/misc.controller');
 const uniC    = require('../controllers/university.controller');
 const payAccC = require('../controllers/paymentaccount.controller');
 const chatC   = require('../controllers/chat.controller');
+const { chatUpload, MAX_FILES: CHAT_MAX_FILES } = require('../utils/chatFiles');
+// chat files: a clear message when a file is too big or there are too many
+const chatFiles = (req, res, next) => chatUpload.array('files', CHAT_MAX_FILES)(req, res, err => {
+  if (!err) return next();
+  if (err.code === 'LIMIT_FILE_SIZE') return next(Object.assign(new Error('A file is too big — at most 25 MB'), { status: 400 }));
+  if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return next(Object.assign(new Error(`At most ${CHAT_MAX_FILES} files at a time`), { status: 400 }));
+  return next(Object.assign(err, { status: err.status || 400 }));
+});
 const accountLedgerC = require('../controllers/accountLedger.controller');
 const newInvC = require('../controllers/newInventory.controller');
 const marksheetReqC = require('../controllers/marksheetRequest.controller');
@@ -57,7 +65,9 @@ router.post  ('/chat/conversations',                 protect, chatC.blockUnivers
 router.delete('/chat/conversations/:id',             protect, chatC.blockUniversity, chatC.removeInternal);
 router.post  ('/chat/tickets',                       protect, chatC.blockUniversity, requireRole('Center'), chatC.createTicket);
 router.get   ('/chat/conversations/:id/messages',    protect, chatC.blockUniversity, chatC.messages);
-router.post  ('/chat/conversations/:id/messages',    protect, chatC.blockUniversity, chatC.sendMessage);
+router.post  ('/chat/conversations/:id/messages',    protect, chatC.blockUniversity, chatFiles, chatC.sendMessage);   // text, photos / audio / PDF, a bill
+router.get   ('/chat/bills',                         protect, chatC.blockUniversity, chatC.bills);         // bills this login can attach
+router.get   ('/chat/messages/:id/bill',             protect, chatC.blockUniversity, chatC.messageBill);   // a bill shared in a chat
 router.patch ('/chat/tickets/:id/status',            protect, chatC.blockUniversity, chatC.updateTicketStatus);
 
 // ── UNIVERSITIES ──────────────────────────────────────────────

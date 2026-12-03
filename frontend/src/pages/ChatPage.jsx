@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2, LifeBuoy, Loader2, MessageSquare, Plus, Search, Send, Users,
-  Trash2, Palette,
+  Trash2, Palette, Paperclip, Mic, Square, Receipt, X, FileText,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +15,8 @@ import { authApi, chatApi, studentsApi } from '@/lib/api';
 import { AVATAR_OPTIONS, avatarForSeed } from '@/lib/avatarOptions';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
+import { compressImage, fmtSize } from '@/lib/compress';
+import { MessageAttachments, MessageBill, BillPicker } from '@/components/ChatAttachments';
 
 const STATUS_TONE = {
   Open: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -28,8 +30,17 @@ function fmtTime(v) {
 }
 
 function avatarSeed(user) {
-  return String(user?.avatarSeed || user?._id || user?.id || user?.email || user?.name || 'user');
+  return String(user?.avatarSeed || user?._id || user?.id || user?.name || 'user');
 }
+
+// files that can be sent: photos (made smaller first), audio, PDF — at most 5 at a time, 25 MB each
+const MAX_FILES = 5;
+const MAX_BYTES = 25 * 1024 * 1024;
+const kindOfFile = file => (/^image\/(jpeg|png|webp|gif)$/i.test(file.type) ? 'image'
+  : /^audio\//i.test(file.type) || /\.(mp3|m4a|aac|ogg|oga|opus|webm|weba|wav)$/i.test(file.name) ? 'audio'
+  : file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'pdf' : null);
+// who can attach a bill (the bills of their students / centres)
+const BILL_ROLES = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'];
 
 function Avatar({ user, size = 'h-8 w-8' }) {
   const avatar = avatarForSeed(avatarSeed(user));
@@ -102,6 +113,15 @@ export default function ChatPage() {
   const [chatForm, setChatForm] = useState({ title: '', participantIds: [] });
   const [ticketForm, setTicketForm] = useState({ subject: '', priority: 'Normal', studentId: '', message: '' });
   const bottomRef = useRef(null);
+  // what goes with the next message: files (photos already made smaller) and a bill
+  const [pending, setPending] = useState([]);       // [{ key, file, kind, originalSize, width, height, duration, preview }]
+  const [pendingBill, setPendingBill] = useState(null);
+  const [billPickerOpen, setBillPickerOpen] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [recSecs, setRecSecs] = useState(null);      // a voice note being recorded: its seconds so far
+  const recRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const loadConversations = useCallback(async () => {
     const rows = await chatApi.conversations();
@@ -214,21 +234,88 @@ export default function ChatPage() {
     }
   }
 
+  // add files to the next message: a photo is made smaller first (see lib/compress.js)
+  async function addFiles(list) {
+    const files = Array.from(list || []);
+    if (!files.length) return;
+    if (pending.length + files.length > MAX_FILES) return toast.error(`At most ${MAX_FILES} files in one message`);
+    setPreparing(true);
+    try {
+      const out = [];
+      for (const file of files) {
+        const kind = kindOfFile(file);
+        if (!kind) { toast.error(`${file.name}: only photos, audio and PDF files can be sent`); continue; }
+        const done = kind === 'image' ? await compressImage(file) : { file, originalSize: file.size };
+        if (done.file.size > MAX_BYTES) { toast.error(`${file.name} is too big — at most 25 MB`); continue; }
+        out.push({ key: `${Date.now()}-${Math.random()}`, kind, ...done, preview: kind === 'image' ? URL.createObjectURL(done.file) : '' });
+      }
+      setPending(prev => [...prev, ...out]);
+    } finally { setPreparing(false); }
+  }
+  function removePending(key) {
+    setPending(prev => { const p = prev.find(x => x.key === key); if (p?.preview) URL.revokeObjectURL(p.preview); return prev.filter(x => x.key !== key); });
+  }
+
+  // a voice note, recorded small (Opus, about 24 kbit/s)
+  async function startRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast.error('Recording is not supported in this browser');
+    if (pending.length >= MAX_FILES) return toast.error(`At most ${MAX_FILES} files in one message`);
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast.error('Allow the microphone to record a voice note'); }
+    const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 24000 });
+    const chunks = [];
+    const startedAt = Date.now();
+    rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(recRef.current?.timer);
+      recRef.current = null;
+      setRecSecs(null);
+      if (rec.cancelled || !chunks.length) return;
+      const blobType = (rec.mimeType || type || 'audio/webm').split(';')[0];
+      const ext = blobType.includes('ogg') ? 'ogg' : blobType.includes('mp4') ? 'm4a' : 'webm';
+      const file = new File(chunks, `voice-note-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.${ext}`, { type: blobType });
+      setPending(prev => [...prev, { key: `${Date.now()}`, kind: 'audio', file, originalSize: file.size, duration: Math.round((Date.now() - startedAt) / 1000), preview: '' }]);
+    };
+    rec.start();
+    recRef.current = { rec, timer: setInterval(() => setRecSecs(Math.round((Date.now() - startedAt) / 1000)), 500) };
+    setRecSecs(0);
+  }
+  function stopRecording(cancel = false) {
+    const r = recRef.current?.rec;
+    if (!r) return;
+    r.cancelled = cancel;
+    r.stop();
+  }
+
   async function sendMessage() {
-    if (!activeId || !message.trim()) return;
+    if (!activeId || sending || recSecs !== null) return;
+    const body = message.trim();
+    if (!body && !pending.length && !pendingBill) return;
     const current = conversations.find(c => c._id === activeId);
     if (current?.kind === 'ticket' && current.ticket?.status === 'Open' && isCenter) return toast.error('Counselor must accept this ticket before chat starts');
     if (current?.kind === 'ticket' && current.ticket?.status === 'Closed') return toast.error('Ticket is closed');
-    const body = message.trim();
-    setMessage('');
+    setSending(true);
     try {
-      const saved = await chatApi.sendMessage(activeId, body);
+      let payload = body;
+      if (pending.length || pendingBill) {
+        payload = new FormData();
+        payload.append('body', body);
+        pending.forEach(p => payload.append('files', p.file, p.file.name));
+        payload.append('meta', JSON.stringify(pending.map(p => ({ originalSize: p.originalSize, width: p.width, height: p.height, duration: p.duration }))));
+        if (pendingBill) { payload.append('billKind', pendingBill.kind); payload.append('billId', pendingBill.ref); }
+      }
+      const saved = await chatApi.sendMessage(activeId, payload);
       setMessages(prev => [...prev, saved]);
+      setMessage('');
+      pending.forEach(p => p.preview && URL.revokeObjectURL(p.preview));
+      setPending([]);
+      setPendingBill(null);
       loadConversations().catch(() => {});
     } catch (e) {
-      setMessage(body);
       toast.error(e.message);
-    }
+    } finally { setSending(false); }
   }
 
   function openStatusDialog(status) {
@@ -502,7 +589,9 @@ export default function ChatPage() {
                         <div className={cn('text-[11px] mb-1', mine ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
                           {m.sender?.name || 'User'} - {m.sender?.role || ''} - {fmtTime(m.createdAt)}
                         </div>
-                        <div className="whitespace-pre-wrap text-sm leading-relaxed">{m.body}</div>
+                        {m.body && <div className="whitespace-pre-wrap text-sm leading-relaxed">{m.body}</div>}
+                        <MessageAttachments attachments={m.attachments} mine={mine}/>
+                        <MessageBill message={m} mine={mine}/>
                       </div>
                       {mine && <Avatar user={m.sender || user} size="h-8 w-8" />}
                     </div>
@@ -512,7 +601,52 @@ export default function ChatPage() {
               </div>
 
               <div className="border-t p-3">
+                {(pending.length > 0 || pendingBill || preparing) && !chatLocked && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {pending.map(p => (
+                      <div key={p.key} className="flex items-center gap-2 rounded-lg border bg-muted/40 py-1 pl-1 pr-2 text-xs">
+                        {p.kind === 'image'
+                          ? <img src={p.preview} alt="" className="h-10 w-10 rounded object-cover"/>
+                          : <span className="flex h-10 w-10 items-center justify-center rounded bg-white">{p.kind === 'audio' ? <Mic className="h-4 w-4 text-indigo-600"/> : <FileText className="h-4 w-4 text-red-600"/>}</span>}
+                        <span className="max-w-[160px]">
+                          <span className="block truncate font-medium">{p.kind === 'audio' && p.duration ? `Voice note · ${p.duration}s` : p.file.name}</span>
+                          <span className="block text-muted-foreground">
+                            {p.originalSize > p.file.size ? <>{fmtSize(p.originalSize)} → <b className="text-emerald-700">{fmtSize(p.file.size)}</b></> : fmtSize(p.file.size)}
+                          </span>
+                        </span>
+                        <button type="button" aria-label="Remove" onClick={() => removePending(p.key)} className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-foreground"><X className="h-3.5 w-3.5"/></button>
+                      </div>
+                    ))}
+                    {pendingBill && (
+                      <div className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 py-1 pl-2 pr-2 text-xs">
+                        <Receipt className="h-4 w-4 text-indigo-600"/>
+                        <span><b>{pendingBill.billNo}</b> · {pendingBill.title}</span>
+                        <button type="button" aria-label="Remove bill" onClick={() => setPendingBill(null)} className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-foreground"><X className="h-3.5 w-3.5"/></button>
+                      </div>
+                    )}
+                    {preparing && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Making the photo smaller…</span>}
+                  </div>
+                )}
+                {recSecs !== null && (
+                  <div className="mb-2 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600"/>Recording… {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, '0')}
+                    <Button size="sm" className="ml-auto h-8 bg-red-600 hover:bg-red-700" onClick={() => stopRecording(false)}><Square className="mr-1 h-3.5 w-3.5"/>Stop</Button>
+                    <Button size="sm" variant="ghost" className="h-8" onClick={() => stopRecording(true)}>Cancel</Button>
+                  </div>
+                )}
+                <input ref={fileInputRef} type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/gif,audio/*,application/pdf,.pdf,.mp3,.m4a,.ogg,.opus,.wav"
+                  onChange={e => { addFiles(e.target.files); e.target.value = ''; }}/>
                 <div className="flex gap-2">
+                  <div className="flex flex-col justify-end gap-1">
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9" title="Attach a photo, audio or PDF" aria-label="Attach a file"
+                      disabled={chatLocked || preparing || recSecs !== null} onClick={() => fileInputRef.current?.click()}><Paperclip className="h-4 w-4"/></Button>
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9" title="Record a voice note" aria-label="Record a voice note"
+                      disabled={chatLocked || recSecs !== null} onClick={startRecording}><Mic className="h-4 w-4"/></Button>
+                  </div>
+                  {BILL_ROLES.includes(user?.role) && (
+                    <Button type="button" variant="outline" size="icon" className="h-9 w-9 self-end" title="Attach a bill" aria-label="Attach a bill"
+                      disabled={chatLocked || recSecs !== null} onClick={() => setBillPickerOpen(true)}><Receipt className="h-4 w-4"/></Button>
+                  )}
                   <Textarea
                     rows={2}
                     value={message}
@@ -524,10 +658,11 @@ export default function ChatPage() {
                       }
                     }}
                     disabled={chatLocked}
-                    placeholder={ticketWaitingForAccept ? 'Waiting for counselor to accept...' : active.kind === 'ticket' && active.ticket?.status === 'Closed' ? 'Ticket is closed' : 'Type your message...'}
+                    onPaste={e => { const files = Array.from(e.clipboardData?.files || []); if (files.length) { e.preventDefault(); addFiles(files); } }}
+                    placeholder={ticketWaitingForAccept ? 'Waiting for counselor to accept...' : active.kind === 'ticket' && active.ticket?.status === 'Closed' ? 'Ticket is closed' : 'Type your message, or attach a photo, audio, PDF or bill...'}
                   />
-                  <Button onClick={sendMessage} disabled={!message.trim() || chatLocked} className="self-end">
-                    <Send className="h-4 w-4"/>
+                  <Button onClick={sendMessage} disabled={(!message.trim() && !pending.length && !pendingBill) || chatLocked || sending || preparing || recSecs !== null} className="self-end">
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}
                   </Button>
                 </div>
               </div>
@@ -535,6 +670,8 @@ export default function ChatPage() {
           )}
         </div>
       </div>
+
+      <BillPicker open={billPickerOpen} onClose={() => setBillPickerOpen(false)} onPick={b => { setPendingBill(b); setBillPickerOpen(false); }}/>
 
       <Dialog open={newChatOpen} onOpenChange={setNewChatOpen}>
         <DialogContent className="max-w-xl">
@@ -560,7 +697,7 @@ export default function ChatPage() {
                     <Avatar user={u} />
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium truncate">{u.name}</div>
-                      <div className="text-xs text-muted-foreground truncate">{u.role} - {u.email}</div>
+                      <div className="text-xs text-muted-foreground truncate">{u.role}</div>
                     </div>
                   </label>
                 ))}
