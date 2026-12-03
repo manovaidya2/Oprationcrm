@@ -189,15 +189,9 @@ function PaymentFields({ form, setForm, showAmount = true, showDate = true, show
           <p className="text-xs font-bold text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full bg-blue-500 inline-block"/>UPI Details
           </p>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <Label className="text-xs text-slate-500">UPI ID *</Label>
-              <Input value={form.upiId||''} onChange={e=>set('upiId',e.target.value)} placeholder="name@upi" className="mt-0.5 h-9 text-sm border-blue-200 bg-white"/>
-            </div>
-            <div>
-              <Label className="text-xs text-slate-500">UTR Number *</Label>
-              <Input value={form.utrRef||''} onChange={e=>set('utrRef',e.target.value)} placeholder="12-digit UTR" className="mt-0.5 h-9 text-sm border-blue-200 bg-white font-mono"/>
-            </div>
+          <div>
+            <Label className="text-xs text-slate-500">UTR Number *</Label>
+            <Input value={form.utrRef||''} onChange={e=>set('utrRef',e.target.value)} placeholder="12-digit UTR" className="mt-0.5 h-9 text-sm border-blue-200 bg-white font-mono"/>
           </div>
         </div>
       )}
@@ -1052,7 +1046,6 @@ function FeeSection({ studentId, appStatus, student }) {
     if(!tf.mode) return toast.error('Select payment mode');
     if(!tf.utrRef.trim()) return toast.error('UTR number is required');
     if (!tf.paymentScreenshot) return toast.error('Payment screenshot is required');
-    if(tf.mode==='UPI' && !tf.upiId.trim()) return toast.error('UPI ID is required');
     if(tf.mode==='Bank Transfer' && !tf.bankName.trim()) return toast.error('Bank name is required');
     if(tf.mode==='Bank Transfer' && !tf.accountHolder.trim()) return toast.error('Account holder name is required');
     setSaving(true);
@@ -1403,6 +1396,23 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
   const [editDf,setEditDf]=useState({section:'Other',pick:'',customName:'',chargeFee:'',note:'',requestType:'Soft Copy'});
   const [dfPay,setDfPay]=useState({...EMPTY_PF});
   const [docFile,setDocFile]=useState(null);
+  // Other documents: one or several, each with its charge — paid together (one payment, split by charge) or separately
+  const [otherCharges,setOtherCharges]=useState({});   // name -> charge
+  const [payTogether,setPayTogether]=useState(true);
+  const [sepPay,setSepPay]=useState({});               // name -> its own payment form
+  // the course fee: Other documents can be requested only once it is fully paid
+  const [fee,setFee]=useState(null);
+  const [feeTick,setFeeTick]=useState(0);
+  useEffect(()=>{
+    let off=false;
+    paymentsApi.get(studentId)
+      .then(p=>{ if(!off) setFee({ net:Number(p?.netFee||0), paid:Number(p?.paidAmount||0) }); })
+      .catch(()=>{ if(!off) setFee({ net:0, paid:0 }); });
+    return ()=>{ off=true; };
+  },[studentId,feeTick]);
+  useLiveRefresh(['payments'], ()=>setFeeTick(t=>t+1));
+  const feeDone = !!fee && fee.net > 0 && fee.paid >= fee.net;
+  const feeDue = fee ? Math.max(0, fee.net - fee.paid) : 0;
   const editDocFileRef=useRef();
   const [editDocFile,setEditDocFile]=useState(null);
 
@@ -1423,7 +1433,7 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
   const tabDocs = docs.filter(d => requestSection(d) === tab);
 
   function openAdd(){
-    setDf({...EMPTY_DF}); setDfPay({...EMPTY_PF});
+    setDf({...EMPTY_DF}); setDfPay({...EMPTY_PF}); setOtherCharges({}); setSepPay({}); setPayTogether(true);
     setDocFile(null); if(fileRef.current) fileRef.current.value='';
     setAddOpen(true);
   }
@@ -1431,20 +1441,60 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
   // Other documents are requested only together with their full payment — the whole charge (marksheets can be paid later)
   const paymentRequired = tab === 'Other';
   const hasPayAccounts = Object.values(accMap).some(a => a.isActive !== false);
-  function paymentProblem(){
-    const charge = Number(df.chargeFee) || 0, amount = Number(paymentRequired ? df.chargeFee : df.payAmount) || 0;
-    if(!(charge > 0)) return 'Enter the document charge';
-    if(!(amount > 0)) return 'Enter the amount paid';
-    if(amount > charge) return 'Amount paid is more than the charge';
-    if(amount < charge) return `Pay the full charge of ${fmt(charge)}`;
-    if(!dfPay.mode) return 'Select payment mode';
-    if(dfPay.mode==='UPI' && !dfPay.upiId.trim()) return 'UPI ID is required';
-    if(dfPay.mode==='Bank Transfer' && !dfPay.bankName.trim()) return 'Bank name is required';
-    if(dfPay.mode==='Bank Transfer' && !dfPay.accountHolder.trim()) return 'Account holder name is required';
-    if(!dfPay.utrRef.trim()) return 'UTR number is required';
-    if(hasPayAccounts && !dfPay.paidToAccount) return 'Select the account the payment was made to';
-    if(!(dfPay.paymentScreenshot instanceof File)) return 'Payment screenshot is required';
+  // the payment details of one payment form
+  function payFormProblem(form){
+    if(!form.mode) return 'Select payment mode';
+    if(form.mode==='Bank Transfer' && !form.bankName.trim()) return 'Bank name is required';
+    if(form.mode==='Bank Transfer' && !form.accountHolder.trim()) return 'Account holder name is required';
+    if(!form.utrRef.trim()) return 'UTR number is required';
+    if(hasPayAccounts && !form.paidToAccount) return 'Select the account the payment was made to';
+    if(!(form.paymentScreenshot instanceof File)) return 'Payment screenshot is required';
     return '';
+  }
+  const chargeOf = n => Number(otherCharges[n]) || 0;
+  const otherTotal = df.names.reduce((sum, n) => sum + chargeOf(n), 0);
+  const together = payTogether || df.names.length === 1;
+  const sepFormOf = n => sepPay[n] || {...EMPTY_PF};
+  function otherProblem(){
+    if(!df.names.length) return 'Choose the documents';
+    const noCharge = df.names.find(n => !(chargeOf(n) > 0));
+    if(noCharge) return `Enter the charge for ${noCharge}`;
+    if(together) return payFormProblem(dfPay);
+    for(const n of df.names){ const p = payFormProblem(sepFormOf(n)); if(p) return `${n}: ${p}`; }
+    const utrs = df.names.map(n => sepFormOf(n).utrRef.trim().toUpperCase());
+    if(new Set(utrs).size !== utrs.length) return 'Each document needs its own UTR — or choose "Pay together" for one payment';
+    return '';
+  }
+
+  // other documents: one or several in one go, each with its charge and the payment (together, split by charge — or each its own)
+  async function addOtherBatch(){
+    const problem = otherProblem();
+    if(problem) return toast.error(problem);
+    setSaving(true);
+    try{
+      const fields = p => ({ mode:p.mode, utrRef:p.utrRef.trim(), upiId:p.upiId, bankName:p.bankName, accountHolder:p.accountHolder,
+        accountNumber:p.accountNumber, ifscCode:p.ifscCode, paidAt:p.paidAt, paidToAccount:p.paidToAccount, note:p.note });
+      const fd=new FormData();
+      fd.append('studentId',studentId); fd.append('requestType',df.requestType||'Soft Copy'); fd.append('note',df.note||'');
+      fd.append('payTogether', together ? 'true' : 'false');
+      if(isCounselorSwitch) fd.append('actingAsCenter','true');
+      fd.append('items', JSON.stringify(df.names.map(n => ({ name:n, chargeFee:chargeOf(n), ...(together ? {} : { payment: fields(sepFormOf(n)) }) }))));
+      if(together){
+        fd.append('paymentAmount',otherTotal);
+        fd.append('paymentMode',dfPay.mode); fd.append('paymentUpiId',dfPay.upiId||''); fd.append('paymentUtrRef',dfPay.utrRef.trim());
+        fd.append('paymentBankName',dfPay.bankName||''); fd.append('paymentAccountHolder',dfPay.accountHolder||'');
+        fd.append('paymentAccountNumber',dfPay.accountNumber||''); fd.append('paymentIfscCode',dfPay.ifscCode||'');
+        fd.append('paymentDate',dfPay.paidAt||''); fd.append('paymentPaidToAccount',dfPay.paidToAccount||''); fd.append('paymentNote',dfPay.note||'');
+        fd.append('paymentScreenshot',dfPay.paymentScreenshot);
+      } else {
+        df.names.forEach((n, i) => fd.append(`screenshot_${i}`, sepFormOf(n).paymentScreenshot));
+      }
+      const r = await docsApi.createOtherBatch(fd);
+      toast.success(r.created.length === 1 ? 'Document request submitted' : `${r.created.length} document requests submitted`,
+        r.paymentGroup ? { description: `One payment of ${fmt(r.total)} split across them by charge` } : undefined);
+      setAddOpen(false); setDf({...EMPTY_DF}); setDfPay({...EMPTY_PF}); setOtherCharges({}); setSepPay({});
+      load();
+    } catch(e){toast.error(e.message);} finally{setSaving(false);}
   }
 
   // marksheets: one or several in one go (no charge, no payment) — one request each
@@ -1473,10 +1523,11 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
 
   async function addDoc(){
     if(tab === 'Marksheet') return addMarksheets();
+    if(tab === 'Other') return addOtherBatch();
     const name = requestNameOf(df);
     if(!name) return toast.error(df.pick === OTHER_NAME ? `Type the ${activeTab.noun} name` : `Choose a ${activeTab.noun}`);
     if(Number(df.chargeFee) < 0) return toast.error('Charge cannot be negative');
-    if(paymentRequired){ const problem = paymentProblem(); if(problem) return toast.error(problem); }
+    if(paymentRequired){ const problem = payFormProblem(dfPay); if(problem) return toast.error(problem); }
     const payAmount = paymentRequired ? df.chargeFee : df.payAmount;   // other documents: the whole charge
     setSaving(true);
     try{
@@ -1514,7 +1565,6 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
     if(!pf.amount||Number(pf.amount)<=0) return toast.error('Enter valid amount');
     if(!pf.mode) return toast.error('Select payment mode');
     if(!pf.utrRef.trim()) return toast.error('UTR number is required');
-    if(pf.mode==='UPI' && !pf.upiId.trim()) return toast.error('UPI ID is required');
     if(pf.mode==='Bank Transfer' && !pf.bankName.trim()) return toast.error('Bank name is required');
     if(pf.mode==='Bank Transfer' && !pf.accountHolder.trim()) return toast.error('Account holder name is required');
     if(!pf.paymentScreenshot) return toast.error('Payment screenshot is required');
@@ -1646,7 +1696,10 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
         {isEnrolled && !isCancelled && tab === 'Marksheet' && !canRequestMarksheet && (
           <span className="text-xs text-slate-500">Marksheets are requested by the counselor</span>
         )}
-        {isEnrolled && !isCancelled && (tab !== 'Marksheet' || canRequestMarksheet) &&(
+        {isEnrolled && !isCancelled && tab === 'Other' && fee && !feeDone && (
+          <span className="text-xs font-medium text-amber-700">Opens once the course fee is fully paid</span>
+        )}
+        {isEnrolled && !isCancelled && (tab !== 'Marksheet' || canRequestMarksheet) && (tab !== 'Other' || feeDone) &&(
           <Button size="sm" onClick={openAdd} className="bg-indigo-600 hover:bg-indigo-700 h-8 text-xs">
             <Plus className="h-3.5 w-3.5 mr-1.5"/>{tab === 'Marksheet' ? 'Request Marksheet' : 'Request Document'}
           </Button>
@@ -1662,6 +1715,14 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
         <div className="flex items-center gap-2.5 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
           <AlertTriangle className="h-4 w-4 flex-shrink-0"/>
           Document requests available after enrollment.
+        </div>
+      )}
+      {!isCancelled && isEnrolled && tab === 'Other' && fee && !feeDone && (
+        <div className="flex items-center gap-2.5 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0"/>
+          {fee.net > 0
+            ? <>Other documents can be requested once the course fee is fully paid — <b>{fmt(feeDue)}</b> is still due. Payments waiting for verification count once verified.</>
+            : <>Other documents can be requested once the course fee is set and fully paid.</>}
         </div>
       )}
 
@@ -1839,16 +1900,17 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
 
       {/* Add Doc Dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle className="text-slate-800">{tab === 'Marksheet' ? 'Request Marksheet' : 'Request Document'}</DialogTitle></DialogHeader>
+        <DialogContent className={`${tab === 'Other' && !together ? 'max-w-2xl' : 'max-w-lg'} max-h-[90vh] overflow-y-auto`}>
+          <DialogHeader><DialogTitle className="text-slate-800">{tab === 'Marksheet' ? 'Request Marksheet' : 'Request Documents'}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             {tab === 'Marksheet' ? (
               <DocNamesPicker section="Marksheet" selected={df.names} onChange={names=>setDf(p=>({...p,names}))}
                 taken={new Map(tabDocs.filter(d => !REQUEST_DONE.includes(d.status)).map(d => [docKeyOf(d.name), 'requested']))}/>
             ) : (
-              <DocNameField section={tab} value={df} onChange={patch=>setDf(p=>({...p,...patch}))}/>
+              <DocNamesPicker section="Other" selected={df.names} onChange={names=>setDf(p=>({...p,names}))}
+                taken={new Map(tabDocs.filter(d => !REQUEST_DONE.includes(d.status)).map(d => [docKeyOf(d.name), 'requested']))}/>
             )}
-            <div className={`grid grid-cols-1 gap-3 ${tab === 'Marksheet' ? '' : 'sm:grid-cols-2'}`}>
+            <div className="grid grid-cols-1 gap-3">
               <div>
                 <Label className="text-xs font-semibold text-slate-600">Request Type *</Label>
                 <Select value={df.requestType} onValueChange={v=>setDf(p=>({...p,requestType:v}))}>
@@ -1859,16 +1921,23 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
                   </SelectContent>
                 </Select>
               </div>
-              {tab !== 'Marksheet' && (   /* a marksheet has no charge */
-              <div>
-                <Label className="text-xs font-semibold text-slate-600">Charge (₹){paymentRequired && ' *'}</Label>
-                {/* the amount paid follows the charge until it is changed by hand */}
-                <Input type="number" min="0" value={df.chargeFee} placeholder="0" className="mt-1 border-slate-200 h-10"
-                  onChange={e=>{ const v=e.target.value; setDf(p=>({...p,chargeFee:v,payAmount:(p.payAmount===''||p.payAmount===p.chargeFee)?v:p.payAmount})); }}/>
-              </div>
-              )}
             </div>
-            {paymentRequired && (
+            {tab === 'Other' && df.names.length > 0 && (
+              <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+                <p className="text-xs font-semibold text-slate-600">Charge of each document (₹) *</p>
+                {df.names.map(n => (
+                  <div key={n} className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-800" title={n}>{n}</span>
+                    <Input type="number" min="0" value={otherCharges[n] ?? ''} placeholder="0" aria-label={`Charge for ${n}`}
+                      className="h-9 w-32 border-slate-200 text-right" onChange={e=>{ const v=e.target.value; setOtherCharges(p=>({...p,[n]:v})); }}/>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-sm font-semibold text-slate-800">
+                  <span>Total{df.names.length > 1 ? ` (${df.names.length} documents)` : ''}</span><span className="tabular-nums">{fmt(otherTotal)}</span>
+                </div>
+              </div>
+            )}
+            {paymentRequired && df.names.length > 0 && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
                 <div className="flex items-start gap-2">
                   <CreditCard className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-600"/>
@@ -1877,12 +1946,38 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
                     <p className="text-xs text-slate-500">Other documents are requested together with their full payment. Fill the payment details and attach the screenshot.</p>
                   </div>
                 </div>
-                <div>
-                  <Label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Amount Paid (₹) — full charge</Label>
-                  <Input type="number" value={df.chargeFee} readOnly tabIndex={-1} placeholder="Enter the charge above" className="mt-1 h-10 border-slate-200 bg-slate-50 text-slate-700"/>
-                  <p className="mt-1 text-xs text-slate-500">Other documents are requested only when the whole charge is paid.</p>
-                </div>
-                <PaymentFields form={dfPay} setForm={setDfPay} showAmount={false} showDate={true}/>
+                {df.names.length > 1 && (
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-sm" role="radiogroup" aria-label="How it was paid">
+                    {[[true, 'Pay together — one payment'], [false, 'Pay separately']].map(([v, label]) => (
+                      <button key={label} type="button" role="radio" aria-checked={payTogether === v} onClick={()=>setPayTogether(v)}
+                        className={`rounded-md px-3 py-1.5 font-medium transition-colors ${payTogether === v ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {together ? (
+                  <>
+                    <div>
+                      <Label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Amount Paid (₹) — {df.names.length > 1 ? 'total of the charges' : 'full charge'}</Label>
+                      <Input type="number" value={otherTotal || ''} readOnly tabIndex={-1} placeholder="Enter the charges above" className="mt-1 h-10 border-slate-200 bg-slate-50 text-slate-700"/>
+                      {df.names.length > 1 && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Split automatically by charge, the same UTR on each: {df.names.map(n => `${n} ${fmt(chargeOf(n))}`).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                    <PaymentFields form={dfPay} setForm={setDfPay} showAmount={false} showDate={true}/>
+                  </>
+                ) : df.names.map((n, i) => (
+                  <div key={n} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-800">
+                      <span className="min-w-0 truncate">{i + 1}. {n}</span><span className="tabular-nums text-emerald-700">{fmt(chargeOf(n))}</span>
+                    </div>
+                    <PaymentFields form={sepFormOf(n)} showAmount={false} showDate={true}
+                      setForm={u => setSepPay(prev => ({ ...prev, [n]: typeof u === 'function' ? u(prev[n] || {...EMPTY_PF}) : u }))}/>
+                  </div>
+                ))}
               </div>
             )}
             {/* <div><Label className="text-xs font-semibold text-slate-600">Note</Label><Input value={df.note} onChange={e=>setDf(p=>({...p,note:e.target.value}))} className="mt-1 border-slate-200 h-10"/></div> */}
@@ -1897,7 +1992,7 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
               </div>
             </div> */}
           </div>
-          <DialogFooter><Button variant="outline" onClick={()=>setAddOpen(false)} className="border-slate-200">Cancel</Button><Button onClick={addDoc} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700">{saving&&<Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{paymentRequired ? 'Submit Request with Payment' : tab === 'Marksheet' && df.names.length > 1 ? `Submit ${df.names.length} Requests` : 'Submit Request'}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={()=>setAddOpen(false)} className="border-slate-200">Cancel</Button><Button onClick={addDoc} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700">{saving&&<Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{paymentRequired ? (df.names.length > 1 ? `Submit ${df.names.length} Requests with Payment` : 'Submit Request with Payment') : tab === 'Marksheet' && df.names.length > 1 ? `Submit ${df.names.length} Requests` : 'Submit Request'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

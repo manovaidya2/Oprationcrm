@@ -191,6 +191,8 @@ export const docsApi = {
   list:           (params = {}) => request(`/documents?${new URLSearchParams(params)}`),
   get:            (id)          => request(`/documents/${id}`),
   create:         (fd)          => uploadRequest('/documents', 'POST', fd),
+  // Other documents, one or several, with their payment (together = one payment split by charge, or one each)
+  createOtherBatch: (fd)        => uploadRequest('/documents/other-batch', 'POST', fd),
   update:         (id, fd)      => uploadRequest(`/documents/${id}`, 'PATCH', fd),
   delete:         (id)          => request(`/documents/${id}`, { method: 'DELETE' }),
   // Flow

@@ -10,11 +10,12 @@ const { findDocumentInStock } = require('./newInventory.controller');
 const mongoose      = require('mongoose');
 const fs            = require('fs');
 const { audit, notify, notifyRole, notifyCounselors, centreCounselorUserIds, adminUserIds } = require('../utils/helpers');
-const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
+const { findDuplicateUtrMatches, normalizeUtr } = require('../utils/utrDuplicate');
+const crypto        = require('crypto');
 const { markerHasCentre, markerCentreIds, notYourCentre } = require('../utils/teamGroups');
 // Centre Documents tab a request is raised from; older requests without one go by their name (Marksheet: names with
 // "marksheet", not Duplicate Marksheet; transcripts and everything else: Other)
-const { DOC_SECTIONS, sectionOf, sectionQuery } = require('../utils/docSection');
+const { DOC_SECTIONS, sectionOf, sectionQuery, isMarksheetName } = require('../utils/docSection');
 
 // A payment the centre made after the scan stays "Payment_Submitted" after the counselor forwards it; the
 // forward is the latest Payment_Submitted history entry (same rule as the frontend's paymentForwarded).
@@ -348,7 +349,6 @@ async function assertOtherDocPayment(body, screenshot) {
   if (amount < charge - 0.01) bad(`Pay the full charge of ₹${charge} — other documents are requested only when fully paid`);
   if (!['UPI', 'Bank Transfer'].includes(body.paymentMode)) bad('Choose the payment mode');
   if (!utr) bad('UTR / reference number is required');
-  if (body.paymentMode === 'UPI' && !String(body.paymentUpiId || '').trim()) bad('UPI ID is required');
   if (body.paymentMode === 'Bank Transfer' && (!String(body.paymentBankName || '').trim() || !String(body.paymentAccountHolder || '').trim())) {
     bad('Bank name and account holder are required');
   }
@@ -363,6 +363,145 @@ async function assertOtherDocPayment(body, screenshot) {
   if (!screenshot) bad('Payment screenshot is required');
   if ((await findDuplicateUtrMatches(utr)).length) { const e = new Error('This UTR is already recorded on another payment'); e.status = 409; throw e; }
   return accountLabel;
+}
+
+// A student's course fee: Other documents are requested only once it is fully paid (verified money, Payment.paidAmount)
+async function courseFeeStatus(studentId) {
+  const p = await Payment.findOne({ student: studentId }).select('netFee paidAmount').lean();
+  const net = Number(p?.netFee || 0);
+  const paid = Number(p?.paidAmount || 0);
+  return { net, paid, due: Math.max(0, net - paid), done: net > 0 && paid >= net };
+}
+function assertCourseFeePaid(fee) {
+  if (fee.done) return;
+  const e = new Error(fee.net > 0
+    ? `Other documents can be requested only after the course fee is fully paid — ₹${fee.due.toLocaleString('en-IN')} is still due`
+    : 'Other documents can be requested only after the course fee is set and fully paid');
+  e.status = 400; throw e;
+}
+
+// POST /api/documents/other-batch — one or several Other documents in one go (centre panel), each with its charge, paid
+//  - together: one payment (one UTR, one screenshot) for the total, split across the documents by their charge
+//    (each part carries the same paymentGroup), or
+//  - separately: a payment for each document (each its own UTR and screenshot)
+// form: studentId, actingAsCenter, requestType, note, items = JSON [{ name, chargeFee, payment? }], payTogether 'true'|'false'
+//   together:   payment* fields (as on a single request) + file paymentScreenshot
+//   separately: items[i].payment = { mode, utrRef, upiId, bankName, accountHolder, accountNumber, ifscCode, paidAt,
+//               paidToAccount, note } + file screenshot_<i>
+exports.createOtherBatch = asyncHandler(async (req, res) => {
+  const files = req.files || [];
+  try {
+    await createOtherBatch(req, res, files);
+  } catch (e) {
+    for (const f of files) fs.unlink(f.path, () => {});   // refused: drop what multer saved
+    throw e;
+  }
+});
+
+async function createOtherBatch(req, res, files) {
+  const bad = (msg, status = 400) => { const e = new Error(msg); e.status = status; throw e; };
+  const fileOf = field => files.find(f => f.fieldname === field) || null;
+  let items;
+  try { items = JSON.parse(req.body.items || '[]'); } catch { items = null; }
+  if (!Array.isArray(items) || !items.length) bad('Choose the documents');
+  if (items.length > 15) bad('At most 15 documents at a time');
+  items = items.map(it => ({ name: String(it?.name || '').trim().replace(/\s+/g, ' ').slice(0, 120), chargeFee: Math.round((Number(it?.chargeFee) || 0) * 100) / 100, payment: it?.payment || {} }));
+  const seen = new Set();
+  for (const it of items) {
+    if (!it.name) bad('Every document needs a name');
+    if (seen.has(it.name.toLowerCase())) bad(`${it.name} is chosen twice`);
+    seen.add(it.name.toLowerCase());
+    if (isMarksheetName(it.name)) bad(`${it.name} is a marksheet — request it on the Marksheet tab`);
+    if (!(it.chargeFee > 0)) bad(`Enter the charge for ${it.name}`);
+  }
+
+  const student = await Student.findById(req.body.studentId);
+  if (!student) bad('Student not found', 404);
+  if (!(await canUseCenterFlow(req, student.center))) bad('Other documents are requested from the centre panel, together with their full payment', 403);
+  if (student.applicationStatus === 'Cancelled') bad('This application has been cancelled. No document requests are allowed.', 403);
+  if (student.applicationStatus !== 'Enrolled') bad('Document requests only after enrollment');
+  assertCourseFeePaid(await courseFeeStatus(student._id));
+
+  const payTogether = String(req.body.payTogether) !== 'false';
+  const total = Math.round(items.reduce((sum, it) => sum + it.chargeFee, 0) * 100) / 100;
+  const fieldsOf = p => ({
+    mode: ['UPI', 'Bank Transfer'].includes(p.mode) ? p.mode : 'UPI',
+    upiId: String(p.upiId || '').trim(), utrRef: String(p.utrRef || '').trim(),
+    bankName: p.bankName || '', accountHolder: p.accountHolder || '', accountNumber: p.accountNumber || '', ifscCode: p.ifscCode || '',
+    note: String(p.note || '').trim(), paidAt: p.paidAt ? new Date(p.paidAt) : new Date(),
+    paidToAccount: isValidObjectId(p.paidToAccount) ? p.paidToAccount : undefined,
+  });
+  const plans = [];
+  if (payTogether) {
+    const shot = fileOf('paymentScreenshot');
+    const accountLabel = await assertOtherDocPayment({ ...req.body, chargeFee: total, paymentAmount: req.body.paymentAmount ?? total }, shot);
+    const fields = fieldsOf({
+      mode: req.body.paymentMode, utrRef: req.body.paymentUtrRef, upiId: req.body.paymentUpiId, bankName: req.body.paymentBankName,
+      accountHolder: req.body.paymentAccountHolder, accountNumber: req.body.paymentAccountNumber, ifscCode: req.body.paymentIfscCode,
+      note: req.body.paymentNote, paidAt: req.body.paymentDate, paidToAccount: req.body.paymentPaidToAccount,
+    });
+    items.forEach(() => plans.push({ fields, shot, accountLabel }));
+  } else {
+    const utrs = new Set();
+    for (const [i, it] of items.entries()) {
+      const p = it.payment;
+      const shot = fileOf(`screenshot_${i}`);
+      let accountLabel;
+      try {
+        accountLabel = await assertOtherDocPayment({
+          chargeFee: it.chargeFee, paymentAmount: it.chargeFee, paymentMode: p.mode, paymentUtrRef: p.utrRef, paymentUpiId: p.upiId,
+          paymentBankName: p.bankName, paymentAccountHolder: p.accountHolder, paymentPaidToAccount: p.paidToAccount,
+        }, shot);
+      } catch (e) { e.message = `${it.name}: ${e.message}`; throw e; }
+      const key = normalizeUtr(p.utrRef);
+      if (utrs.has(key)) bad(`${it.name}: the same UTR is on another document here — choose "Pay together" for one payment`);
+      utrs.add(key);
+      plans.push({ fields: fieldsOf(p), shot, accountLabel });
+    }
+  }
+  // a file that is not used (sent by mistake) is not kept
+  const used = new Set(plans.map(p => p.shot?.path).filter(Boolean));
+  files.filter(f => !used.has(f.path)).forEach(f => fs.unlink(f.path, () => {}));
+
+  const group = payTogether && items.length > 1 ? crypto.randomBytes(8).toString('hex') : undefined;
+  const requestType = req.body.requestType === 'Hard Copy' ? 'Hard Copy' : 'Soft Copy';
+  const note = String(req.body.note || '').trim();
+  const now = new Date();
+  const created = [];
+  for (const [i, it] of items.entries()) {
+    const { fields, shot, accountLabel } = plans[i];
+    const doc = new StudentDoc({
+      student: student._id, center: student.center, counselor: student.counselor, university: student.university,
+      name: it.name, type: '', note, requestType, section: 'Other', origin: 'Request', chargeFee: it.chargeFee,
+      uploadedBy: req.user._id, status: 'Requested',
+      statusHistory: [{ status: 'Requested', changedBy: req.user._id, at: now }],
+    });
+    doc.payments.push({
+      ...fields, amount: it.chargeFee,
+      recordedBy: req.user._id,
+      lastUpdatedBy: req.user.role === 'ViewerCounselor' ? req.user._id : undefined,
+      lastUpdatedAt: req.user.role === 'ViewerCounselor' ? now : undefined,
+      paidToAccountLabel: accountLabel || '',
+      paymentScreenshot: shot ? `/uploads/${shot.filename}` : '',
+      ...(group ? { paymentGroup: group, groupTotal: total, groupCount: items.length } : {}),
+    });
+    doc.statusHistory.push({ status: 'Requested', changedBy: req.user._id, at: now,
+      note: group
+        ? `Payment of ₹${it.chargeFee} attached at request time — part of one payment of ₹${total} for ${items.length} documents (UTR ${fields.utrRef})`
+        : `Payment of ₹${it.chargeFee} attached at request time` });
+    await doc.save();
+    created.push(doc);
+    await audit('doc_requested', 'StudentDocument', doc._id, req.user, { name: it.name, ...(group ? { paymentGroup: group, groupTotal: total } : {}) }, `Doc request: ${it.name}`);
+  }
+
+  const names = items.map(it => it.name);
+  await notifyCounselors({ counselorId: student.counselor, centerId: student.center }, {
+    message: items.length === 1
+      ? `Doc request with payment: "${names[0]}" for ${student.name} — ₹${total} paid`
+      : `${items.length} doc requests with payment for ${student.name}: ${names.join(', ')} — ₹${total} paid${group ? ' in one payment' : ''}`,
+    type: 'doc_payment_received', studentId: student._id, documentId: created[0]._id,
+  });
+  res.status(201).json({ created: created.map(d => ({ _id: d._id, name: d.name, chargeFee: d.chargeFee })), total, paymentGroup: group || null });
 }
 
 // POST /api/documents - Center creates doc request; a centre's Other Documents request needs its payment
@@ -415,6 +554,7 @@ async function createDocRequest(req, res, docFile, screenshot) {
     const e = new Error('Document requests only after enrollment'); e.status = 400; throw e;
   }
   const paymentRequired = centerOriginated && sectionOf(section, name) === 'Other';
+  if (paymentRequired) assertCourseFeePaid(await courseFeeStatus(student._id));
   const accountLabel = paymentRequired ? await assertOtherDocPayment(req.body, screenshot) : '';
 
   const doc = new StudentDoc({

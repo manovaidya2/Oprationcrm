@@ -428,9 +428,7 @@ export default function OldPaymentTimelinePage() {
               <div><Label>Mode</Label><select value={payForm.mode} onChange={e => setPayForm(p => ({ ...p, mode: e.target.value }))} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"><option>UPI</option><option>Bank Transfer</option></select></div>
               <div><Label>UTR / Reference *</Label><Input value={payForm.utrRef} onChange={e => setPayForm(p => ({ ...p, utrRef: e.target.value }))} /></div>
             </div>
-            {payForm.mode === 'UPI' ? (
-              <div><Label>UPI ID</Label><Input value={payForm.upiId} onChange={e => setPayForm(p => ({ ...p, upiId: e.target.value }))} /></div>
-            ) : (
+            {payForm.mode === 'UPI' ? null : (
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>Bank Name</Label><Input value={payForm.bankName} onChange={e => setPayForm(p => ({ ...p, bankName: e.target.value }))} /></div>
                 <div><Label>Account Holder</Label><Input value={payForm.accountHolder} onChange={e => setPayForm(p => ({ ...p, accountHolder: e.target.value }))} /></div>

@@ -22,6 +22,10 @@ const docPaymentSchema = new mongoose.Schema({
   paidToAccount:      { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentAccount' },
   paidToAccountLabel: { type: String, trim: true },
   paymentScreenshot:  { type: String, trim: true },
+  // one payment (one UTR) for several documents requested together, split by charge: the same group id on each part
+  paymentGroup:       { type: String, trim: true },
+  groupTotal:         { type: Number },
+  groupCount:         { type: Number },
 }, { _id: true, timestamps: true });
 
 const historyEntrySchema = new mongoose.Schema({

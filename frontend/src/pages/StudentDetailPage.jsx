@@ -207,12 +207,6 @@ function AdminTxEditDialog({ tx, studentId, payAccounts, onDone, onClose }) {
             <Label>UTR / Reference Number</Label>
             <Input value={f.utrRef} onChange={e=>setF(p=>({...p,utrRef:e.target.value}))} placeholder="Transaction reference"/>
           </div>
-          {f.mode === 'UPI' && (
-            <div>
-              <Label>UPI ID</Label>
-              <Input value={f.upiId} onChange={e=>setF(p=>({...p,upiId:e.target.value}))} placeholder="name@upi"/>
-            </div>
-          )}
           {f.mode === 'Bank Transfer' && (
             <div className="grid grid-cols-2 gap-2">
               <div><Label className="text-xs">Bank Name</Label><Input value={f.bankName} onChange={e=>setF(p=>({...p,bankName:e.target.value}))}/></div>
@@ -1254,10 +1248,7 @@ export default function StudentDetailPage() {
             {tf.mode==='UPI' && (
               <div className="space-y-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-xs font-semibold text-blue-700">UPI Details</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <div><Label className="text-xs">UPI ID *</Label><Input value={tf.upiId} onChange={e=>setTf(p=>({...p,upiId:e.target.value}))} placeholder="name@upi"/></div>
-                  <div><Label className="text-xs">UTR Number *</Label><Input value={tf.utrRef} onChange={e=>setTf(p=>({...p,utrRef:e.target.value}))} placeholder="12-digit UTR"/></div>
-                </div>
+                <div><Label className="text-xs">UTR Number *</Label><Input value={tf.utrRef} onChange={e=>setTf(p=>({...p,utrRef:e.target.value}))} placeholder="12-digit UTR"/></div>
               </div>
             )}
             {tf.mode==='Bank Transfer' && (
