@@ -231,6 +231,7 @@ router.post ('/payment-queries',            protect, requireRole('Admin','Counse
 router.post ('/payment-queries/:id/updates', protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.addUpdate);
 router.post ('/payment-queries/:id/close',  protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.close);
 router.post ('/payment-queries/:id/bill',   protect, requireRole('Admin','Counselor'), payQueryC.attachBill);
+router.post ('/payment-queries/:id/requery', protect, requireRole('Admin','Counselor'), payQueryC.requery);   // ask again: the Viewer Counselor's Re-query tab
 // a student's billing from the Admission Timeline: what is due, bills (sent with payment queries)
 router.get  ('/student-billing/:studentId',       protect, requireRole('Admin','Counselor'), studentBillC.statement);
 router.post ('/student-billing/:studentId/bills', protect, requireRole('Admin','Counselor'), studentBillC.createBill);

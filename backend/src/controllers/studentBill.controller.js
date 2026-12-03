@@ -139,7 +139,7 @@ exports.statement = asyncHandler(async (req, res) => {
     StudentBill.find({ student: student._id }).select('billNo grandDue course.due docDue unverifiedIncluded createdAt createdBy query note')
       .populate('createdBy', 'name').sort('-createdAt').limit(30).lean(),
     // the open payment query (one per student; a newer bill is attached to it). Older data may have more than one.
-    PaymentQuery.find({ student: student._id, status: 'Open' }).select('message createdAt raisedBy bill')
+    PaymentQuery.find({ student: student._id, status: 'Open' }).select('message createdAt raisedBy bill requeryCount requeriedAt')
       .populate('raisedBy', 'name').populate('bill', 'billNo grandDue createdAt').sort('-createdAt').lean(),
   ]);
   const viewers = student.center ? ((await viewersByCentre([id(student.center)])).get(id(student.center)) || []) : [];

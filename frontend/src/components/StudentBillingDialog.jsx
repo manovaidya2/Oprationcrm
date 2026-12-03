@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { paymentQueriesApi, studentBillingApi } from '@/lib/api';
 import { openBill } from '@/lib/billPrint';
 import { refreshNavCounts } from '@/lib/navCounts';
+import { RequeryButton } from '@/components/RequeryButton';
 
 // A student's billing, opened from the Admission Timeline: what is still due (verified payments only), the bills
 // made so far, and the payment query to the centre's Viewer Counselor with a bill attached.
@@ -278,6 +279,8 @@ export function StudentBillingDialog({ studentId, onClose }) {
                         {q.bill
                           ? <span className="rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700">bill on it: {q.bill.billNo} · {money(q.bill.grandDue)} due</span>
                           : <span className="text-xs text-slate-400">no bill on it yet</span>}
+                        {q.requeryCount > 0 && <span className="rounded bg-red-600 px-1.5 text-[11px] font-bold text-white">Re-queried{q.requeryCount > 1 ? ` ×${q.requeryCount}` : ''} {fmtDt(q.requeriedAt)}</span>}
+                        <RequeryButton queryId={q._id} subject={s.name} count={q.requeryCount || 0} onDone={reload} className="h-8"/>
                         {bill && String(q.bill?._id || '') !== bill._id && (
                           <Button size="sm" className="ml-auto h-8 bg-violet-600 hover:bg-violet-700" disabled={!!busy} onClick={() => attachTo(q)}>
                             {busy === `attach:${q._id}` ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/> : <Paperclip className="mr-1.5 h-3.5 w-3.5"/>}Send {bill.billNo} on this query
@@ -288,7 +291,7 @@ export function StudentBillingDialog({ studentId, onClose }) {
                   </ul>
                   <p className="text-xs text-slate-500">
                     One query per student: a new bill is sent on this same query (it shows there as an update and the Viewer Counselor is told).
-                    Once the query is closed, a new one can be sent.
+                    Still no fee? <b>Re-query</b> — it goes to the top of the Viewer Counselor's list (their Re-query tab). Once the query is closed, a new one can be sent.
                   </p>
                 </div>
               ) : !data.viewers.length ? (

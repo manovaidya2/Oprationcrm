@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { toast } from 'sonner';
 import { docsApi, marksheetRequestsApi, paymentQueriesApi } from '@/lib/api';
 import { MARKSHEET_REQUEST_OPTIONS } from '@/lib/documentOptions';
+import { RequeryButton } from '@/components/RequeryButton';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
 
@@ -217,7 +218,12 @@ export default function RequestMarksheetsPage() {
                             <Send className="mr-1.5 h-3.5 w-3.5"/>Request marksheet
                           </Button>
                           {s.openQuery ? (
-                            <Button asChild size="sm" variant="outline" className="border-amber-300 text-amber-800"><Link to="/payment-queries">Query open</Link></Button>
+                            <>
+                              <Button asChild size="sm" variant="outline" className="border-amber-300 text-amber-800">
+                                <Link to="/payment-queries">{s.openQuery.requeryCount > 0 ? `Re-queried${s.openQuery.requeryCount > 1 ? ` ×${s.openQuery.requeryCount}` : ''}` : 'Query open'}</Link>
+                              </Button>
+                              <RequeryButton queryId={s.openQuery._id} subject={s.name} count={s.openQuery.requeryCount || 0} onDone={load}/>
+                            </>
                           ) : s.fee.dueAmount > 0 && (
                             <Button size="sm" variant="outline" onClick={() => openQuery(s)}><MessageSquareWarning className="mr-1.5 h-3.5 w-3.5"/>Payment query</Button>
                           )}

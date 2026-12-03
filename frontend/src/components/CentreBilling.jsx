@@ -11,6 +11,7 @@ import { centreBillingApi, paymentQueriesApi } from '@/lib/api';
 import { openCentreBill } from '@/lib/billPrint';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
+import { RequeryButton } from '@/components/RequeryButton';
 
 // Centre Billing: a bill to the centre for many of its students at once (like the Invoice page). Only verified
 // payments count as paid; payments still waiting for verification are shown (and listed on the bill), and each can be
@@ -317,6 +318,8 @@ export function CentreBillsPanel({ centerId, canBill, showQueriesLink, reloadKey
                 <span className="font-semibold text-violet-900">Open query</span>
                 <span className="text-slate-700">since {fmtDt(openQuery.createdAt)}{openQuery.raisedBy?.name ? ` · ${openQuery.raisedBy.name}` : ''}</span>
                 {openQuery.centreBill && <span className="rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700">bill on it: {openQuery.centreBill.billNo} · {money(openQuery.centreBill.grandDue)} due</span>}
+                {openQuery.requeryCount > 0 && <span className="rounded bg-red-600 px-1.5 text-[11px] font-bold text-white">Re-queried{openQuery.requeryCount > 1 ? ` ×${openQuery.requeryCount}` : ''} {fmtDt(openQuery.requeriedAt)}</span>}
+                {canBill && <RequeryButton queryId={openQuery._id} subject={center?.name} count={openQuery.requeryCount || 0} onDone={reload} className="ml-auto h-8 bg-white"/>}
               </div>
               {canBill && bill && String(openQuery.centreBill?._id || '') !== bill._id && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +329,7 @@ export function CentreBillsPanel({ centerId, canBill, showQueriesLink, reloadKey
                   </Button>
                 </div>
               )}
-              <p className="text-xs text-slate-500">One query per centre: a new bill is sent on this same query (it shows there as an update and the Viewer Counselor is told). Once it is closed, a new query can be sent.</p>
+              <p className="text-xs text-slate-500">One query per centre: a new bill is sent on this same query (it shows there as an update and the Viewer Counselor is told). Still not paid? <b>Re-query</b> — it goes to the top of the Viewer Counselor's list. Once it is closed, a new query can be sent.</p>
             </div>
           ) : !canBill ? (
             <p className="text-sm text-slate-500">No open payment query for this centre.</p>

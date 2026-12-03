@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Building2, CheckCircle2, Clock, FileText, GraduationCap, Loader2, MessageSquareWarning, Search, Send, Users } from 'lucide-react';
+import { ArrowLeft, Building2, CheckCircle2, Clock, FileText, GraduationCap, Loader2, MessageSquareWarning, RotateCcw, Search, Send, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,10 +11,12 @@ import { useAuth } from '@/context/AuthContext';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
 import { openBill, openCentreBill } from '@/lib/billPrint';
+import { RequeryButton } from '@/components/RequeryButton';
 
 // Payment queries: a counselor asks the centre's Viewer Counselor to get the fee from the centre — about one student
 // (with the student's bill), or about many students of a centre (with a centre bill from Centre Billing). A newer bill
 // is sent on the same open query. Both sides write what happened; it is closed once confirmed.
+// Re-query: the counselor asks again — the query leaves Open for the Re-query tab (the most important) until closed.
 // Layout: the queries on the left; the chosen one on the right — who / what is due, the bills sent on it, and the
 // conversation (the first message, the updates, each new bill), with the reply box at the bottom.
 
@@ -61,6 +63,7 @@ function QueryRow({ x, active, onClick, closed }) {
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
           {closed ? <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">Closed {fmtDt(x.closedAt)}</span> : <AgeChip x={x}/>}
+          {x.requeryCount > 0 && <span className="inline-flex items-center gap-1 rounded-md bg-red-600 px-1.5 py-0.5 font-bold text-white"><RotateCcw className="h-3 w-3"/>Re-query{x.requeryCount > 1 ? ` ×${x.requeryCount}` : ''}</span>}
           {bill && <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">{bill.billNo}</span>}
           {x.updates?.length > 0 && <span>{x.updates.length} update{x.updates.length === 1 ? '' : 's'}</span>}
           <span className="ml-auto">{fmtTime(lastAt(x))}</span>
@@ -117,6 +120,16 @@ function Thread({ x, me }) {
             </li>
           );
         }
+        if (u.requery) {
+          return (
+            <li key={u._id} className="flex justify-center">
+              <div className="w-full max-w-lg rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+                <div className="mb-0.5 flex items-center gap-1.5 text-xs text-red-700"><RotateCcw className="h-3.5 w-3.5"/><b>{mine ? 'You' : u.by?.name || '—'}</b> re-queried · {fmtTime(u.at)}</div>
+                {u.text}
+              </div>
+            </li>
+          );
+        }
         return (
           <li key={u._id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
             <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${mine ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'}`}>{initials(u.by?.name)}</span>
@@ -133,7 +146,7 @@ function Thread({ x, me }) {
   );
 }
 
-function Detail({ x, status, me, isViewer, draft, setDraft, busy, onSend, onClose, onBack }) {
+function Detail({ x, me, isViewer, canRequery, onRequeried, draft, setDraft, busy, onSend, onClose, onBack }) {
   const centre = isCentre(x);
   const due = dueOf(x);
   const currentBill = centre ? x.centreBill : x.bill;
@@ -156,7 +169,7 @@ function Detail({ x, status, me, isViewer, draft, setDraft, busy, onSend, onClos
                 <Link to={`/students/${x.student?._id}`} className="text-lg font-bold text-slate-900 hover:text-indigo-700 hover:underline">{titleOf(x)}</Link>
               )}
               <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${centre ? 'bg-indigo-50 text-indigo-700' : 'bg-sky-50 text-sky-700'}`}>{centre ? 'Centre query' : 'Student query'}</span>
-              {status === 'Open' ? <AgeChip x={x}/> : <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">Closed</span>}
+              {x.status === 'Open' ? <AgeChip x={x}/> : <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">Closed</span>}
             </div>
             <div className="mt-0.5 text-xs text-slate-500">
               {centre ? `${students(x.centreBill?.studentCount || 0)} on the bill` : [x.student?.enrollmentNumber, [x.student?.courseName, x.student?.courseYear].filter(Boolean).join(' '), x.center?.name, x.student?.phone].filter(Boolean).join(' · ')}
@@ -179,11 +192,23 @@ function Detail({ x, status, me, isViewer, draft, setDraft, busy, onSend, onClos
             </div>
           </div>
         </div>
-        {status === 'Open' && (
-          <div className="mt-3 flex justify-end">
-            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={!!busy} onClick={onClose}><CheckCircle2 className="mr-1.5 h-4 w-4"/>Close query</Button>
+        {x.requeryCount > 0 && x.status === 'Open' && (
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+            <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-red-600"/>
+            <div>
+              <b>Re-query{x.requeryCount > 1 ? ` ×${x.requeryCount}` : ''}</b> — asked again by {x.requeriedBy?.name || 'the counselor'} on {fmtTime(x.requeriedAt)}.
+              {x.requeryNote ? <span> “{x.requeryNote}”</span> : <span> The fee has still not come in.</span>}
+            </div>
           </div>
         )}
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          {canRequery && (
+            <RequeryButton queryId={x._id} subject={titleOf(x)} count={x.requeryCount || 0} closed={x.status === 'Closed'} onDone={onRequeried}/>
+          )}
+          {x.status === 'Open' && (
+            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" disabled={!!busy} onClick={onClose}><CheckCircle2 className="mr-1.5 h-4 w-4"/>Close query</Button>
+          )}
+        </div>
       </header>
 
       {/* bills sent on this query */}
@@ -204,7 +229,7 @@ function Detail({ x, status, me, isViewer, draft, setDraft, busy, onSend, onClos
         </div>
       </div>
 
-      {status === 'Open' ? (
+      {x.status === 'Open' ? (
         <div className="mt-auto border-t border-slate-100 p-3">
           <div className="flex items-end gap-2">
             <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2}
@@ -229,7 +254,8 @@ export default function PaymentQueriesPage() {
   const { user } = useAuth();
   const me = user?.id || user?._id;
   const isViewer = user?.role === 'ViewerCounselor';
-  const [status, setStatus] = useState('Open');
+  const [status, setStatus] = useState('Open');   // Open | Requery | Closed
+  const [tabChosen, setTabChosen] = useState(false);   // until a tab is clicked, open on Re-query when there are any
   const [data, setData] = useState({ queries: [], counts: { Open: 0 } });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -245,12 +271,17 @@ export default function PaymentQueriesPage() {
   const load = () => setReloadKey(k => k + 1);
   useEffect(() => {
     let alive = true;
+    let switching = false;
     paymentQueriesApi.list(status)
-      .then(d => { if (alive) { setData(d); refreshNavCounts(); } })
+      .then(d => {
+        if (!alive) return;
+        if (!tabChosen && status === 'Open' && d.counts?.Requery > 0) { switching = true; setTabChosen(true); setStatus('Requery'); return; }   // the most important first
+        setData(d); refreshNavCounts();
+      })
       .catch(e => toast.error(e.message || 'Failed to load'))
-      .finally(() => { if (alive) setLoading(false); });
+      .finally(() => { if (alive && !switching) setLoading(false); });
     return () => { alive = false; };
-  }, [status, reloadKey]);
+  }, [status, reloadKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   useLiveRefresh(['payment-queries', 'payments'], load);   // a query raised / updated / closed, or a fee paid, anywhere
 
   const q = search.trim().toLowerCase();
@@ -292,23 +323,27 @@ export default function PaymentQueriesPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Payment Queries</h1>
           <p className="text-sm text-slate-500">
             {isViewer
-              ? 'Fee not received — talk to the centre, write what happened, and close the query once the fee is confirmed.'
+              ? 'Fee not received — talk to the centre, write what happened, and close the query once the fee is confirmed. Re-query: the counselor asked again — do these first.'
               : 'Fee queries (one student, or a whole centre with a centre bill) sent to the Viewer Counselors of your centres.'}
           </p>
         </div>
         <div role="tablist" aria-label="Status" className="inline-flex rounded-xl bg-slate-100 p-1">
-          {[['Open', data.counts?.Open], ['Closed', null]].map(([k, n]) => (
-            <button key={k} type="button" role="tab" aria-selected={status === k} onClick={() => { setLoading(true); setStatus(k); setSelectedId(''); setShowDetail(false); }}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold ${status === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
-              {k}{n > 0 && <span className={`rounded-full px-1.5 text-[11px] leading-4 tabular-nums ${status === k ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}`}>{n}</span>}
-            </button>
-          ))}
+          {[['Requery', 'Re-query', data.counts?.Requery], ['Open', 'Open', data.counts?.Open], ['Closed', 'Closed', null]].map(([k, label, n]) => {
+            const red = k === 'Requery';
+            return (
+              <button key={k} type="button" role="tab" aria-selected={status === k} onClick={() => { setTabChosen(true); setLoading(true); setStatus(k); setSelectedId(''); setShowDetail(false); }}
+                className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold ${status === k ? (red ? 'bg-red-600 text-white shadow-sm' : 'bg-white text-slate-900 shadow-sm') : red && n > 0 ? 'text-red-700 hover:text-red-800' : 'text-slate-500 hover:text-slate-800'}`}>
+                {red && <RotateCcw className="h-3.5 w-3.5"/>}{label}
+                {n > 0 && <span className={`rounded-full px-1.5 text-[11px] leading-4 tabular-nums ${status === k ? (red ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800') : red ? 'bg-red-600 text-white' : 'bg-slate-200 text-slate-600'}`}>{n}</span>}
+              </button>
+            );
+          })}
         </div>
       </header>
 
       {data.queries.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-500">
-          <MessageSquareWarning className="mx-auto mb-2 h-8 w-8 text-slate-300"/>No {status.toLowerCase()} payment queries
+          <MessageSquareWarning className="mx-auto mb-2 h-8 w-8 text-slate-300"/>{status === 'Requery' ? 'No re-queries — nothing was asked again' : `No ${status.toLowerCase()} payment queries`}
         </div>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,380px)_1fr]">
@@ -332,7 +367,7 @@ export default function PaymentQueriesPage() {
             ) : (
               <ul className="max-h-[calc(100vh-260px)] space-y-1.5 overflow-y-auto pr-1" aria-label="Queries">
                 {shown.map(x => (
-                  <QueryRow key={x._id} x={x} closed={status === 'Closed'} active={selected?._id === x._id}
+                  <QueryRow key={x._id} x={x} closed={x.status === 'Closed'} active={selected?._id === x._id}
                     onClick={() => { setSelectedId(x._id); setShowDetail(true); }}/>
                 ))}
               </ul>
@@ -342,7 +377,8 @@ export default function PaymentQueriesPage() {
           {/* the chosen query */}
           <div className={showDetail ? '' : 'hidden lg:block'}>
             {selected ? (
-              <Detail key={selected._id} x={selected} status={status} me={me} isViewer={isViewer}
+              <Detail key={selected._id} x={selected} me={me} isViewer={isViewer}
+                canRequery={['Admin', 'Counselor'].includes(user?.role)} onRequeried={() => { setTabChosen(true); setSelectedId(selected._id); if (status === 'Requery') load(); else { setLoading(true); setStatus('Requery'); } }}
                 draft={drafts[selected._id] || ''} setDraft={v => setDrafts(d => ({ ...d, [selected._id]: v }))}
                 busy={busy} onSend={send} onBack={() => setShowDetail(false)}
                 onClose={() => { setClosing(selected); setCloseNote(dueOf(selected) <= 0 ? (isCentre(selected) ? 'Centre paid the bill' : 'Course fee received') : ''); }}/>

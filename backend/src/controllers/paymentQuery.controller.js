@@ -71,7 +71,8 @@ const populated = q => q
   .populate('updates.by', 'name role')
   .populate('updates.bill', 'billNo grandDue createdAt')
   .populate('updates.centreBill', 'billNo grandDue createdAt')
-  .populate('closedBy', 'name role');
+  .populate('closedBy', 'name role')
+  .populate('requeriedBy', 'name role');
 
 // what is due now: a student query — the student's course fee; a centre query — what the students on its bill owe now
 async function withFees(queries) {
@@ -132,15 +133,54 @@ async function subjectOf(query) {
 
 exports.scopeFilter = scopeFilter;
 
-// GET /payment-queries?status=Open|Closed
+// GET /payment-queries?status=Open|Requery|Closed — Open: open and not asked again; Requery: open and asked again
+// (re-queried — the Viewer Counselor's most important tab); Closed
+const TAB_FILTER = {
+  Open:    { status: 'Open', requeriedAt: null },
+  Requery: { status: 'Open', requeriedAt: { $ne: null } },
+  Closed:  { status: 'Closed' },
+};
 exports.list = asyncHandler(async (req, res) => {
-  const status = req.query.status === 'Closed' ? 'Closed' : 'Open';
-  const queries = await populated(PaymentQuery.find({ ...(await scopeFilter(req.user)), status }))
-    .sort(status === 'Open' ? 'createdAt' : '-closedAt').limit(500).lean();
-  const counts = {
-    Open: await PaymentQuery.countDocuments({ ...(await scopeFilter(req.user)), status: 'Open' }),
-  };
-  res.json({ queries: await withFees(queries), counts });
+  const tab = TAB_FILTER[req.query.status] ? req.query.status : 'Open';
+  const scope = await scopeFilter(req.user);
+  const queries = await populated(PaymentQuery.find({ ...scope, ...TAB_FILTER[tab] }))
+    .sort(tab === 'Open' ? 'createdAt' : tab === 'Requery' ? '-requeriedAt' : '-closedAt').limit(500).lean();
+  const [open, requery] = await Promise.all([
+    PaymentQuery.countDocuments({ ...scope, ...TAB_FILTER.Open }),
+    PaymentQuery.countDocuments({ ...scope, ...TAB_FILTER.Requery }),
+  ]);
+  res.json({ queries: await withFees(queries), counts: { Open: open, Requery: requery } });
+});
+
+// POST /payment-queries/:id/requery { text? } — the counselor asks again about the same query (the fee has still not
+// come in): it moves to the Viewer Counselor's Re-query tab until it is closed, and they are told. A closed query is
+// opened again — unless another query is open for the same student / centre (re-query that one).
+exports.requery = asyncHandler(async (req, res) => {
+  const query = await loadInScope(req);
+  const note = text(req.body.text, 500);
+  const fmt = d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  let reopened = '';
+  if (query.status === 'Closed') {
+    const same = query.kind === 'centre' ? { center: query.center, kind: 'centre' } : { student: query.student };
+    const other = await PaymentQuery.findOne({ ...same, status: 'Open', _id: { $ne: query._id } }).select('_id').lean();
+    if (other) throw fail(409, 'Another query is open for this — re-query that one');
+    reopened = ` — opened again (it was closed ${fmt(query.closedAt || new Date())}${query.closeNote ? `: “${query.closeNote}”` : ''})`;
+    query.status = 'Open';
+    query.closedAt = undefined;
+    query.closedBy = undefined;
+    query.closeNote = undefined;
+  }
+  query.requeryCount = (query.requeryCount || 0) + 1;
+  query.requeriedAt = new Date();
+  query.requeriedBy = req.user._id;
+  query.requeryNote = note || undefined;
+  query.updates.push({ by: req.user._id, at: new Date(), text: `Re-query${query.requeryCount > 1 ? ` (${query.requeryCount})` : ''}${reopened}${note ? `: ${note}` : ''}`, requery: true });
+  await query.save();
+  const subject = await subjectOf(query);
+  await tellOthers(query, req.user, `Re-query${query.requeryCount > 1 ? ` (${query.requeryCount})` : ''} from ${req.user.name || req.user.role}: ${subject}${note ? ` — ${note}` : ' — the fee has still not come in'}`);
+  await audit('payment_query_requery', query.kind === 'centre' ? 'Center' : 'Student', query.kind === 'centre' ? query.center : query.student, req.user,
+    { queryId: query._id, count: query.requeryCount, reopened: !!reopened, note }, `Payment query re-queried: ${subject}`);
+  res.json(await reply(query._id));
 });
 
 // a centre query, with a centre bill from Centre Billing

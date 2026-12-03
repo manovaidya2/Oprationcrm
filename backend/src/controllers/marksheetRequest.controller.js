@@ -88,7 +88,7 @@ exports.students = asyncHandler(async (req, res) => {
     Payment.find({ student: { $in: ids } }).select('student totalFee discount transactions.amount transactions.type transactions.documentRef transactions.verificationStatus').lean(),
     InventoryDocument.find({ student: { $in: ids }, section: 'Marksheet' }).select('student name correctionCheckPending sentToCentreAt centreReceivedAt correctionSentAt').lean(),
     StudentDoc.find({ student: { $in: ids }, origin: 'Counselor', status: OPEN_DIRECT }).select('student name status urgent createdAt').lean(),
-    PaymentQuery.find({ student: { $in: ids }, status: 'Open' }).select('student createdAt').lean(),
+    PaymentQuery.find({ student: { $in: ids }, status: 'Open' }).select('student createdAt requeryCount requeriedAt').lean(),
     viewersByCentre([...new Set(students.map(s => String(s.center?._id || s.center)).filter(Boolean))]),
   ]);
   const group = (list, key = 'student') => list.reduce((m, x) => { const k = String(x[key]); (m[k] = m[k] || []).push(x); return m; }, {});
@@ -107,7 +107,7 @@ exports.students = asyncHandler(async (req, res) => {
         fee, canRequest: !!String(s.enrollmentNumber || '').trim() && !!s.university,
         inventory: (itemsBy[String(s._id)] || []).map(i => ({ _id: i._id, name: i.name, place: placeOf(i) })),
         requests: (reqBy[String(s._id)] || []).map(r => ({ _id: r._id, name: r.name, status: r.status, urgent: !!r.urgent, createdAt: r.createdAt })),
-        openQuery: queryBy.get(String(s._id)) ? { _id: queryBy.get(String(s._id))._id, createdAt: queryBy.get(String(s._id)).createdAt } : null,
+        openQuery: queryBy.get(String(s._id)) ? (({ _id, createdAt, requeryCount, requeriedAt }) => ({ _id, createdAt, requeryCount: requeryCount || 0, requeriedAt }))(queryBy.get(String(s._id))) : null,
         viewers: viewers.get(cid) || [],
       };
     }),

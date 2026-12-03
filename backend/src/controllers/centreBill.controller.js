@@ -64,7 +64,7 @@ exports.list = asyncHandler(async (req, res) => {
     CentreBill.find({ center: center._id })
       .select('billNo studentCount grandDue feeDue docDue unverifiedIncluded pending createdAt createdBy note period query')
       .populate('createdBy', 'name').sort('-createdAt').limit(50).lean(),
-    PaymentQuery.findOne({ center: center._id, kind: 'centre', status: 'Open' }).select('message createdAt raisedBy centreBill')
+    PaymentQuery.findOne({ center: center._id, kind: 'centre', status: 'Open' }).select('message createdAt raisedBy centreBill requeryCount requeriedAt')
       .populate('raisedBy', 'name').populate('centreBill', 'billNo grandDue studentCount createdAt').lean(),
     viewersByCentre([String(center._id)]),
   ]);

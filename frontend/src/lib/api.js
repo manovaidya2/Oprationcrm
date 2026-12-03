@@ -238,11 +238,12 @@ export const navApi = {
 
 // Payment queries: counselor -> the centre's Viewer Counselors, to get the course fee from the centre
 export const paymentQueriesApi = {
-  list:      (status = 'Open') => request(`/payment-queries?status=${status}`),
+  list:      (status = 'Open') => request(`/payment-queries?status=${status}`),   // Open | Requery | Closed
   create:    (data)            => request('/payment-queries', { method: 'POST', body: JSON.stringify(data) }),   // { studentId, message, billId? } or { centreBillId, message }
   addUpdate: (id, text)        => request(`/payment-queries/${id}/updates`, { method: 'POST', body: JSON.stringify({ text }) }),
   close:     (id, note)        => request(`/payment-queries/${id}/close`, { method: 'POST', body: JSON.stringify({ confirm: true, note }) }),
   attachBill: (id, billId, text) => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId, text }) }),   // a newer bill on the same open query
+  requery:   (id, text)        => request(`/payment-queries/${id}/requery`, { method: 'POST', body: JSON.stringify({ text }) }),   // ask again: the Viewer Counselor's Re-query tab
 };
 
 // Cancel list (Admission Timeline): a counselor lists old unpaid admissions past day 50, Admin cancels them
