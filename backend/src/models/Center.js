@@ -52,6 +52,8 @@ const centerSchema = new mongoose.Schema({
   assignedCounselor: { type: mongoose.Schema.Types.ObjectId, ref: 'Counselor' },
   // True when the main counselor was deleted: Admin handles the centre until a new main counselor is assigned
   heldByAdmin:       { type: Boolean, default: false },
+  // The Admission Marker login who adds this centre's admissions (only they can, from the centre's panel)
+  admissionMarker:   { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
 
   // Universities this center is allowed to apply to (set by counselor)
   allowedUniversities: [{ type: mongoose.Schema.Types.ObjectId, ref: 'University' }],

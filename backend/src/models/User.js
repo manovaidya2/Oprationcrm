@@ -8,7 +8,8 @@ const userSchema = new mongoose.Schema({
   createdPassword: { type: String, select: false },
   role: {
     type: String,
-    // AdmissionMarker: adds admissions (student, fee, payment, submit) from inside any centre's panel; views everything else
+    // AdmissionMarker: adds admissions (student, fee, payment, submit) from inside the panels of the centres
+    // assigned to them (Center.admissionMarker); sees only those centres and their students
     enum: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Dispatch', 'Inventory', 'PaymentCoordinator', 'Payment', 'AdmissionMarker'],
     required: true,
   },
@@ -18,6 +19,10 @@ const userSchema = new mongoose.Schema({
   centerId:     { type: mongoose.Schema.Types.ObjectId, ref: 'Center' },
   // University link — set when role=University
   universityId: { type: mongoose.Schema.Types.ObjectId, ref: 'University' },
+  // Team group (Counselor / ViewerCounselor / AdmissionMarker): a new centre added by one of them goes to the others too
+  teamGroup:    { type: mongoose.Schema.Types.ObjectId, ref: 'TeamGroup', index: true },
+  // The one main counselor (Admin → Settings): works on every centre and all students are under them
+  isMainCounselor: { type: Boolean, default: false },
   avatarColor: { type: String, default: '#6366f1' },
   avatarSeed:  { type: String, trim: true, default: '' },
   isActive:    { type: Boolean, default: true },

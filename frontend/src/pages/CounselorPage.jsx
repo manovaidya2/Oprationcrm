@@ -1588,16 +1588,11 @@ export default function CounselorPage() {
                   <div>
                     <div className="font-semibold text-slate-800">{c.name}</div>
                     <div className="text-xs text-slate-400 mt-0.5">{c.city}{c.state?`, ${c.state}`:''}</div>
-                    {c.assignedCounselor?.name && (
-                      <div className="text-xs text-indigo-600 font-medium mt-0.5 flex items-center gap-1">
-                        <Users className="h-3 w-3"/>Counselor: {c.assignedCounselor.name}
-                      </div>
-                    )}
-                    {!c.assignedCounselor && c.heldByAdmin && (
-                      <div className="text-xs text-amber-700 font-medium mt-0.5">Main counselor: Admin</div>
-                    )}
+                    {/* the centre's counselors — the main counselor (Settings) is on every centre and not listed */}
                     {c.coCounselors?.length > 0 && (
-                      <div className="text-xs text-indigo-500 mt-0.5">Also working: {c.coCounselors.map(co => co.name).join(', ')}</div>
+                      <div className="text-xs text-indigo-600 font-medium mt-0.5 flex items-center gap-1">
+                        <Users className="h-3 w-3"/>Counselors: {c.coCounselors.map(co => co.name).join(', ')}
+                      </div>
                     )}
                   </div>
                 </div>

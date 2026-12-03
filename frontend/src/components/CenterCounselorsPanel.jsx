@@ -5,8 +5,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { centersApi, counselorsApi } from '@/lib/api';
 
-// Counselors working on one centre. Students stay under the main counselor; any extra counselor
-// added here gets the same access to the centre and its students, so they can cover for the main one.
+// The counselors working on one centre. The main counselor (Admin → Settings) works on every centre, so is not
+// listed here; any counselor added here can open the centre and work on all its students.
 export function CenterCounselorsPanel({ centerId, onChange }) {
   const [rows, setRows] = useState([]);
   const [allCounselors, setAllCounselors] = useState([]);
@@ -23,7 +23,7 @@ export function CenterCounselorsPanel({ centerId, onChange }) {
     return () => { cancelled = true; };
   }, [centerId]);
 
-  const options = allCounselors.filter(c => c.isActive !== false && !rows.some(r => String(r._id) === String(c._id)));
+  const options = allCounselors.filter(c => c.isActive !== false && !c.isMain && !rows.some(r => String(r._id) === String(c._id)));
 
   async function add() {
     if (!pick) return;
@@ -57,26 +57,20 @@ export function CenterCounselorsPanel({ centerId, onChange }) {
 
       {loading ? (
         <div className="flex justify-center py-3"><Loader2 className="h-5 w-5 animate-spin text-slate-300"/></div>
+      ) : rows.length === 0 ? (
+        <p className="rounded-md border border-dashed border-slate-200 bg-white px-3 py-2 text-xs text-muted-foreground">No counselors added to this centre yet.</p>
       ) : (
         <div className="space-y-1.5">
-          {!rows.some(r => r.isPrimary) && (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              No main counselor — Admin handles this centre until one is assigned.
-            </p>
-          )}
           {rows.map(c => (
             <div key={c._id} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-sm font-medium text-slate-800">
                   <span className="truncate">{c.name}</span>
-                  {c.isPrimary && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">Main</span>}
                   {c.hasLogin === false && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">Login deleted</span>}
                 </div>
                 {c.email && <div className="truncate text-xs text-muted-foreground">{c.email}</div>}
-                {c.isPrimary && c.hasLogin === false && (
-                  <div className="text-xs text-red-600">This main counselor can no longer log in. Admin should make another counselor the main one.</div>
-                )}
               </div>
+              {/* before Admin chooses the main counselor in Settings, the centre's own filing counselor cannot be removed */}
               {!c.isPrimary && (
                 <Button variant="ghost" size="sm" className="text-red-500 hover:bg-red-50 hover:text-red-700"
                   disabled={!!busy} onClick={() => remove(c)} title="Remove from this centre">
@@ -90,7 +84,7 @@ export function CenterCounselorsPanel({ centerId, onChange }) {
 
       <div className="flex gap-2">
         <Select value={pick} onValueChange={setPick} disabled={loading}>
-          <SelectTrigger className="bg-white"><SelectValue placeholder="Add another counselor..."/></SelectTrigger>
+          <SelectTrigger className="bg-white"><SelectValue placeholder="Add a counselor..."/></SelectTrigger>
           <SelectContent>
             {options.length === 0
               ? <div className="px-2 py-3 text-center text-xs text-muted-foreground">No other counselor available</div>
@@ -101,10 +95,7 @@ export function CenterCounselorsPanel({ centerId, onChange }) {
           {busy === 'add' ? <Loader2 className="mr-1 h-4 w-4 animate-spin"/> : <UserPlus className="mr-1 h-4 w-4"/>}Add
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        An added counselor can open this centre and work on all its students, so the work continues when the main counselor is not available.
-        Students stay under the main counselor.
-      </p>
+      <p className="text-xs text-muted-foreground">An added counselor can open this centre and work on all its students.</p>
     </div>
   );
 }

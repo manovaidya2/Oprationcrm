@@ -9,6 +9,7 @@ const University = require('../models/University');
 const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
 const { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFrom } = require('../utils/admissionTimeline');
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
+const { markerHasCentre, markerCentreIds, notYourCentre } = require('../utils/teamGroups');
 
 const SUBMISSION_DOC_NAME = 'Upload All Documents (Single PDF)';
 const MAX_SUBMISSION_PDF_BYTES = 10 * 1024 * 1024;
@@ -119,7 +120,11 @@ function wantsCenterFlow(req) {
 
 async function canUseCenterFlow(req, centerId) {
   if (req.user.role === 'Center') return String(centerId) === String(req.user.centerId);
-  if (['PaymentCoordinator', 'AdmissionMarker'].includes(req.user.role) && wantsCenterFlow(req)) return true;
+  if (req.user.role === 'PaymentCoordinator' && wantsCenterFlow(req)) return true;
+  if (req.user.role === 'AdmissionMarker' && wantsCenterFlow(req)) {   // only in the panels of their own centres
+    if (await markerHasCentre(req.user._id, centerId)) return true;
+    throw notYourCentre();
+  }
   if (!['Counselor', 'ViewerCounselor'].includes(req.user.role) || !wantsCenterFlow(req)) return false;
   const counselor = await Counselor.findById(req.user.counselorId).select('centers').lean();
   return (counselor?.centers || []).some(id => String(id) === String(centerId));
@@ -167,6 +172,9 @@ async function assertStudentAccess(req, student) {
       const e = new Error('Forbidden'); e.status = 403; throw e;
     }
   }
+  if (role === 'AdmissionMarker' && !(await markerHasCentre(req.user._id, student.center?._id || student.center))) {
+    const e = new Error('This student\'s centre is not assigned to you'); e.status = 403; throw e;
+  }
   if (['Accountant'].includes(role)) {
     const allowed = ['Counselor_Approved', 'Accountant_Pending', 'Accountant_Approved', 'Sent_To_University', 'University_Rejected', 'Accountant_Rejected', 'Rejected', 'Enrolled', 'Cancelled'];
     if (!allowed.includes(student.applicationStatus)) {
@@ -198,6 +206,8 @@ async function studentScopeConditions(req) {
     } else {
       andConditions.push({ counselor: counselorId });
     }
+  } else if (role === 'AdmissionMarker') {
+    andConditions.push({ center: { $in: await markerCentreIds(req.user._id) } });   // their own centres only
   } else if (role === 'Accountant') {
     andConditions.push({ applicationStatus: { $in: ['Counselor_Approved','Accountant_Pending','Accountant_Approved','Sent_To_University','University_Rejected','Accountant_Rejected','Rejected','Enrolled','Cancelled'] } });
   } else if (role === 'University') {
@@ -575,6 +585,7 @@ exports.create = asyncHandler(async (req, res) => {
     if (role === 'AdmissionMarker') {
       assertAdmissionMarker(req, wantsCenterFlow(req));
       if (body.center && !(await Center.exists({ _id: body.center }))) { const e = new Error('Center not found'); e.status = 404; throw e; }
+      if (body.center && !(await markerHasCentre(req.user._id, body.center))) throw notYourCentre();
       delete body.counselor;   // always filed under the centre's main counselor
     }
     if (!body.center) { const e = new Error('Center required'); e.status = 400; throw e; }

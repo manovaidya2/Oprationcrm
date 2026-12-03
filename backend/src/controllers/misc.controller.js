@@ -15,6 +15,8 @@ const StudentDoc   = require('../models/StudentDocument');
 const AuditLog     = require('../models/AuditLog');
 const User         = require('../models/User');
 const PaymentAccount = require('../models/PaymentAccount');
+const { markerHasCentre, assignTeamToNewCentre } = require('../utils/teamGroups');
+const { currentMain, giveCentreToMain, makeMainCounselor } = require('../utils/mainCounselor');
 
 // Counselor profiles that still have an active Counselor login. Deleting a user in Settings removes only
 // the login, so the Counselor profile stays behind — it must not show up in pickers or centre lists.
@@ -33,6 +35,8 @@ async function assertCenterAccess(req, centerId) {
     const allowed = (counselor?.centers || []).some(id => String(id) === String(centerId));
     if (allowed) return;
   }
+  // read-only here: the routes that change a centre do not let the Admission Marker in
+  if (req.user.role === 'AdmissionMarker' && await markerHasCentre(req.user._id, centerId)) return;
   const e = new Error('Forbidden'); e.status = 403; throw e;
 }
 
@@ -64,9 +68,12 @@ exports.listCenters = asyncHandler(async (req, res) => {
     const assignedCenterIds = counselor?.centers || [];
     filter = { _id: { $in: assignedCenterIds } };
   }
+  // the Admission Marker sees only the centres assigned to them
+  if (role === 'AdmissionMarker') filter = { admissionMarker: req.user._id };
 
   const centers = await Center.find(filter)
     .populate('assignedCounselor', 'name')
+    .populate('admissionMarker', 'name isActive')
     .populate('allowedUniversities', 'name shortName avatarColor isActive')
     .sort('-createdAt').lean();
 
@@ -100,10 +107,13 @@ exports.listCenters = asyncHandler(async (req, res) => {
   const linkedCounselors = await Counselor.find({ centers: { $in: centers.map(c => c._id) }, _id: { $in: await activeCounselorIds() } })
     .select('name centers').lean();
 
+  const globalMainId = String((await currentMain())?.counselorId || '');
   centers.forEach(c => {
     if (!c.verificationDocs)    c.verificationDocs    = [];
     if (!c.allowedUniversities) c.allowedUniversities = [];
-    const mainId = String(c.assignedCounselor?._id || c.assignedCounselor || '');
+    // the main counselor is on every centre, so the list is the centre's other counselors; before Admin chooses a
+    // main counselor in Settings, every counselor on the centre is listed
+    const mainId = globalMainId;
     c.coCounselors = linkedCounselors
       .filter(co => String(co._id) !== mainId && (co.centers || []).some(id => String(id) === String(c._id)))
       .map(co => ({ _id: co._id, name: co.name }));
@@ -124,10 +134,14 @@ exports.getCenter = asyncHandler(async (req, res) => {
   const c = await Center.findById(req.params.id)
     .populate('assignedCounselor', 'name avatarColor')
     .populate('allowedUniversities', 'name shortName avatarColor isActive')
+    .populate('admissionMarker', 'name')
     .lean();
   if (!c) { const e = new Error('Center not found'); e.status = 404; throw e; }
   if (req.user.role === 'Center' && String(c._id) !== String(req.user.centerId)) {
     const e = new Error('Forbidden'); e.status = 403; throw e;
+  }
+  if (req.user.role === 'AdmissionMarker' && String(c.admissionMarker?._id || '') !== String(req.user._id)) {
+    const e = new Error('This centre is not assigned to you'); e.status = 403; throw e;
   }
   if (['Counselor', 'ViewerCounselor'].includes(req.user.role)) {
     const counselor = await Counselor.findById(req.user.counselorId).select('centers').lean();
@@ -191,29 +205,38 @@ exports.createCenter = asyncHandler(async (req, res) => {
   if (typeof body.programInterest === 'string') { try { body.programInterest = JSON.parse(body.programInterest); } catch { body.programInterest = []; } }
   if (typeof body.streams === 'string')         { try { body.streams         = JSON.parse(body.streams);         } catch { body.streams = []; } }
 
-  // an Admission Marker adds a centre with its main counselor (the centre's admissions go to that counselor)
-  let mainCounselor = null;
+  // an Admission Marker may name a counselor for the centre (the main counselor gets every centre anyway)
+  let chosenCounselor = null;
   if (req.user.role === 'AdmissionMarker') {
-    ['assignedCounselor', 'heldByAdmin', 'allowedUniversities', 'paymentAccounts', 'verificationDocs'].forEach(k => delete body[k]);
-    const id = String(body.mainCounselorId || '');
-    mainCounselor = /^[a-f\d]{24}$/i.test(id) ? await Counselor.findOne({ _id: id, isActive: { $ne: false } }).select('name').lean() : null;
-    if (!mainCounselor) { const e = new Error('Choose the main counselor of the centre'); e.status = 400; throw e; }
+    ['allowedUniversities', 'paymentAccounts', 'verificationDocs'].forEach(k => delete body[k]);
+    const id = String(body.counselorId || body.mainCounselorId || '');
+    if (id) {
+      chosenCounselor = mongoose.isValidObjectId(id) && (await activeCounselorIds()).some(x => String(x) === id)
+        ? await Counselor.findOne({ _id: id, isActive: { $ne: false } }).select('name').lean() : null;
+      if (!chosenCounselor) { const e = new Error('Counselor not found'); e.status = 400; throw e; }
+    }
   }
-  delete body.mainCounselorId;
+  ['mainCounselorId', 'counselorId', 'admissionMarker', 'assignedCounselor', 'heldByAdmin'].forEach(k => delete body[k]);   // set below
 
   const center = await Center.create(body);
 
-  if (req.user.role === 'ViewerCounselor' && req.user.counselorId) {
-    await Counselor.findByIdAndUpdate(req.user.counselorId, { $addToSet: { centers: center._id } });
+  // who works on it: the main counselor (every centre), the counselor / viewer who added it, the counselor the marker named
+  const main = await giveCentreToMain(center._id);
+  if (['Counselor', 'ViewerCounselor'].includes(req.user.role) && req.user.counselorId) {
+    await Counselor.updateOne({ _id: req.user.counselorId }, { $addToSet: { centers: center._id } });
   }
-  if (mainCounselor) {
-    await Counselor.updateOne({ _id: mainCounselor._id }, { $addToSet: { centers: center._id } });
-    await Center.updateOne({ _id: center._id }, { assignedCounselor: mainCounselor._id });
-    const counselorUsers = await User.find({ counselorId: mainCounselor._id, role: 'Counselor', isActive: true }).select('_id').lean();
-    const message = `New centre "${center.name}" (${center.city || ''}) added by ${req.user.name || 'the Admission Marker'} — main counselor: ${mainCounselor.name}`;
-    if (counselorUsers.length) await notify(counselorUsers.map(u => u._id), { message, type: 'general' });
+  if (chosenCounselor) await Counselor.updateOne({ _id: chosenCounselor._id }, { $addToSet: { centers: center._id } });
+  const ownCounselorId = req.user.role === 'Counselor' ? req.user.counselorId : chosenCounselor?._id;
+  // no main counselor chosen in Settings yet: the centre's own counselor files its students (as before)
+  if (!main && ownCounselorId) await Center.updateOne({ _id: center._id }, { assignedCounselor: ownCounselorId });
+  // an Admission Marker who adds a centre works on it
+  if (req.user.role === 'AdmissionMarker') {
+    await Center.updateOne({ _id: center._id }, { admissionMarker: req.user._id });
+    const message = `New centre "${center.name}" (${center.city || ''}) added by ${req.user.name || 'the Admission Marker'}${chosenCounselor ? ` — counselor: ${chosenCounselor.name}` : ''}`;
+    const tell = await User.find({ counselorId: { $in: [chosenCounselor?._id, main?.counselorId].filter(Boolean) }, role: 'Counselor', isActive: true }).select('_id').lean();
+    if (tell.length) await notify(tell.map(u => u._id), { message, type: 'general' });
     await notifyRole('Admin', { message, type: 'general', role: 'Admin' });
-    await audit('center_created', 'Center', center._id, req.user, { mainCounselor: mainCounselor.name }, message);
+    await audit('center_created', 'Center', center._id, req.user, { counselor: chosenCounselor?.name || null }, message);
   }
 
   // Handle verification docs upload
@@ -228,7 +251,43 @@ exports.createCenter = asyncHandler(async (req, res) => {
     await Center.findByIdAndUpdate(center._id, { $push: { verificationDocs: { $each: docs } } });
   }
 
-  res.status(201).json(await Center.findById(center._id).populate('assignedCounselor', 'name'));
+  // the creator's team group: its counselors / Viewer Counselor / Admission Marker get the centre too
+  const team = await assignTeamToNewCentre(center, req.user, ownCounselorId);
+  if (!main && !ownCounselorId && team?.counselorIds?.length) {
+    await Center.updateOne({ _id: center._id }, { assignedCounselor: team.counselorIds[0] });
+  }
+  if (team) delete team.counselorIds;
+
+  const saved = await Center.findById(center._id).populate('assignedCounselor', 'name').populate('admissionMarker', 'name').lean();
+  res.status(201).json({ ...saved, autoAssigned: team });
+});
+
+// PUT /api/centers/:id/admission-marker  { userId } — Admin: the Admission Marker who adds this centre's admissions
+// ('' removes it). One marker per centre; the old one stops seeing the centre.
+exports.assignAdmissionMarker = asyncHandler(async (req, res) => {
+  const center = await Center.findById(req.params.id).select('name city admissionMarker').lean();
+  if (!center) { const e = new Error('Center not found'); e.status = 404; throw e; }
+  const id = String(req.body.userId || '');
+  let marker = null;
+  if (id) {
+    marker = mongoose.isValidObjectId(id) ? await User.findOne({ _id: id, role: 'AdmissionMarker', isActive: true }).select('name').lean() : null;
+    if (!marker) { const e = new Error('Admission Marker not found'); e.status = 404; throw e; }
+  }
+  const beforeId = String(center.admissionMarker || '');
+  if (beforeId === String(marker?._id || '')) { const e = new Error('Nothing changed'); e.status = 400; throw e; }
+
+  await Center.updateOne({ _id: center._id }, marker ? { $set: { admissionMarker: marker._id } } : { $unset: { admissionMarker: 1 } });
+  const where = `${center.name}${center.city ? ` (${center.city})` : ''}`;
+  if (marker) {
+    await notify(marker._id, { message: `${req.user.name || 'Admin'} assigned you centre ${where} — you can add its admissions now.`, type: 'general' });
+  }
+  if (beforeId && beforeId !== String(marker?._id || '')) {
+    await notify(beforeId, { message: `Centre ${where} is no longer assigned to you${marker ? ` (now with ${marker.name})` : ''}.`, type: 'general' });
+  }
+  const before = beforeId ? await User.findById(beforeId).select('name').lean() : null;
+  await audit('center_admission_marker', 'Center', center._id, req.user, { from: before?.name || null, to: marker?.name || null },
+    marker ? `Admission Marker of ${center.name}: ${marker.name}${before ? ` (was ${before.name})` : ''}` : `Admission Marker removed from ${center.name} (was ${before?.name || '—'})`);
+  res.json({ ok: true, centerId: center._id, admissionMarker: marker ? { _id: marker._id, name: marker.name } : null });
 });
 
 exports.updateCenter = asyncHandler(async (req, res) => {
@@ -281,8 +340,11 @@ exports.deleteCenter = asyncHandler(async (req, res) => {
 // ── COUNSELORS ───────────────────────────────────────────────
 // Counselors that can be picked: an active Counselor login (viewer counselors and deleted logins are left out)
 exports.listCounselors = asyncHandler(async (_req, res) => {
-  res.json(await Counselor.find({ _id: { $in: await activeCounselorIds() }, isActive: { $ne: false } })
-    .populate('centers', 'name city').sort('-createdAt'));
+  const list = await Counselor.find({ _id: { $in: await activeCounselorIds() }, isActive: { $ne: false } })
+    .populate('centers', 'name city').sort('-createdAt').lean();
+  // the main counselor (Settings) is on every centre already — pickers leave them out
+  const mainId = String((await currentMain())?.counselorId || '');
+  res.json(list.map(c => ({ ...c, isMain: String(c._id) === mainId })));
 });
 
 exports.getCounselor = asyncHandler(async (req, res) => {
@@ -315,6 +377,9 @@ exports.addCenterToCounselor = asyncHandler(async (req, res) => {
   const center = await Center.findById(centerId).select('assignedCounselor').lean();
   if (!center) { const e = new Error('Center not found'); e.status = 404; throw e; }
   const previousMain = center.assignedCounselor ? String(center.assignedCounselor) : '';
+  if (await currentMain()) {
+    const e = new Error('The main counselor is chosen in Settings and works on every centre. Add other counselors from the centre\'s Counselors list.'); e.status = 400; throw e;
+  }
 
   if (req.user.role === 'ViewerCounselor') {
     const viewer = await Counselor.findById(req.user.counselorId).select('centers').lean();
@@ -351,16 +416,23 @@ exports.addCenterToCounselor = asyncHandler(async (req, res) => {
   res.json(c);
 });
 
+// PUT /api/auth/users/:id/main-counselor — Admin makes this Counselor login the one main counselor
+exports.makeMainCounselor = asyncHandler(async (req, res) => {
+  res.json(await makeMainCounselor(req.params.id, req.user));
+});
+
 // ── CENTRE COUNSELORS ────────────────────────────────────────
 // A centre can have several counselors. The main one is Center.assignedCounselor (students are filed
 // under them); every counselor whose Counselor.centers holds the centre can work on it and its students.
 async function centerCounselorList(center) {
   const activeIds = (await activeCounselorIds()).map(String);
   const mainId = String(center.assignedCounselor || '');
+  const globalMainId = String((await currentMain())?.counselorId || '');
   // Active counselors on the centre, plus the main one even if their login was removed (so Admin sees it)
   const rows = await Counselor.find({ centers: center._id, _id: { $in: mainId ? [...activeIds, mainId] : activeIds } })
     .select('name email phone avatarColor isActive').sort('name').lean();
   return rows
+    .filter(c => String(c._id) !== globalMainId)   // the main counselor (Settings) is on every centre — not listed
     .map(c => ({ ...c, isPrimary: String(c._id) === mainId, hasLogin: activeIds.includes(String(c._id)) }))
     .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
 }
@@ -408,7 +480,7 @@ exports.removeCenterCounselor = asyncHandler(async (req, res) => {
   const center = await loadCenterForCounselors(req);
   const { counselorId } = req.params;
   if (String(center.assignedCounselor || '') === String(counselorId)) {
-    const e = new Error('The main counselor cannot be removed. Ask Admin to assign a new main counselor first.'); e.status = 400; throw e;
+    const e = new Error('The main counselor works on every centre — change the main counselor in Settings.'); e.status = 400; throw e;
   }
   const counselor = mongoose.isValidObjectId(counselorId)
     ? await Counselor.findOne({ _id: counselorId, centers: center._id }).select('name').lean()
@@ -863,6 +935,9 @@ exports.getCenterStudents = asyncHandler(async (req, res) => {
     const counselor = await Counselor.findById(req.user.counselorId).select('centers').lean();
     const allowed = (counselor?.centers || []).some(id => String(id) === String(req.params.id));
     if (!allowed) { const e = new Error('Forbidden'); e.status = 403; throw e; }
+  }
+  if (req.user.role === 'AdmissionMarker' && !(await markerHasCentre(req.user._id, req.params.id))) {
+    const e = new Error('This centre is not assigned to you'); e.status = 403; throw e;
   }
   const students = await Student.find({ center: req.params.id })
     .populate('counselor', 'name avatarColor')

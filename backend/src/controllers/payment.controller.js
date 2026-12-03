@@ -5,6 +5,7 @@ const User    = require('../models/User');
 const Counselor = require('../models/Counselor');
 const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
 const { enrichPaymentDuplicateUtrs, findDuplicateUtrMatches } = require('../utils/utrDuplicate');
+const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 
 const CENTER_FEE_EDITABLE_STATUSES = ['Draft', 'Changes_Requested', 'Accountant_Rejected', 'University_Rejected'];
 
@@ -53,7 +54,11 @@ function wantsCenterFlow(req) {
 }
 
 async function canActForStudentCenter(req, student) {
-  if (['PaymentCoordinator', 'AdmissionMarker'].includes(req.user.role) && wantsCenterFlow(req)) return true;
+  if (req.user.role === 'PaymentCoordinator' && wantsCenterFlow(req)) return true;
+  if (req.user.role === 'AdmissionMarker' && wantsCenterFlow(req)) {   // only for students of their own centres
+    if (await markerHasCentre(req.user._id, student.center)) return true;
+    throw notYourCentre();
+  }
   if (!['Counselor', 'ViewerCounselor'].includes(req.user.role) || !wantsCenterFlow(req)) return false;
   const counselor = await Counselor.findById(req.user.counselorId).select('centers').lean();
   return (counselor?.centers || []).some(centerId => String(centerId) === String(student.center));

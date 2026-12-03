@@ -46,6 +46,18 @@ export const authApi = {
   updateAvatar:   (avatarSeed) => request('/auth/me/avatar', { method: 'PATCH', body: JSON.stringify({ avatarSeed }) }),
   toggleUser:     (id)       => request(`/auth/users/${id}/toggle`, { method: 'PATCH' }),
   deleteUser:     (id)       => request(`/auth/users/${id}`, { method: 'DELETE' }),
+  // team group of a Counselor / Viewer Counselor / Admission Marker login ('' takes them out)
+  setTeamGroup:   (id, groupId) => request(`/auth/users/${id}/team-group`, { method: 'PUT', body: JSON.stringify({ groupId: groupId || '' }) }),
+  // the one main counselor: every centre and all students go to them
+  makeMainCounselor: (id)    => request(`/auth/users/${id}/main-counselor`, { method: 'PUT' }),
+};
+
+// ── TEAM GROUPS (Admin): a new centre goes to the creator's whole team ──
+export const teamGroupsApi = {
+  list:   ()         => request('/team-groups'),
+  create: (name)     => request('/team-groups', { method: 'POST', body: JSON.stringify({ name }) }),
+  rename: (id, name) => request(`/team-groups/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  remove: (id)       => request(`/team-groups/${id}`, { method: 'DELETE' }),
 };
 
 // ── UNIVERSITIES ─────────────────────────────────────────────
@@ -69,6 +81,7 @@ export const centersApi = {
   delete:     (id)    => request(`/centers/${id}`, { method: 'DELETE' }),
   getStudents:(id)    => request(`/centers/${id}/students`),
   assignViewerCounselor: (id, counselorId) => request(`/centers/${id}/viewer-counselor`, { method: 'POST', body: JSON.stringify({ counselorId }) }),
+  assignAdmissionMarker: (id, userId)      => request(`/centers/${id}/admission-marker`, { method: 'PUT', body: JSON.stringify({ userId: userId || '' }) }),
   // All counselors working on a centre (main + extra)
   getCounselors:   (id)              => request(`/centers/${id}/counselors`),
   addCounselor:    (id, counselorId) => request(`/centers/${id}/counselors`, { method: 'POST', body: JSON.stringify({ counselorId }) }),

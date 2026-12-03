@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Edit2, Trash2, Loader2, Building2, User, Key,
   UserPlus, ChevronDown, ChevronUp, MapPin, Phone,
-  Globe, Users, GraduationCap, Clock, BookOpen, CheckCircle2, ChevronRight, Eye, Paperclip, Search, X, Download, CreditCard,
+  Globe, Users, GraduationCap, Clock, BookOpen, CheckCircle2, ChevronRight, Eye, Paperclip, Search, X, Download, CreditCard, ClipboardPlus,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CenterCounselorsPanel } from '@/components/CenterCounselorsPanel';
 import { toast } from 'sonner';
-import { centersApi, counselorsApi, authApi, studentsApi, universitiesApi, paymentAccountsApi } from '@/lib/api';
+import { centersApi, counselorsApi, authApi, studentsApi, universitiesApi, paymentAccountsApi, teamGroupsApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
 // ── Options matching WhatsApp Flow ──────────────────────────
@@ -31,6 +31,14 @@ const STREAMS_LIST  = ['Management','IT/Computer','Education','Arts','Science','
 const FEE_STRUCTURES = ['Very Special', 'Special', 'Normal'];
 const LOGIN_PROVISION_OPTIONS = ['Login Provided', 'Login Not Provided'];
 const NO_VIEWER_COUNSELOR = '__no_viewer_counselor__';
+const NO_MARKER = '__no_admission_marker__';
+
+// "Centre created" message: what the creator's team group got automatically
+function autoAssignedText(a) {
+  if (!a) return '';
+  const parts = [a.main && `main counselor ${a.main}`, a.viewer && `viewer ${a.viewer}`, a.marker && `admission marker ${a.marker}`].filter(Boolean);
+  return parts.length ? `From group ${a.group}: ${parts.join(', ')} assigned` : '';
+}
 
 const csvEscape = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
 const csvDate = value => value ? new Date(value).toLocaleDateString('en-IN') : '';
@@ -207,7 +215,7 @@ function CenterStudentsModal({ center, onClose }) {
 }
 
 // ── Center detail card expand ────────────────────────────────
-function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false, viewerCounselor, loginUsers = [], selectedForExport = false, onToggleExport, onEdit, onDelete, onCreateLogin, onResetLogin, onAssignCounselor, onViewStudents, onRefresh }) {
+function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false, viewerCounselor, showMarker = true, loginUsers = [], selectedForExport = false, onToggleExport, onEdit, onDelete, onCreateLogin, onResetLogin, onAssignCounselor, onViewStudents, onRefresh }) {
   const [expanded,    setExpanded]    = useState(false);
   const [uploadOpen,  setUploadOpen]  = useState(false);
   const [uploadName,  setUploadName]  = useState('');
@@ -357,24 +365,25 @@ function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false
               {center.contactNumber && <span className="flex items-center gap-1"><Phone className="h-3 w-3"/>{center.contactNumber}</span>}
               {center.emailId && <span>{center.emailId}</span>}
             </div>
-            {center.assignedCounselor && (
+            {center.coCounselors?.length > 0 && (
               <div className="text-xs text-indigo-600 mt-1 flex items-center gap-1">
-                <User className="h-3 w-3"/>Counselor: {center.assignedCounselor.name}
+                <Users className="h-3 w-3"/>Counselors: {center.coCounselors.map(c => c.name).join(', ')}
               </div>
             )}
             {!center.assignedCounselor && center.heldByAdmin && (
               <div className="text-xs text-amber-700 mt-1 flex items-center gap-1">
-                <User className="h-3 w-3"/>Counselor: Admin (counselor was deleted — assign a new one)
-              </div>
-            )}
-            {center.coCounselors?.length > 0 && (
-              <div className="text-xs text-indigo-500 mt-0.5 flex items-center gap-1">
-                <Users className="h-3 w-3"/>Also working: {center.coCounselors.map(c => c.name).join(', ')}
+                <User className="h-3 w-3"/>No main counselor — Admin handles it until one is chosen in Settings
               </div>
             )}
             {viewerCounselor && (
               <div className="text-xs text-violet-600 mt-1 flex items-center gap-1">
                 <Eye className="h-3 w-3"/>Viewer Counselor: {viewerCounselor.name || viewerCounselor.email}
+              </div>
+            )}
+            {showMarker && center.admissionMarker && (
+              <div className="text-xs text-lime-700 mt-1 flex items-center gap-1">
+                <ClipboardPlus className="h-3 w-3"/>Admission Marker: {center.admissionMarker.name}
+                {center.admissionMarker.isActive === false && <span className="text-red-600">(login inactive)</span>}
               </div>
             )}
             </div>
@@ -813,13 +822,15 @@ export default function CentersPage() {
   const isViewer = ['ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
   const canViewerManage = user?.role === 'ViewerCounselor';
   const canCreateCenters = ['Admin', 'Counselor', 'ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
-  // an Admission Marker who adds a centre chooses its main counselor (the centre's admissions go to that counselor)
-  const choosesMainCounselor = user?.role === 'AdmissionMarker';
-  const [mainCounselorId, setMainCounselorId] = useState('');
+  // an Admission Marker who adds a centre may name a counselor for it (the main counselor gets every centre anyway)
+  const choosesCounselor = user?.role === 'AdmissionMarker';
+  const [pickedCounselorId, setPickedCounselorId] = useState('');
 
   const [centers,    setCenters]    = useState([]);
   const [counselors, setCounselors] = useState([]);
   const [viewerCounselors, setViewerCounselors] = useState([]);
+  const [markers,    setMarkers]    = useState([]);   // Admission Marker logins (Admin)
+  const [teamGroups, setTeamGroups] = useState([]);   // Admin → Settings team groups
   const [centerUsers,setCenterUsers]= useState([]);
   const [centerSearch,setCenterSearch]= useState('');
   const [loading,    setLoading]    = useState(true);
@@ -850,28 +861,34 @@ export default function CentersPage() {
 
   // Assign counselor
   const [assignOpen,    setAssignOpen]    = useState(null);
-  const [selCounselor,  setSelCounselor]  = useState('');
+  const [addCounselors, setAddCounselors] = useState([]);   // a team group's counselors, added on Save: [{ counselorId, name }]
   const [selViewerCounselor, setSelViewerCounselor] = useState(NO_VIEWER_COUNSELOR);
   const [initialViewer, setInitialViewer] = useState(NO_VIEWER_COUNSELOR);   // the viewer when the dialog opened
+  const [selMarker,     setSelMarker]     = useState(NO_MARKER);
+  const [initialMarker, setInitialMarker] = useState(NO_MARKER);
+  const [fillGroup,     setFillGroup]     = useState('');
   const [assignSaving, setAssignSaving] = useState(false);
   const [viewCenter,    setViewCenter]    = useState(null);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [c, co, users, viewers] = await Promise.all([
+      const [c, co, users, viewers, markerUsers, groups] = await Promise.all([
         centersApi.getAll(),
         counselorsApi.getAll(),
         authApi.listUsers('Center').catch(()=>[]),
         isAdmin ? authApi.listUsers('ViewerCounselor').catch(()=>[]) : Promise.resolve([]),
+        isAdmin ? authApi.listUsers('AdmissionMarker').catch(()=>[]) : Promise.resolve([]),
+        isAdmin ? teamGroupsApi.list().catch(()=>[]) : Promise.resolve([]),
       ]);
       setCenters(c); setCounselors(co); setCenterUsers(users); setViewerCounselors(viewers);
+      setMarkers(markerUsers.filter(m => m.isActive !== false)); setTeamGroups(groups);
     } catch { toast.error('Failed to load'); } finally { setLoading(false); }
   }, [isAdmin]);
   useEffect(() => { load(); }, [load]);
 
   function openAdd() {
-    setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); setMainCounselorId(''); setFormOpen(true);
+    setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); setPickedCounselorId(''); setFormOpen(true);
   }
   function openEdit(center) {
     setEditTarget(center);
@@ -900,7 +917,6 @@ export default function CentersPage() {
   async function saveCenter() {
     if (!form.organisationName.trim()) return toast.error('Organisation name required');
     if (!form.city.trim())             return toast.error('City required');
-    if (choosesMainCounselor && !editTarget && !mainCounselorId) { setStep(1); return toast.error('Choose the main counselor'); }
 
     // Auto-add any file sitting in the input that user forgot to click "Add Document"
     let finalDocFiles = [...docFiles];
@@ -911,7 +927,7 @@ export default function CentersPage() {
 
     setSaving(true);
     try {
-      const data = { ...form, name: form.organisationName, ...(choosesMainCounselor && !editTarget ? { mainCounselorId } : {}) };
+      const data = { ...form, name: form.organisationName, ...(choosesCounselor && !editTarget && pickedCounselorId ? { counselorId: pickedCounselorId } : {}) };
 
       if (editTarget) {
         await centersApi.update(editTarget._id, data);
@@ -938,10 +954,9 @@ export default function CentersPage() {
         } else {
           newCenter = await centersApi.create(data);
         }
-        toast.success('Center created');
-        if (user?.role === 'Counselor' && user?.counselorId) {
-          try { await counselorsApi.addCenter(user.counselorId, newCenter._id); } catch {}
-        }
+        // a counselor who adds a centre is its main counselor, and their team group gets it too (done by the server)
+        const team = autoAssignedText(newCenter?.autoAssigned);
+        toast.success('Center created', team ? { description: team } : undefined);
       }
       setFormOpen(false); setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); load();
     } catch(e) { toast.error(e.message); } finally { setSaving(false); }
@@ -986,29 +1001,60 @@ export default function CentersPage() {
     const currentViewer = getViewerCounselorForCenter(center._id);
     const viewerId = currentViewer?.counselorId?._id || currentViewer?.counselorId;
     setAssignOpen(center);
-    setSelCounselor('');
+    setAddCounselors([]);
     setSelViewerCounselor(viewerId ? String(viewerId) : NO_VIEWER_COUNSELOR);
     setInitialViewer(viewerId ? String(viewerId) : NO_VIEWER_COUNSELOR);
+    const markerId = center.admissionMarker?._id ? String(center.admissionMarker._id) : NO_MARKER;
+    setSelMarker(markerId); setInitialMarker(markerId);
+    setFillGroup('');
   }
 
-  // what was changed in the dialog: the main counselor, the viewer counselor, or both — saved together with one button
-  const mainChanged = !!selCounselor;
+  // Admin picks a team group: its counselors (added to the centre), viewer and admission marker fill the dialog —
+  // nothing is saved until Save
+  function fillFromGroup(groupId) {
+    setFillGroup(groupId);
+    const g = teamGroups.find(x => String(x._id) === String(groupId));
+    if (!g || !assignOpen) return;
+    const active = g.members.filter(m => m.isActive !== false);
+    const counselorsIn = active.filter(m => m.role === 'Counselor' && m.counselorId);
+    const viewer = active.find(m => m.role === 'ViewerCounselor' && m.counselorId);
+    const marker = active.find(m => m.role === 'AdmissionMarker');
+    // already on the centre: its counselors, and the main counselor (on every centre)
+    const onCentre = new Set([...(assignOpen.coCounselors || []).map(c => String(c._id)), ...counselors.filter(c => c.isMain).map(c => String(c._id))]);
+    const toAdd = counselorsIn.filter(m => !onCentre.has(String(m.counselorId))).map(m => ({ counselorId: String(m.counselorId), name: m.name }));
+    setAddCounselors(toAdd);
+    const filled = [];
+    if (toAdd.length) filled.push(`counselor${toAdd.length > 1 ? 's' : ''} ${toAdd.map(m => m.name).join(', ')}`);
+    if (viewer) { setSelViewerCounselor(String(viewer.counselorId)); filled.push(`viewer ${viewer.name}`); }
+    if (marker) { setSelMarker(String(marker._id)); filled.push(`admission marker ${marker.name}`); }
+    if (filled.length) toast.info(`Filled from ${g.name}: ${filled.join(', ')}. Check and save.`);
+    else toast.info(`${g.name} has nobody new to assign here`);
+  }
+
+  // what was changed in the dialog: counselors to add, viewer counselor, admission marker — saved together with one button
+  const counselorsChanged = addCounselors.length > 0;
   const viewerChanged = isAdmin && selViewerCounselor !== initialViewer;
-  const assignSaveLabel = mainChanged && viewerChanged ? 'Save both changes'
-    : mainChanged ? 'Make Main Counselor'
+  const markerChanged = isAdmin && selMarker !== initialMarker;
+  const changeCount = [counselorsChanged, viewerChanged, markerChanged].filter(Boolean).length;
+  const assignSaveLabel = changeCount > 1 ? `Save ${changeCount} changes`
+    : counselorsChanged ? `Add ${addCounselors.length} counselor${addCounselors.length > 1 ? 's' : ''}`
     : viewerChanged ? (selViewerCounselor === NO_VIEWER_COUNSELOR ? 'Remove Viewer' : 'Assign Viewer')
+    : markerChanged ? (selMarker === NO_MARKER ? 'Remove Admission Marker' : 'Assign Admission Marker')
     : 'Save changes';
 
   async function saveAssignChanges() {
-    if (!assignOpen || !(mainChanged || viewerChanged)) return;
+    if (!assignOpen || !changeCount) return;
     setAssignSaving(true);
     let failed = false;
-    if (mainChanged) {
-      try {
-        await counselorsApi.addCenter(selCounselor, assignOpen._id);
-        toast.success('Main counselor changed');
-        setSelCounselor('');
-      } catch(e) { failed = true; toast.error(`Main counselor: ${e.message}`); }
+    if (counselorsChanged) {
+      const added = [];
+      let counselorFailed = false;
+      for (const c of addCounselors) {
+        try { await centersApi.addCounselor(assignOpen._id, c.counselorId); added.push(c.name); }
+        catch(e) { if (!/already works/.test(e.message)) { counselorFailed = true; toast.error(`${c.name}: ${e.message}`); } }
+      }
+      if (added.length) toast.success(`${added.join(', ')} added to the centre`);
+      if (counselorFailed) failed = true; else setAddCounselors([]);
     }
     if (viewerChanged) {
       const counselorId = selViewerCounselor === NO_VIEWER_COUNSELOR ? '' : selViewerCounselor;
@@ -1017,6 +1063,14 @@ export default function CentersPage() {
         toast.success(counselorId ? 'Viewer counselor assigned' : 'Viewer counselor removed');
         setInitialViewer(selViewerCounselor);
       } catch(e) { failed = true; toast.error(`Viewer counselor: ${e.message}`); }
+    }
+    if (markerChanged) {
+      const userId = selMarker === NO_MARKER ? '' : selMarker;
+      try {
+        await centersApi.assignAdmissionMarker(assignOpen._id, userId);
+        toast.success(userId ? 'Admission Marker assigned' : 'Admission Marker removed');
+        setInitialMarker(selMarker);
+      } catch(e) { failed = true; toast.error(`Admission Marker: ${e.message}`); }
     }
     setAssignSaving(false);
     if (!failed) setAssignOpen(null);   // something failed: stay open so it can be tried again
@@ -1065,7 +1119,7 @@ export default function CentersPage() {
 
       const centerHeaders = exportCenterDetails ? [
         'Center Name', 'Organisation Type', 'Contact Person', 'Email', 'Phone',
-        'City', 'State', 'Address', 'Login Status', 'Fee Structure', 'Assigned Counselor',
+        'City', 'State', 'Address', 'Login Status', 'Fee Structure', 'Counselors', 'Admission Marker',
         'Programs', 'Streams', 'Experience', 'Team Size', 'Monthly Enquiries',
         'Coverage', 'Timeline', 'Website', 'Active', 'Login Emails',
       ] : ['Center Name'];
@@ -1098,7 +1152,8 @@ export default function CentersPage() {
           center.address || '',
           center.loginProvisionStatus || 'Login Not Provided',
           center.feeStructureType || 'Normal',
-          center.assignedCounselor?.name || '',
+          (center.coCounselors || []).map(c => c.name).join(' | '),
+          center.admissionMarker?.name || '',
           joinList(center.programInterest),
           joinList(center.streams),
           center.experience || '',
@@ -1166,7 +1221,8 @@ export default function CentersPage() {
       c.state,
       c.contactNumber,
       c.organisationType,
-      c.assignedCounselor?.name,
+      ...(c.coCounselors || []).map(co => co.name),
+      c.admissionMarker?.name,
     ].some(v => String(v || '').toLowerCase().includes(centerQuery));
   });
   const filteredIds = filteredCenters.map(c => c._id);
@@ -1258,6 +1314,7 @@ export default function CentersPage() {
           {filteredCenters.map(c => (
             <CenterCard key={c._id} center={c} isAdmin={isAdmin} isViewer={isViewer} canViewerManage={canViewerManage}
               viewerCounselor={getViewerCounselorForCenter(c._id)}
+              showMarker={user?.role !== 'AdmissionMarker'}
               loginUsers={centerUsers.filter(u => String(u.centerId?._id || u.centerId) === String(c._id))}
               selectedForExport={selectedCenters.has(c._id)}
               onToggleExport={toggleCenterSelection}
@@ -1356,14 +1413,14 @@ export default function CentersPage() {
           {/* ── STEP 1: Basic Details ────────────────────── */}
           {step === 1 && (
             <div className="space-y-4">
-              {choosesMainCounselor && !editTarget && (
+              {choosesCounselor && !editTarget && (
                 <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
-                  <Label>Main counselor *</Label>
-                  <Select value={mainCounselorId} onValueChange={setMainCounselorId}>
-                    <SelectTrigger className="mt-1.5 bg-white"><SelectValue placeholder="Choose the counselor of this centre..."/></SelectTrigger>
-                    <SelectContent>{counselors.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}</SelectContent>
+                  <Label>Counselor <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                  <Select value={pickedCounselorId} onValueChange={setPickedCounselorId}>
+                    <SelectTrigger className="mt-1.5 bg-white"><SelectValue placeholder="Choose a counselor for this centre..."/></SelectTrigger>
+                    <SelectContent>{counselors.filter(c => !c.isMain).map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}</SelectContent>
                   </Select>
-                  <p className="mt-1 text-xs text-muted-foreground">The centre's admissions go to this counselor. Admin can change it later.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">The main counselor gets every centre. The counselor chosen here works on this centre too.</p>
                 </div>
               )}
               <div>
@@ -1591,7 +1648,6 @@ export default function CentersPage() {
               <Button onClick={() => {
                 if (!form.organisationName.trim()) return toast.error('Organisation name required');
                 if (!form.city.trim())             return toast.error('City required');
-                if (choosesMainCounselor && !editTarget && !mainCounselorId) return toast.error('Choose the main counselor');
                 setStep(2);
               }}>
                 Continue →
@@ -1660,22 +1716,25 @@ export default function CentersPage() {
 
       {/* ── Assign Counselor Dialog ─────────────────────── */}
       <Dialog open={!!assignOpen} onOpenChange={() => setAssignOpen(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader><DialogTitle>Counselors — {assignOpen?.name}</DialogTitle></DialogHeader>
           {assignOpen && <CenterCounselorsPanel key={assignOpen._id} centerId={assignOpen._id} onChange={load}/>}
-          {(isAdmin || isViewer) ? (
-            <div className="space-y-5">
-              <div className="space-y-2">
-                <Label>Change Main Counselor</Label>
-                <Select value={selCounselor} onValueChange={setSelCounselor}>
-                  <SelectTrigger><SelectValue placeholder="Select counselor..."/></SelectTrigger>
-                  <SelectContent>{counselors.map(c => <SelectItem key={c._id} value={c._id}>{c.name}</SelectItem>)}</SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  All students of this centre move to the new main counselor. The old main counselor is removed from the centre; other counselors stay.
-                </p>
-              </div>
-              {isAdmin && <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+          {isAdmin ? (
+            <div className="space-y-4">
+              {teamGroups.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-indigo-200 bg-indigo-50/50 px-3 py-2">
+                  <Users className="h-4 w-4 text-indigo-600"/>
+                  <span className="text-xs font-medium text-indigo-800">Fill from team group</span>
+                  <Select value={fillGroup} onValueChange={fillFromGroup}>
+                    <SelectTrigger className="h-8 w-48 bg-white text-xs"><SelectValue placeholder="Choose a group…"/></SelectTrigger>
+                    <SelectContent>{teamGroups.map(g => <SelectItem key={g._id} value={String(g._id)}>{g.name} ({g.members.length})</SelectItem>)}</SelectContent>
+                  </Select>
+                  {addCounselors.length > 0 && (
+                    <span className="w-full text-xs text-indigo-800">On save, these counselors are added to the centre: <b>{addCounselors.map(c => c.name).join(', ')}</b></span>
+                  )}
+                </div>
+              )}
+              <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
                 <Label>Viewer Counselor</Label>
                 <Select value={selViewerCounselor} onValueChange={setSelViewerCounselor}>
                   <SelectTrigger><SelectValue placeholder="Select viewer counselor..."/></SelectTrigger>
@@ -1691,22 +1750,36 @@ export default function CentersPage() {
                 <p className="text-xs text-muted-foreground">
                   The viewer counselor will get read-only access to this center and its students.
                 </p>
-              </div>}
+              </div>
+              <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                <Label>Admission Marker</Label>
+                <Select value={selMarker} onValueChange={setSelMarker}>
+                  <SelectTrigger><SelectValue placeholder="Select admission marker..."/></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_MARKER}>No admission marker</SelectItem>
+                    {/* the current marker stays in the list even if their login was switched off */}
+                    {initialMarker !== NO_MARKER && !markers.some(m => String(m._id) === initialMarker) && (
+                      <SelectItem value={initialMarker}>{assignOpen?.admissionMarker?.name || 'Current marker'} (inactive)</SelectItem>
+                    )}
+                    {markers.map(m => <SelectItem key={m._id} value={String(m._id)}>{m.name}{m.teamGroup?.name ? ` · ${m.teamGroup.name}` : ''}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Only this Admission Marker can add this centre's admissions (student, fee, payment, submit) from its panel.
+                </p>
+              </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAssignOpen(null)}>Close</Button>
-                <Button onClick={saveAssignChanges} disabled={assignSaving || !(mainChanged || viewerChanged)}
-                  title={mainChanged || viewerChanged ? undefined : 'Change the main counselor or the viewer counselor first'}>
+                <Button onClick={saveAssignChanges} disabled={assignSaving || !changeCount}
+                  title={changeCount ? undefined : 'Change the viewer counselor or the admission marker, or fill from a team group, first'}>
                   {assignSaving && <Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{assignSaveLabel}
                 </Button>
               </DialogFooter>
             </div>
           ) : (
-            <>
-              <p className="text-xs text-muted-foreground">Only Admin can change the main counselor of a centre.</p>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setAssignOpen(null)}>Close</Button>
-              </DialogFooter>
-            </>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setAssignOpen(null)}>Close</Button>
+            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>

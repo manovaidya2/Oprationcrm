@@ -28,6 +28,7 @@ const accountLedgerC = require('../controllers/accountLedger.controller');
 const newInvC = require('../controllers/newInventory.controller');
 const marksheetReqC = require('../controllers/marksheetRequest.controller');
 const payQueryC = require('../controllers/paymentQuery.controller');
+const teamGroupC = require('../controllers/teamGroup.controller');
 const navCountsC = require('../controllers/navCounts.controller');
 const studentBillC = require('../controllers/studentBill.controller');
 const centreBillC = require('../controllers/centreBill.controller');
@@ -58,6 +59,14 @@ router.patch('/auth/me/password',        protect, val(changePwdSchema), authC.ch
 router.patch('/auth/me/avatar',          protect, val(avatarSchema), authC.updateAvatar);
 router.patch('/auth/users/:id/toggle',   protect, requireRole('Admin'), authC.toggleUser);
 router.delete('/auth/users/:id',         protect, requireRole('Admin'), authC.deleteUser);
+router.put  ('/auth/users/:id/team-group', protect, requireRole('Admin'), teamGroupC.setUserGroup);
+router.put  ('/auth/users/:id/main-counselor', protect, requireRole('Admin'), misc.makeMainCounselor);
+
+// ── TEAM GROUPS (Admin → Settings): a new centre goes to the creator's whole team ──
+router.get   ('/team-groups',     protect, requireRole('Admin'), teamGroupC.list);
+router.post  ('/team-groups',     protect, requireRole('Admin'), teamGroupC.create);
+router.patch ('/team-groups/:id', protect, requireRole('Admin'), teamGroupC.rename);
+router.delete('/team-groups/:id', protect, requireRole('Admin'), teamGroupC.remove);
 // CHAT + HELP TICKETS
 router.get   ('/chat/users',                         protect, chatC.blockUniversity, chatC.users);
 router.get   ('/chat/conversations',                 protect, chatC.blockUniversity, chatC.list);
@@ -86,6 +95,7 @@ router.put   ('/centers/:id',      protect, requireRole('Admin','Counselor'), mi
 router.delete('/centers/:id',      protect, requireRole('Admin'), misc.deleteCenter);
 router.get   ('/centers/:id/students',     protect, misc.getCenterStudents);
 router.post  ('/centers/:id/viewer-counselor', protect, requireRole('Admin'), misc.assignViewerCounselor);
+router.put   ('/centers/:id/admission-marker', protect, requireRole('Admin'), misc.assignAdmissionMarker);
 // Several counselors per centre (main counselor = Center.assignedCounselor)
 router.get   ('/centers/:id/counselors',              protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.getCenterCounselors);
 router.post  ('/centers/:id/counselors',              protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.addCenterCounselor);

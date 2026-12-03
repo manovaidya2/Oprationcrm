@@ -11,6 +11,7 @@ const mongoose      = require('mongoose');
 const fs            = require('fs');
 const { audit, notify, notifyRole, notifyCounselors, centreCounselorUserIds, adminUserIds } = require('../utils/helpers');
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
+const { markerHasCentre, markerCentreIds, notYourCentre } = require('../utils/teamGroups');
 // Centre Documents tab a request is raised from; older requests without one go by their name (Marksheet: names with
 // "marksheet", not Duplicate Marksheet; transcripts and everything else: Other)
 const { DOC_SECTIONS, sectionOf, sectionQuery } = require('../utils/docSection');
@@ -62,7 +63,11 @@ function wantsCenterFlow(req) {
 
 async function canUseCenterFlow(req, centerId) {
   if (req.user.role === 'Center') return String(centerId) === String(req.user.centerId);
-  if (['PaymentCoordinator', 'AdmissionMarker'].includes(req.user.role) && wantsCenterFlow(req)) return true;
+  if (req.user.role === 'PaymentCoordinator' && wantsCenterFlow(req)) return true;
+  if (req.user.role === 'AdmissionMarker' && wantsCenterFlow(req)) {   // only in the panels of their own centres
+    if (await markerHasCentre(req.user._id, centerId)) return true;
+    throw notYourCentre();
+  }
   if (!['Counselor', 'ViewerCounselor'].includes(req.user.role) || !wantsCenterFlow(req)) return false;
   const counselor = await Counselor.findById(req.user.counselorId).select('centers').lean();
   return (counselor?.centers || []).some(id => String(id) === String(centerId));
@@ -227,6 +232,7 @@ exports.list = asyncHandler(async (req, res) => {
   if (role === 'Center') {
     filter.center = centerId;
   }
+  if (role === 'AdmissionMarker') filter.center = { $in: await markerCentreIds(req.user._id) };   // their own centres only
   if (['Counselor', 'ViewerCounselor'].includes(role))  {
     const counselorDoc = await Counselor.findById(counselorId).select('centers').lean();
     const linkedCenterIds = counselorDoc?.centers || [];

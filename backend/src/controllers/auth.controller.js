@@ -115,6 +115,7 @@ exports.listUsers = asyncHandler(async (req, res) => {
   const users = await User.find(filter).select('-password +createdPassword')
     .populate({ path: 'counselorId', populate: { path: 'centers', select: 'name city' } })
     .populate('centerId universityId')
+    .populate('teamGroup', 'name')
     .sort('-createdAt');
   res.json(users);
 });
@@ -198,6 +199,8 @@ exports.deleteUser = asyncHandler(async (req, res) => {
     await audit('counselor_deleted', 'User', user._id, req.user, { counselorId: user.counselorId, centresToAdmin },
       `${user.name} (${user.role}) deleted${centresToAdmin ? `; ${centresToAdmin} centre(s) moved to Admin` : ''}`);
   }
+  // an Admission Marker's centres are left without one until Admin assigns another
+  if (user.role === 'AdmissionMarker') await Center.updateMany({ admissionMarker: user._id }, { $unset: { admissionMarker: 1 } });
   await User.findByIdAndDelete(req.params.id);
   res.status(204).end();
 });

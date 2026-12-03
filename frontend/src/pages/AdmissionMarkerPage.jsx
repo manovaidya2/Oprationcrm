@@ -6,8 +6,8 @@ import { toast } from 'sonner';
 import { centersApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
-// Home of the Admission Marker role: pick any centre and open its panel to add an admission
-// (student, fee, payment, submit). Students and centres are view-only everywhere else.
+// Home of the Admission Marker role: the centres assigned to them (Admin assigns them, or their team group when a
+// centre is added). Open a centre's panel to add an admission (student, fee, payment, submit).
 export default function AdmissionMarkerPage() {
   const navigate = useNavigate();
   const { switchToCenter } = useAuth();
@@ -23,7 +23,7 @@ export default function AdmissionMarkerPage() {
   }, []);
 
   const q = search.trim().toLowerCase();
-  const shown = centers.filter(c => !q || [c.name, c.organisationName, c.city, c.state, c.assignedCounselor?.name]
+  const shown = centers.filter(c => !q || [c.name, c.organisationName, c.city, c.state, ...(c.coCounselors || []).map(co => co.name)]
     .some(v => String(v || '').toLowerCase().includes(q)));
 
   function openCentre(center) {
@@ -38,7 +38,7 @@ export default function AdmissionMarkerPage() {
           <ClipboardPlus className="h-5 w-5 text-indigo-600"/>Admissions
         </h1>
         <p className="text-xs text-muted-foreground">
-          Open a centre's panel to add an admission — student details, fee, payment and submit.
+          Your centres{!loading && centers.length ? ` (${centers.length})` : ''} — open a centre's panel to add an admission: student details, fee, payment and submit.
         </p>
       </div>
 
@@ -55,6 +55,10 @@ export default function AdmissionMarkerPage() {
 
       {loading ? (
         <div className="flex h-48 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground"/></div>
+      ) : centers.length === 0 ? (
+        <div className="rounded-lg border border-dashed px-4 py-16 text-center text-sm text-muted-foreground">
+          No centres are assigned to you yet. Admin assigns them from Centres → Counselors → Admission Marker.
+        </div>
       ) : shown.length === 0 ? (
         <div className="rounded-lg border border-dashed py-16 text-center text-sm text-muted-foreground">No centres found</div>
       ) : (
@@ -73,9 +77,11 @@ export default function AdmissionMarkerPage() {
                       <MapPin className="h-3 w-3"/>{c.city}{c.state ? `, ${c.state}` : ''}
                     </div>
                   )}
-                  <div className="mt-0.5 flex items-center gap-1 text-xs text-indigo-600">
-                    <User className="h-3 w-3"/>{c.assignedCounselor?.name || (c.heldByAdmin ? 'Admin' : 'No counselor')}
-                  </div>
+                  {c.coCounselors?.length > 0 && (
+                    <div className="mt-0.5 flex items-center gap-1 text-xs text-indigo-600">
+                      <User className="h-3 w-3"/>{c.coCounselors.map(co => co.name).join(', ')}
+                    </div>
+                  )}
                 </div>
               </div>
               <span className="flex flex-shrink-0 items-center gap-1 text-xs font-semibold text-indigo-600">
