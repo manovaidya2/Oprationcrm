@@ -12,6 +12,7 @@ import { openCentreBill } from '@/lib/billPrint';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
 import { RequeryButton } from '@/components/RequeryButton';
+import { EtaChip } from '@/components/EtaChip';
 
 // Centre Billing: a bill to the centre for many of its students at once (like the Invoice page). Only verified
 // payments count as paid; payments still waiting for verification are shown (and listed on the bill), and each can be
@@ -318,6 +319,7 @@ export function CentreBillsPanel({ centerId, canBill, showQueriesLink, reloadKey
                 <span className="font-semibold text-violet-900">Open query</span>
                 <span className="text-slate-700">since {fmtDt(openQuery.createdAt)}{openQuery.raisedBy?.name ? ` · ${openQuery.raisedBy.name}` : ''}</span>
                 {openQuery.centreBill && <span className="rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700">bill on it: {openQuery.centreBill.billNo} · {money(openQuery.centreBill.grandDue)} due</span>}
+                <EtaChip etaAt={openQuery.etaAt} etaNote={openQuery.etaNote}/>
                 {openQuery.requeryCount > 0 && <span className="rounded bg-red-600 px-1.5 text-[11px] font-bold text-white">Re-queried{openQuery.requeryCount > 1 ? ` ×${openQuery.requeryCount}` : ''} {fmtDt(openQuery.requeriedAt)}</span>}
                 {canBill && <RequeryButton queryId={openQuery._id} subject={center?.name} count={openQuery.requeryCount || 0} onDone={reload} className="ml-auto h-8 bg-white"/>}
               </div>

@@ -10,6 +10,7 @@ const updateSchema = new mongoose.Schema({
   bill: { type: mongoose.Schema.Types.ObjectId, ref: 'StudentBill' },   // a bill attached with this update
   centreBill: { type: mongoose.Schema.Types.ObjectId, ref: 'CentreBill' },
   requery: { type: Boolean },   // the counselor asked again (a re-query)
+  eta: { type: Boolean },       // the Viewer Counselor set / changed the expected settle date
 }, { _id: true });
 
 // kind 'student': about one student (from the Admission Timeline / Request Marksheets) — one open query per student.
@@ -37,6 +38,11 @@ const paymentQuerySchema = new mongoose.Schema({
   requeriedAt:  { type: Date },
   requeriedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   requeryNote:  { type: String, trim: true, maxlength: 500 },
+  // the Viewer Counselor's estimate: by when they will get it settled (optional; the counselor sees it)
+  etaAt:    { type: Date },
+  etaNote:  { type: String, trim: true, maxlength: 300 },
+  etaBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  etaSetAt: { type: Date },
   updates:   [updateSchema],
   closedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   closedAt:  { type: Date },

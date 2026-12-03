@@ -72,7 +72,8 @@ const populated = q => q
   .populate('updates.bill', 'billNo grandDue createdAt')
   .populate('updates.centreBill', 'billNo grandDue createdAt')
   .populate('closedBy', 'name role')
-  .populate('requeriedBy', 'name role');
+  .populate('requeriedBy', 'name role')
+  .populate('etaBy', 'name role');
 
 // what is due now: a student query — the student's course fee; a centre query — what the students on its bill owe now
 async function withFees(queries) {
@@ -150,6 +151,42 @@ exports.list = asyncHandler(async (req, res) => {
     PaymentQuery.countDocuments({ ...scope, ...TAB_FILTER.Requery }),
   ]);
   res.json({ queries: await withFees(queries), counts: { Open: open, Requery: requery } });
+});
+
+// POST /payment-queries/:id/eta { date: 'YYYY-MM-DD' | '' (remove), note? } — the Viewer Counselor's estimate of when
+// the centre will settle it. Shown to the counselor wherever the query shows; changing it is written in the query.
+exports.setEta = asyncHandler(async (req, res) => {
+  const query = await loadInScope(req);
+  if (query.status !== 'Open') throw fail(400, 'This query is closed');
+  const raw = String(req.body.date || '').trim();
+  const note = text(req.body.note, 300);
+  const fmt = d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  let line;
+  if (!raw) {
+    if (!query.etaAt) throw fail(400, 'There is no expected date to remove');
+    line = `Expected date removed (was ${fmt(query.etaAt)})${note ? `: ${note}` : ''}`;
+    query.etaAt = undefined;
+    query.etaNote = undefined;
+  } else {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw fail(400, 'Choose the expected date');
+    const at = new Date(`${raw}T18:00:00+05:30`);   // that day, India
+    const today = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) + 'T00:00:00+05:30');
+    if (Number.isNaN(at.getTime()) || at < today) throw fail(400, 'The expected date cannot be in the past');
+    const changed = query.etaAt && fmt(query.etaAt) !== fmt(at);
+    if (query.etaAt && !changed && (note || '') === (query.etaNote || '')) throw fail(400, 'Nothing changed');
+    line = `${changed ? `Expected date changed to ${fmt(at)} (was ${fmt(query.etaAt)})` : `Expected to be settled by ${fmt(at)}`}${note ? `: ${note}` : ''}`;
+    query.etaAt = at;
+    query.etaNote = note || undefined;
+  }
+  query.etaBy = req.user._id;
+  query.etaSetAt = new Date();
+  query.updates.push({ by: req.user._id, at: new Date(), text: line, eta: true });
+  await query.save();
+  const subject = await subjectOf(query);
+  await tellOthers(query, req.user, `${subject}: ${line} — ${req.user.name || req.user.role}`);
+  await audit('payment_query_eta', query.kind === 'centre' ? 'Center' : 'Student', query.kind === 'centre' ? query.center : query.student, req.user,
+    { queryId: query._id, etaAt: query.etaAt || null, note }, `Payment query expected date: ${subject} — ${line}`);
+  res.json(await reply(query._id));
 });
 
 // POST /payment-queries/:id/requery { text? } — the counselor asks again about the same query (the fee has still not

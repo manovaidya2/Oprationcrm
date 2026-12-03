@@ -244,6 +244,7 @@ export const paymentQueriesApi = {
   close:     (id, note)        => request(`/payment-queries/${id}/close`, { method: 'POST', body: JSON.stringify({ confirm: true, note }) }),
   attachBill: (id, billId, text) => request(`/payment-queries/${id}/bill`, { method: 'POST', body: JSON.stringify({ billId, text }) }),   // a newer bill on the same open query
   requery:   (id, text)        => request(`/payment-queries/${id}/requery`, { method: 'POST', body: JSON.stringify({ text }) }),   // ask again: the Viewer Counselor's Re-query tab
+  setEta:    (id, date, note)  => request(`/payment-queries/${id}/eta`, { method: 'POST', body: JSON.stringify({ date, note }) }),   // Viewer Counselor: expected settle date ('' removes it)
 };
 
 // Cancel list (Admission Timeline): a counselor lists old unpaid admissions past day 50, Admin cancels them

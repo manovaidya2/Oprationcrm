@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Building2, CheckCircle2, Clock, FileText, GraduationCap, Loader2, MessageSquareWarning, RotateCcw, Search, Send, Users } from 'lucide-react';
+import { ArrowLeft, Building2, CalendarClock, CheckCircle2, Clock, FileText, GraduationCap, Loader2, MessageSquareWarning, RotateCcw, Search, Send, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
@@ -12,6 +13,7 @@ import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
 import { openBill, openCentreBill } from '@/lib/billPrint';
 import { RequeryButton } from '@/components/RequeryButton';
+import { EtaChip } from '@/components/EtaChip';
 
 // Payment queries: a counselor asks the centre's Viewer Counselor to get the fee from the centre — about one student
 // (with the student's bill), or about many students of a centre (with a centre bill from Centre Billing). A newer bill
@@ -64,6 +66,7 @@ function QueryRow({ x, active, onClick, closed }) {
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
           {closed ? <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">Closed {fmtDt(x.closedAt)}</span> : <AgeChip x={x}/>}
           {x.requeryCount > 0 && <span className="inline-flex items-center gap-1 rounded-md bg-red-600 px-1.5 py-0.5 font-bold text-white"><RotateCcw className="h-3 w-3"/>Re-query{x.requeryCount > 1 ? ` ×${x.requeryCount}` : ''}</span>}
+          {!closed && <EtaChip etaAt={x.etaAt} etaNote={x.etaNote} compact/>}
           {bill && <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">{bill.billNo}</span>}
           {x.updates?.length > 0 && <span>{x.updates.length} update{x.updates.length === 1 ? '' : 's'}</span>}
           <span className="ml-auto">{fmtTime(lastAt(x))}</span>
@@ -120,6 +123,16 @@ function Thread({ x, me }) {
             </li>
           );
         }
+        if (u.eta) {
+          return (
+            <li key={u._id} className="flex justify-center">
+              <div className="w-full max-w-lg rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <div className="mb-0.5 flex items-center gap-1.5 text-xs text-amber-700"><CalendarClock className="h-3.5 w-3.5"/><b>{mine ? 'You' : u.by?.name || '—'}</b> · {fmtTime(u.at)}</div>
+                {u.text}
+              </div>
+            </li>
+          );
+        }
         if (u.requery) {
           return (
             <li key={u._id} className="flex justify-center">
@@ -146,7 +159,67 @@ function Thread({ x, me }) {
   );
 }
 
-function Detail({ x, me, isViewer, canRequery, onRequeried, draft, setDraft, busy, onSend, onClose, onBack }) {
+// the Viewer Counselor's expected settle date: set / change / remove it (Admin too); the counselor sees it
+function EtaBox({ x, canSet, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [date, setDate] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  function start() {
+    setDate(x.etaAt ? new Date(x.etaAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '');
+    setNote(x.etaNote || '');
+    setEditing(true);
+  }
+  async function save(remove = false) {
+    setBusy(remove ? 'remove' : 'save');
+    try {
+      await paymentQueriesApi.setEta(x._id, remove ? '' : date, note.trim());
+      toast.success(remove ? 'Expected date removed — the counselor is told' : 'Expected date saved — the counselor is told');
+      setEditing(false);
+      onSaved?.();
+    } catch (e) { toast.error(e.message); } finally { setBusy(''); }
+  }
+  if (editing) {
+    return (
+      <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+        <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-900"><CalendarClock className="h-4 w-4"/>By when will the centre settle it?</div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <Label className="text-xs text-slate-600">Expected date *</Label>
+            <Input type="date" min={today} value={date} onChange={e => setDate(e.target.value)} className="mt-1 h-9 w-44 bg-white"/>
+          </div>
+          <div className="min-w-[200px] flex-1">
+            <Label className="text-xs text-slate-600">Note (optional)</Label>
+            <Input value={note} maxLength={300} onChange={e => setNote(e.target.value)} placeholder="e.g. Centre will pay after the 5th" className="mt-1 h-9 bg-white"/>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" className="bg-amber-600 hover:bg-amber-700" disabled={!!busy || !date} onClick={() => save(false)}>{busy === 'save' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/>}Save</Button>
+          {x.etaAt && <Button size="sm" variant="outline" className="text-red-600" disabled={!!busy} onClick={() => save(true)}>{busy === 'remove' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/>}Remove date</Button>}
+          <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setEditing(false)}>Cancel</Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm">
+      <CalendarClock className="h-4 w-4 shrink-0 text-slate-500"/>
+      {x.etaAt ? (
+        <>
+          <EtaChip etaAt={x.etaAt} etaNote={x.etaNote}/>
+          {x.etaNote && <span className="text-slate-700">“{x.etaNote}”</span>}
+          <span className="text-xs text-slate-400">{x.etaBy?.name ? `by ${x.etaBy.name} · ` : ''}{fmtTime(x.etaSetAt)}</span>
+        </>
+      ) : (
+        <span className="text-slate-500">{canSet ? 'No expected date yet — tell the counselor by when it will be settled.' : 'The Viewer Counselor has not given an expected date yet.'}</span>
+      )}
+      {canSet && <Button size="sm" variant="outline" className="ml-auto h-8 bg-white" onClick={start}>{x.etaAt ? 'Change date' : 'Set expected date'}</Button>}
+    </div>
+  );
+}
+
+function Detail({ x, me, isViewer, canRequery, onRequeried, canSetEta, onEtaSaved, draft, setDraft, busy, onSend, onClose, onBack }) {
   const centre = isCentre(x);
   const due = dueOf(x);
   const currentBill = centre ? x.centreBill : x.bill;
@@ -201,6 +274,7 @@ function Detail({ x, me, isViewer, canRequery, onRequeried, draft, setDraft, bus
             </div>
           </div>
         )}
+        {x.status === 'Open' && <EtaBox x={x} canSet={canSetEta} onSaved={onEtaSaved}/>}
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           {canRequery && (
             <RequeryButton queryId={x._id} subject={titleOf(x)} count={x.requeryCount || 0} closed={x.status === 'Closed'} onDone={onRequeried}/>
@@ -378,7 +452,8 @@ export default function PaymentQueriesPage() {
           <div className={showDetail ? '' : 'hidden lg:block'}>
             {selected ? (
               <Detail key={selected._id} x={selected} me={me} isViewer={isViewer}
-                canRequery={['Admin', 'Counselor'].includes(user?.role)} onRequeried={() => { setTabChosen(true); setSelectedId(selected._id); if (status === 'Requery') load(); else { setLoading(true); setStatus('Requery'); } }}
+                canRequery={['Admin', 'Counselor'].includes(user?.role)}
+                canSetEta={['Admin', 'ViewerCounselor'].includes(user?.role)} onEtaSaved={load} onRequeried={() => { setTabChosen(true); setSelectedId(selected._id); if (status === 'Requery') load(); else { setLoading(true); setStatus('Requery'); } }}
                 draft={drafts[selected._id] || ''} setDraft={v => setDrafts(d => ({ ...d, [selected._id]: v }))}
                 busy={busy} onSend={send} onBack={() => setShowDetail(false)}
                 onClose={() => { setClosing(selected); setCloseNote(dueOf(selected) <= 0 ? (isCentre(selected) ? 'Centre paid the bill' : 'Course fee received') : ''); }}/>

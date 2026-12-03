@@ -11,6 +11,7 @@ import { paymentQueriesApi, studentBillingApi } from '@/lib/api';
 import { openBill } from '@/lib/billPrint';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { RequeryButton } from '@/components/RequeryButton';
+import { EtaChip } from '@/components/EtaChip';
 
 // A student's billing, opened from the Admission Timeline: what is still due (verified payments only), the bills
 // made so far, and the payment query to the centre's Viewer Counselor with a bill attached.
@@ -279,6 +280,7 @@ export function StudentBillingDialog({ studentId, onClose }) {
                         {q.bill
                           ? <span className="rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700">bill on it: {q.bill.billNo} · {money(q.bill.grandDue)} due</span>
                           : <span className="text-xs text-slate-400">no bill on it yet</span>}
+                        <EtaChip etaAt={q.etaAt} etaNote={q.etaNote}/>
                         {q.requeryCount > 0 && <span className="rounded bg-red-600 px-1.5 text-[11px] font-bold text-white">Re-queried{q.requeryCount > 1 ? ` ×${q.requeryCount}` : ''} {fmtDt(q.requeriedAt)}</span>}
                         <RequeryButton queryId={q._id} subject={s.name} count={q.requeryCount || 0} onDone={reload} className="h-8"/>
                         {bill && String(q.bill?._id || '') !== bill._id && (
