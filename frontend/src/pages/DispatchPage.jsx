@@ -53,6 +53,8 @@ const STATUS_INFO = {
   Delivered:             { label:'Delivered',                 color:'bg-emerald-100 text-emerald-700' },
   Closed:                { label:'Closed',                    color:'bg-slate-200 text-slate-600' },
   Deleted:               { label:'Deleted',                   color:'bg-red-100 text-red-700' },
+  Correction_Requested:  { label:'Correction - with counselor', color:'bg-orange-100 text-orange-700' },
+  Correction_Forwarded:  { label:'Correction - with accountant', color:'bg-orange-100 text-orange-700' },
 };
 
 // one colour per stage (the same on every page)
@@ -135,6 +137,8 @@ function whereText(d) {
     case 'Payment_Verified':      return 'Ready to dispatch';
     case 'Dispatched':            return 'Couriered — the centre to confirm';
     case 'Delivered':             return 'Received by the centre';
+    case 'Correction_Requested':  return 'The centre needs a correction - with the counselor';
+    case 'Correction_Forwarded':  return 'The centre needs a correction - with the accountant';
     case 'Closed':                return 'Closed';
     case 'Deleted':               return 'Deleted';
     default:                      return String(d.status || '').replace(/_/g, ' ');
@@ -146,6 +150,7 @@ function docTags(d) {
   tags.push(requestSection(d) === 'Marksheet' ? { k: 'sec', tone: TAG.marksheet, label: 'Marksheet' } : { k: 'sec', tone: TAG.other, label: 'Other' });
   if (!isDirect(d)) tags.push(isHard(d) ? { k: 'copy', tone: TAG.hard, label: 'Hard copy' } : { k: 'copy', tone: TAG.soft, label: 'Soft copy' });
   if (isUrgentDoc(d)) tags.push({ k: 'urgent', tone: TAG.urgent, label: 'Urgent' });
+  if (d.centreCorrectionOpen) tags.push({ k: 'centrefix', tone: TAG.correction, label: 'Correction asked by the centre' });
   if (d.correctionOpen && ['Sent_To_University', 'University_Dispatched'].includes(d.status)) tags.push({ k: 'corr', tone: TAG.correction, label: `Sent for correction${d.correctionCount > 1 ? ` ×${d.correctionCount}` : ''}` });
   if (d.correctionOpen && d.status === 'Dispatch_Received') tags.push({ k: 'corr', tone: TAG.correction, label: 'Corrected copy' });
   if (d.correctionCheckedAt && !['Sent_To_University', 'University_Dispatched'].includes(d.status)) tags.push({ k: 'checked', tone: TAG.ok, label: 'Correction checked' });

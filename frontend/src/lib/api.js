@@ -228,6 +228,12 @@ export const docsApi = {
   forwardPayment:   (id)        => request(`/documents/${id}/forward-payment`, { method: 'PATCH' }),
   updatePayment:    (id, payId, data) => request(`/documents/${id}/payments/${payId}`, { method: 'PATCH', body: JSON.stringify(data) }),
   confirmDelivery:  (id, data = {}) => request(`/documents/${id}/confirm-delivery`, { method: 'PATCH', body: JSON.stringify(data) }),
+  // the centre needs a correction in a couriered document ({ note, actingAsCenter }): counselor -> accountant -> university
+  centreCorrection: (id, data)  => request(`/documents/${id}/centre-correction`, { method: 'POST', body: JSON.stringify(data) }),
+  correctionForward: (id, data = {}) => request(`/documents/${id}/correction-forward`, { method: 'PATCH', body: JSON.stringify(data) }),          // counselor -> accountant
+  correctionToUniversity: (id, data = {}) => request(`/documents/${id}/correction-to-university`, { method: 'PATCH', body: JSON.stringify(data) }),   // accountant -> university
+  // the open corrections: { mode, pending, moving } (mode: counselor | accountant; countOnly: 1 -> { count })
+  centreCorrections: (params = {}) => request(`/documents/centre-corrections?${new URLSearchParams(params)}`),
   paymentFollowups: ()          => request('/document-payment-followups'),
   markPaymentFollowup: (id, data) => request(`/documents/${id}/payment-followup`, { method: 'POST', body: JSON.stringify(data) }),
 };

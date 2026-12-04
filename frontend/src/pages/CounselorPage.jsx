@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useLiveRefresh } from '@/lib/realtime';
+import { CentreCorrectionsTab } from '@/components/CentreCorrectionsTab';
 import { studentsApi, docsApi, centersApi, paymentsApi, universitiesApi, paymentAccountsApi } from '@/lib/api';
 import { pageCache } from '@/lib/pageCache';
 import { useAuth } from '@/context/AuthContext';
@@ -183,6 +184,8 @@ const DOC_COLORS = {
   Delivered:          'bg-emerald-50 text-emerald-700 border border-emerald-200',
   Closed:             'bg-slate-100 text-slate-600 border border-slate-300',
   Deleted:            'bg-red-50 text-red-700 border border-red-200',
+  Correction_Requested: 'bg-orange-50 text-orange-700 border border-orange-200',
+  Correction_Forwarded: 'bg-orange-50 text-orange-700 border border-orange-200',
 };
 
 // ── Reusable InfoRow ──────────────────────────────────────────
@@ -951,6 +954,15 @@ export default function CounselorPage() {
 
   useEffect(() => { load(); }, [load]);
   useLiveRefresh(['students', 'payments'], load);   // a centre submitted / resubmitted, a payment came in… (shown at once)
+  // Docs for Correction: couriered documents a centre needs corrected (the tab loads its own list)
+  const [correctionCount, setCorrectionCount] = useState(0);
+  const [correctionTick, setCorrectionTick] = useState(0);
+  useEffect(() => {
+    let off = false;
+    docsApi.centreCorrections({ countOnly: 1 }).then(r => { if (!off) setCorrectionCount(r.count || 0); }).catch(() => {});
+    return () => { off = true; };
+  }, [correctionTick]);
+  useLiveRefresh(['documents'], () => setCorrectionTick(t => t + 1));
 
   async function doAction() {
     if (isViewerCounselor) return toast.error('Viewer counselor has read-only access');
@@ -1263,6 +1275,7 @@ export default function CounselorPage() {
             { val:'feepay',    label:'Fee Payments',      count: visibleFeePayments.length,      dot:'bg-orange-500'},
             { val:'marksheetreq', label:'Marksheet Requests', count: marksheetRequests.length, dot:'bg-violet-500'},
             { val:'dispatch',  label:'Scanned sent from Inventory', count: fromDisp.length,         dot:'bg-violet-500'},
+            { val:'correction', label:'Docs for Correction', count: correctionCount,       dot:'bg-orange-500'},
             { val:'acctreject',label:'Acct Rejected',     count: acctRejected.length,     dot:'bg-red-500'  },
             { val:'docreq',    label:'Other Doc Requests', count: otherDocRequests.length, dot: otherDocRequests.some(d => d.urgent) ? 'bg-red-500' : 'bg-indigo-500'},
             { val:'delipend',  label:'Delivery Pending',  count: deliveryPending.length,  dot:'bg-rose-500'},
@@ -1404,6 +1417,11 @@ export default function CounselorPage() {
               </div>
             </div>
           ))}
+        </TabsContent>
+
+        {/* ── Docs for Correction: the centre needs a couriered document corrected -> the accountant ── */}
+        <TabsContent value="correction" className="mt-4">
+          <CentreCorrectionsTab mode="counselor" readOnly={isViewerCounselor} onCount={setCorrectionCount}/>
         </TabsContent>
 
         {/* ── From Dispatch Tab ──────────────────────────── */}

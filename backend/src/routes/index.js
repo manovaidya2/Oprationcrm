@@ -210,6 +210,8 @@ router.get  ('/new-inventory/check-pending',      protect, requireRole('Admin','
 router.post ('/new-inventory/correction-checked', protect, requireRole('Admin','Inventory'), newInvC.correctionChecked);
 // ── DOCUMENTS ────────────────────────────────────────────────
 router.get   ('/documents',                       protect, docC.list);
+// the centres' corrections: the counselor's Docs for Correction / the accountant's Corrections (before /documents/:id)
+router.get   ('/documents/centre-corrections',    protect, requireRole('Admin','Counselor','ViewerCounselor','Accountant'), docC.centreCorrections);
 router.get   ('/documents/:id',                   protect, docC.get);
 router.post  ('/documents/other-batch',           protect, requireRole('Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.any(), docC.createOtherBatch);
 router.post  ('/documents',                       protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.fields([{ name: 'file', maxCount: 1 }, { name: 'paymentScreenshot', maxCount: 1 }]), docC.create);
@@ -245,6 +247,10 @@ router.post ('/documents/dispatch-to-center',       protect, requireRole('Admin'
 router.patch('/documents/:id/dispatch-to-center',   protect, requireRole('Admin','Dispatch'), docC.dispatchToCenter);
 router.patch('/documents/:id/dispatch-delete',     protect, requireRole('Admin','Dispatch'), docC.dispatchDelete);
 router.patch('/documents/:id/confirm-delivery', protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.centerConfirmDelivery);
+// the centre needs a correction in a couriered document: centre -> counselor -> accountant -> university
+router.post ('/documents/:id/centre-correction',         protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.centreCorrectionRequest);
+router.patch('/documents/:id/correction-forward',        protect, requireRole('Admin','Counselor'), docC.correctionForward);
+router.patch('/documents/:id/correction-to-university',  protect, requireRole('Admin','Accountant'), docC.correctionToUniversity);
 
 // ── Counselors' marksheet requests straight to the Inventory team ──
 router.get  ('/marksheet-requests/students', protect, requireRole('Admin','Counselor'), marksheetReqC.students);

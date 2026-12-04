@@ -408,6 +408,14 @@ const DOC_STATUS = {
   Delivered:{label:'✓ Delivered',color:'bg-emerald-50 text-emerald-700 border border-emerald-200'},
   Closed:{label:'Closed',color:'bg-slate-100 text-slate-600 border border-slate-300'},
   Deleted:{label:'Deleted',color:'bg-red-50 text-red-700 border border-red-200'},
+  Correction_Requested:{label:'Correction requested',color:'bg-orange-50 text-orange-700 border border-orange-200'},
+  Correction_Forwarded:{label:'Correction requested',color:'bg-orange-50 text-orange-700 border border-orange-200'},
+};
+// a correction the centre asked for: where it is now
+const CORRECTION_WHERE = {
+  Correction_Requested: 'with the counselor', Correction_Forwarded: 'with the accountant',
+  Sent_To_University: 'at the university for correction', University_Dispatched: 'corrected copy on the way to our office',
+  Dispatch_Received: 'corrected copy being checked', Payment_Verified: 'corrected copy ready to courier to you', Dispatched: 'corrected copy couriered to you',
 };
 const SBadge = ({status,map}) => {
   const s=(map||APP_STATUS)[status]||{label:status,color:'bg-slate-100 text-slate-600 border border-slate-200'};
@@ -1387,6 +1395,8 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
   const [addOpen,setAddOpen]=useState(false); const [payDoc,setPayDoc]=useState(null);
   const [editPay,setEditPay]=useState(null);
   const [editDoc,setEditDoc]=useState(null);
+  const [fixDoc,setFixDoc]=useState(null);     // the couriered document the centre needs corrected (Need correction)
+  const [fixNote,setFixNote]=useState('');
   const [saving,setSaving]=useState(false);
   const [accMap,setAccMap]=useState({});
   const fileRef=useRef();
@@ -1663,6 +1673,18 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
     } catch(e){toast.error(e.message);}
   }
 
+  // Need correction: what is wrong goes to the counselor, then the accountant and the university; the corrected copy comes back by courier
+  async function askCorrection(){
+    if(!fixDoc) return;
+    if(!fixNote.trim()) return toast.error('Write what needs to be corrected');
+    setSaving(true);
+    try{
+      await docsApi.centreCorrection(fixDoc._id, { note: fixNote.trim(), actingAsCenter: isCounselorSwitch });
+      toast.success('Sent for correction — your counselor has it. The corrected copy will be couriered to you.');
+      setFixDoc(null); setFixNote(''); load();
+    } catch(e){toast.error(e.message);} finally{setSaving(false);}
+  }
+
  async function handleConfirmDelivery(docId) {
   try {
     const result = await docsApi.confirmDelivery(docId, { actingAsCenter: isCounselorSwitch });
@@ -1793,6 +1815,12 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
     })()}
   </div>
 )}
+              {d.centreCorrectionOpen && (
+                <div className="mt-1.5 w-fit max-w-full rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs text-orange-900">
+                  <span className="font-semibold">Correction requested</span>{d.centreCorrectionAt ? ` ${fmtDt(d.centreCorrectionAt)}` : ''}: {d.centreCorrectionNote}
+                  {CORRECTION_WHERE[d.status] && <span className="text-orange-700"> · now {CORRECTION_WHERE[d.status]}</span>}
+                </div>
+              )}
               {(d.chargeFee>0||d.totalPaid>0)&&(
                 <div className="flex gap-4 text-xs mt-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 w-fit">
                   {d.chargeFee>0&&<span className="text-slate-500">Charge: <span className="font-bold text-slate-700">{fmt(d.chargeFee)}</span></span>}
@@ -1893,10 +1921,37 @@ function DocsSection({ studentId, isEnrolled, isCancelled }) {
     <CheckCircle2 className="h-3 w-3"/>Received
   </span>
 )}
+              {/* the couriered document has a mistake: it goes back for correction (counselor -> accountant -> university) */}
+              {!admissionOnly && ['Dispatched','Delivered'].includes(d.status) && (
+                <Button size="sm" variant="outline" className="h-8 border-orange-300 text-xs text-orange-700 hover:bg-orange-50"
+                  onClick={()=>{setFixDoc(d);setFixNote('');}}>
+                  <Pencil className="h-3.5 w-3.5 mr-1"/>Need correction
+                </Button>
+              )}
             </div>
           </div>
         </div>
       ))}
+
+      {/* Need correction */}
+      <Dialog open={!!fixDoc} onOpenChange={v=>{ if(!v && !saving){ setFixDoc(null); setFixNote(''); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle className="text-slate-800">Need correction — {fixDoc?.name}</DialogTitle></DialogHeader>
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500">Write what is wrong in the document. It goes to your counselor, then the accountant and the university; the corrected copy is couriered to you.</p>
+            <Label className="text-xs font-semibold text-slate-600">What needs to be corrected *</Label>
+            <Textarea rows={4} maxLength={500} autoFocus value={fixNote} onChange={e=>setFixNote(e.target.value)}
+              placeholder="e.g. Father's name is spelt wrong — it should be …" className="border-slate-200 resize-none"/>
+            <div className="text-right text-[11px] text-slate-400">{fixNote.length}/500</div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={saving} onClick={()=>{setFixDoc(null);setFixNote('');}}>Cancel</Button>
+            <Button disabled={saving || !fixNote.trim()} onClick={askCorrection} className="bg-orange-600 hover:bg-orange-700">
+              {saving ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin"/> : <Send className="h-4 w-4 mr-1.5"/>}Send for correction
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add Doc Dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>

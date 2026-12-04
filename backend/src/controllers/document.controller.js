@@ -1118,6 +1118,9 @@ async function applyCheck(doc, user, { logItem = true, via = '' } = {}) {
   if (doc.origin === 'Counselor') {   // a counselor's direct marksheet request: done, it stays in the New Inventory
     pushHistory(doc, 'In_Inventory', user, 'Correction checked - kept in the New Inventory');
     next = 'inventory';
+  } else if (doc.centreCorrectionOpen) {   // the centre asked for this correction: the corrected copy is couriered back to it
+    pushHistory(doc, 'Payment_Verified', user, 'Corrected copy checked - to Dispatch, to courier back to the centre');
+    next = 'dispatch';
   } else if (isHardCopyRequest(doc)) {
     const paid = (doc.payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     if ((doc.chargeFee || 0) <= 0 || paid >= doc.chargeFee) {
@@ -1284,6 +1287,7 @@ exports.centreReceivedMany = asyncHandler(async (req, res) => {
     if (doc.status === 'Delivered') return 'Already received by the centre';
     if (doc.status !== 'Dispatched') return 'Not sent to the centre yet';
     pushHistory(doc, 'Delivered', req.user, `Received by centre - marked by ${req.user.role}`);
+    doc.centreCorrectionOpen = false;   // a corrected copy the centre asked for: done
     await noteCentreStep(doc, req.user, 'received');
     await doc.save();
     await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center }, {
@@ -1690,6 +1694,7 @@ exports.centerConfirmDelivery = asyncHandler(async (req, res) => {
   }
 
   pushHistory(doc, 'Delivered', req.user, 'Center confirmed receipt of courier');
+  doc.centreCorrectionOpen = false;   // a corrected copy the centre asked for: done
   await noteCentreStep(doc, req.user, 'received');
   await doc.save();
 
@@ -1702,6 +1707,138 @@ exports.centerConfirmDelivery = asyncHandler(async (req, res) => {
 
   await audit('doc_delivered', 'StudentDocument', doc._id, req.user, {}, `Delivered: ${doc.name}`);
   res.json(doc);
+});
+
+// ── The centre needs a correction in a couriered document ──
+// The centre: "Need correction" + what is wrong -> the counselor's Docs for Correction -> the accountant's Corrections ->
+// the university (its Corrections tab). Then the usual way: the university sends the corrected copy, Inventory receives
+// and checks it, Dispatch couriers it back to the centre (whatever the copy type), and the centre confirms receipt.
+const CORRECTABLE_AT_CENTRE = ['Dispatched', 'Delivered'];
+const httpErr = (status, message) => Object.assign(new Error(message), { status });
+const noteFrom = (v, max = 500) => String(v || '').trim().slice(0, max);
+
+// a counselor's documents: their own students and their centres' (as on the documents list)
+async function counselorDocScope(user) {
+  if (!['Counselor', 'ViewerCounselor'].includes(user.role)) return {};
+  const c = await Counselor.findById(user.counselorId).select('centers').lean();
+  const centres = c?.centers || [];
+  return centres.length ? { $or: [{ counselor: user.counselorId }, { center: { $in: centres } }] } : { counselor: user.counselorId };
+}
+
+// where a centre's correction is now, in words
+function correctionStepText(d) {
+  switch (d.status) {
+    case 'Correction_Requested':  return 'With the counselor';
+    case 'Correction_Forwarded':  return 'With the accountant';
+    case 'Sent_To_University':    return 'At the university for correction - Inventory marks it received';
+    case 'University_Dispatched': return 'Corrected copy on the way from the university';
+    case 'Dispatch_Received':     return 'Corrected copy with Inventory - correction check';
+    case 'Payment_Verified':      return 'With Dispatch - to courier to the centre';
+    case 'Dispatched':            return 'Couriered to the centre - to confirm';
+    default:                      return String(d.status || '').replace(/_/g, ' ');
+  }
+}
+
+// POST /documents/:id/centre-correction { note } — the centre (or its counselor in the centre panel) needs a correction
+exports.centreCorrectionRequest = asyncHandler(async (req, res) => {
+  const doc = await loadDoc(req.params.id);
+  const centreId = doc.center?._id || doc.center;
+  if (req.user.role !== 'Admin' && !(await canUseCenterFlow(req, centreId))) throw httpErr(403, 'Forbidden');
+  if (!CORRECTABLE_AT_CENTRE.includes(doc.status)) throw httpErr(400, 'Only a document couriered to the centre can be sent for correction');
+  const note = noteFrom(req.body.note);
+  if (!note) throw httpErr(400, 'Write what needs to be corrected');
+  doc.centreCorrectionOpen = true;
+  doc.centreCorrectionNote = note;
+  doc.centreCorrectionAt = new Date();
+  doc.centreCorrectionBy = req.user._id;
+  doc.centreCorrectionFrom = doc.status;
+  doc.centreCorrectionCount = (doc.centreCorrectionCount || 0) + 1;
+  pushHistory(doc, 'Correction_Requested', req.user, `The centre needs a correction: ${note}`);
+  const itemId = await inventoryEntryFor(doc, req.user, receivedAtOf(doc));
+  await doc.save();
+  if (itemId) await logInventory(itemId, 'The centre asked for a correction', req.user, note);
+  const en = doc.student?.enrollmentNumber ? ` (${doc.student.enrollmentNumber})` : '';
+  await notifyCounselors({ counselorId: doc.counselor, centerId: centreId }, {
+    message: `Correction needed - "${doc.name}" for ${doc.student?.name || ''}${en}, ${doc.center?.name || 'centre'}: ${note}`,
+    type: 'doc_changes_requested', documentId: doc._id, studentId: doc.student?._id,
+  });
+  await audit('doc_centre_correction', 'StudentDocument', doc._id, req.user, { note, from: doc.centreCorrectionFrom }, `The centre asked for a correction: ${doc.name}`);
+  res.json(doc);
+});
+
+// PATCH /documents/:id/correction-forward { note? } — the counselor sends it to the accountant
+exports.correctionForward = asyncHandler(async (req, res) => {
+  const doc = await loadDoc(req.params.id);
+  if (!(await StudentDoc.exists({ _id: doc._id, ...(await counselorDocScope(req.user)) }))) throw httpErr(403, 'Not a document of your centres');
+  if (doc.status !== 'Correction_Requested') throw httpErr(400, 'This correction is not waiting for the counselor');
+  const note = noteFrom(req.body.note, 300);
+  pushHistory(doc, 'Correction_Forwarded', req.user, `Correction sent to the accountant${note ? `: ${note}` : ''}`);
+  await doc.save();
+  await notifyRole('Accountant', {
+    message: `Correction to send to the university: "${doc.name}" - ${doc.student?.name || ''}: ${doc.centreCorrectionNote}`,
+    type: 'doc_forwarded', documentId: doc._id, studentId: doc.student?._id, role: 'Accountant',
+  });
+  await audit('doc_correction_forwarded', 'StudentDocument', doc._id, req.user, { note }, `Correction sent to the accountant: ${doc.name}`);
+  res.json(doc);
+});
+
+// PATCH /documents/:id/correction-to-university { note? } — the accountant sends it to the university (its Corrections tab)
+exports.correctionToUniversity = asyncHandler(async (req, res) => {
+  const doc = await loadDoc(req.params.id);
+  if (doc.status !== 'Correction_Forwarded') throw httpErr(400, 'This correction is not waiting for the accountant');
+  if (!doc.university) throw httpErr(400, 'The student has no university');
+  const note = noteFrom(req.body.note, 300);
+  if (doc.inventoryItem) {   // answered from the New Inventory: from now on a request for its corrected copy
+    doc.receivedIntoInventory = doc.inventoryItem._id || doc.inventoryItem;
+    doc.inventoryItem = undefined;
+    doc.inventoryCheckPending = false;
+  }
+  doc.correctionOpen = true;
+  doc.correctionCount = (doc.correctionCount || 0) + 1;
+  doc.correctionSentAt = new Date();
+  doc.correctionSentBy = req.user._id;
+  doc.correctionNote = [doc.centreCorrectionNote, note].filter(Boolean).join(' - ');
+  addHistoryOnly(doc, 'Sent_For_Correction', req.user, `Sent to the university for correction (asked by the centre): ${doc.correctionNote}`);
+  pushHistory(doc, 'Sent_To_University', req.user, 'Waiting for the corrected copy from the university');
+  const itemId = await inventoryEntryFor(doc, req.user, receivedAtOf(doc));
+  await doc.save();
+  // the document is away for correction (no longer with the centre) until the corrected copy is received
+  if (itemId) await logInventory(itemId, 'Sent to the university for correction (asked by the centre)', req.user, doc.correctionNote, {
+    $set: { correctionSentAt: doc.correctionSentAt },
+    $unset: { correctionCheckedAt: 1, correctionCheckedBy: 1, correctionCheckPending: 1, sentToCentreAt: 1, sentToCentreBy: 1, centreReceivedAt: 1, centreReceivedBy: 1 },
+  });
+  const uniUsers = await User.find({ role: 'University', universityId: doc.university?._id || doc.university, isActive: true }).select('_id').lean();
+  if (uniUsers.length) await notify(uniUsers.map(u => u._id), { message: `Correction needed: "${doc.name}" - ${doc.correctionNote}`, type: 'doc_forwarded', role: 'University', documentId: doc._id });
+  // Inventory: it waits in "Waiting to receive from university"; marked received there, the university's list shows it sent
+  await notifyRole('Inventory', {
+    message: `Correction asked by the centre, sent to the university: "${doc.name}" - ${doc.student?.name || ''} (${doc.correctionNote}). Mark it received on the Inventory Desk when the corrected copy comes.`,
+    type: 'doc_forwarded', documentId: doc._id, studentId: doc.student?._id, role: 'Inventory',
+  });
+  await audit('doc_correction_to_university', 'StudentDocument', doc._id, req.user, { note, count: doc.correctionCount }, `Correction sent to the university: ${doc.name}`);
+  res.json(doc);
+});
+
+// GET /documents/centre-corrections?mode=counselor|accountant&countOnly=1 — the centres' corrections still open:
+// waiting for this desk (pending) and the ones gone on (moving, with where they are now)
+exports.centreCorrections = asyncHandler(async (req, res) => {
+  const mode = req.user.role === 'Accountant' || (req.user.role === 'Admin' && req.query.mode === 'accountant') ? 'accountant' : 'counselor';
+  const pendingStatus = mode === 'accountant' ? 'Correction_Forwarded' : 'Correction_Requested';
+  const scope = await counselorDocScope(req.user);
+  if (req.query.countOnly) return res.json({ count: await StudentDoc.countDocuments({ ...scope, status: pendingStatus }) });
+  const docs = await StudentDoc.find({ ...scope, centreCorrectionOpen: true, ...(mode === 'accountant' ? { status: { $ne: 'Correction_Requested' } } : {}) })
+    .select('name status section requestType urgent student center university centreCorrectionNote centreCorrectionAt centreCorrectionBy centreCorrectionFrom centreCorrectionCount correctionNote correctionSentAt centerCourierInfo statusHistory.status statusHistory.at statusHistory.note statusHistory.changedBy')
+    .populate('student', 'name enrollmentNumber courseName').populate('center', 'name city').populate('university', 'name shortName')
+    .populate('centreCorrectionBy', 'name role').populate('statusHistory.changedBy', 'name role')
+    .sort({ centreCorrectionAt: 1 }).lean();
+  const rows = docs.map(({ statusHistory = [], ...d }) => {
+    const fwd = [...statusHistory].reverse().find(h => h.status === 'Correction_Forwarded');
+    return {
+      ...d, section: sectionOf(d.section, d.name), where: correctionStepText(d),
+      forwardedAt: fwd?.at || null, forwardedBy: fwd?.changedBy?.name || '', forwardNote: (fwd?.note || '').replace(/^Correction sent to the accountant:?\s*/, ''),
+      since: [...statusHistory].reverse().find(h => h.status === d.status)?.at || d.centreCorrectionAt,
+    };
+  });
+  res.json({ mode, pending: rows.filter(r => r.status === pendingStatus), moving: rows.filter(r => r.status !== pendingStatus) });
 });
 
 function latestStatusAt(doc, status) {

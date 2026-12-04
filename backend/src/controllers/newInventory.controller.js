@@ -380,6 +380,7 @@ exports.setCentreState = asyncHandler(async (req, res) => {
     for (const doc of requests) {
       doc.statusHistory.push({ status: 'Delivered', changedBy: req.user._id, at: new Date(), note: `Received by centre - marked by ${req.user.role} in the New Inventory` });
       doc.status = 'Delivered';
+      doc.centreCorrectionOpen = false;   // a corrected copy the centre asked for: done
       await doc.save();
       delivered += 1;
       await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center }, {

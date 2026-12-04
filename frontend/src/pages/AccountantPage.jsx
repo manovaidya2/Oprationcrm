@@ -5,6 +5,7 @@ import { usePagedFetch } from '@/lib/usePagedFetch';
 import { PagerBar } from '@/components/PagerBar';
 import { DocRequestCard } from '@/components/DocRequestCard';
 import { accountantQueueApi, universityCancelApi } from '@/lib/api';
+import { CentreCorrectionsTab } from '@/components/CentreCorrectionsTab';
 import { UniversityCancelTab } from '@/components/UniversityCancelTab';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
@@ -475,6 +476,16 @@ export default function AccountantPage() {
     return () => { cancelled = true; };
   }, [uniCancelTick]);
   useLiveRefresh(['students'], () => setUniCancelTick(t => t + 1));
+
+  // Corrections: what the centres need corrected, sent by the counselor — to send to the university
+  const [correctionCount, setCorrectionCount] = useState(0);
+  const [correctionTick, setCorrectionTick] = useState(0);
+  useEffect(() => {
+    let off = false;
+    docsApi.centreCorrections({ mode: 'accountant', countOnly: 1 }).then(r => { if (!off) setCorrectionCount(r.count || 0); }).catch(() => {});
+    return () => { off = true; };
+  }, [correctionTick]);
+  useLiveRefresh(['documents'], () => setCorrectionTick(t => t + 1));
 
   // Background prefetch queue — 'feepay' (default tab) loads immediately,
   // then every other tab's FIRST page loads on its own, staggered in the
@@ -1215,6 +1226,7 @@ export default function AccountantPage() {
             { val:'feepay',      label:'Fee Payments',   count: feePayPending.total,    dot:'bg-amber-500'  },
             { val:'marksheetreq',label:'Marksheet Requests', count: reqCount(marksheetReqList), dot:'bg-violet-500' },
             { val:'docreq',      label:'Other Doc Requests', count: reqCount(otherReqList),     dot: otherReqList.meta?.urgent ? 'bg-red-500' : 'bg-indigo-500' },
+            { val:'corrections', label:'Corrections',    count: correctionCount,           dot:'bg-orange-500' },
             { val:'history',     label:'History',        count: historyList.total,            dot:''              },
           ].map(({ val, label, count, dot, badge }) => (
             <TabsTrigger key={val} value={val}
@@ -1229,6 +1241,11 @@ export default function AccountantPage() {
             </TabsTrigger>
           ))}
         </TabsList>
+
+        {/* Corrections: the centres' corrections, sent by the counselor — to the university */}
+        <TabsContent value="corrections" className="mt-3">
+          <CentreCorrectionsTab mode="accountant" onCount={setCorrectionCount}/>
+        </TabsContent>
 
         {/* Cancel These Admissions: late-payment cancels, to cancel at the university */}
         <TabsContent value="unicancel" className="mt-3">

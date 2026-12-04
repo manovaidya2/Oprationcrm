@@ -98,6 +98,15 @@ const studentDocSchema = new mongoose.Schema({
   correctionSentAt:    { type: Date },
   correctionSentBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   correctionNote:      { type: String, trim: true },
+  // The centre needs a correction in the couriered document ("Need correction"): counselor -> accountant -> university,
+  // then the usual way (Inventory receives and checks the corrected copy, Dispatch couriers it). Open until the centre
+  // has the corrected copy (Delivered again).
+  centreCorrectionOpen:  { type: Boolean, default: false },
+  centreCorrectionNote:  { type: String, trim: true },
+  centreCorrectionAt:    { type: Date },
+  centreCorrectionBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  centreCorrectionFrom:  { type: String },   // 'Dispatched' | 'Delivered': where it was when the centre asked
+  centreCorrectionCount: { type: Number, default: 0 },
   // status 'Closed': the stage it was closed at (Reopen puts it back there), when, by whom and why
   closedFromStatus: { type: String },
   closedAt:         { type: Date },
@@ -151,6 +160,8 @@ const studentDocSchema = new mongoose.Schema({
       'Closed',             // Dispatch closed an old request that was not moving (kept with its history and payments; can be reopened)
       'In_Inventory',       // a counselor's direct marksheet request: received and correction checked — kept in the New Inventory
       'Deleted',            // Dispatch deleted it: not couriered any more; kept with its history and payments under Dispatch's Deleted tab
+      'Correction_Requested', // the centre got it (couriered) and needs a correction: with the counselor (Docs for Correction)
+      'Correction_Forwarded', // the counselor sent the correction to the accountant, who sends it to the university
     ],
     default: 'Requested',
   },
