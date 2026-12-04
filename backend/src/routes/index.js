@@ -35,6 +35,12 @@ const centreBillC = require('../controllers/centreBill.controller');
 const marksheetRecordC = require('../controllers/marksheetRecord.controller');
 const monitoringC = require('../controllers/monitoring.controller');
 
+// The Inventory Pending List keeps its rows a few seconds; any change made through the CRM drops them, so the next read is fresh
+router.use((req, res, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) res.on('finish', () => { if (res.statusCode < 400) newInvC.markPendingStale(); });
+  next();
+});
+
 // ── Validation schemas ───────────────────────────────────────
 const loginSchema     = z.object({ email: z.string().email(), password: z.string().min(1) });
 const userCreateSchema= z.object({
@@ -301,6 +307,7 @@ router.delete('/payment-accounts/:id',      protect, requireRole('Admin'), payAc
 
 // ── DASHBOARD ─────────────────────────────────────────────────
 router.get('/dashboard/stats', protect, misc.dashboardStats);
+router.get('/dashboard/account-transactions', protect, requireRole('Admin'), misc.accountTransactions);   // one account's payments (its window on the Dashboard)
 
 router.get('/account-ledger',                   protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), accountLedgerC.students);
 router.get('/account-ledger/centers',           protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), accountLedgerC.centers);

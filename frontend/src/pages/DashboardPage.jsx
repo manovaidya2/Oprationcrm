@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/context/AuthContext';
 import { dashApi, deskApi, studentsApi } from '@/lib/api';
 import { toYmd, todayYmd, useDeskData } from './paymentdesk/helpers';
+import { pageCache } from '@/lib/pageCache';
 import { toast } from 'sonner';
 
 const fmt   = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
@@ -454,25 +455,25 @@ function Tile({ label, value, tone = 'text-slate-800', hint }) {
   );
 }
 
-function AccountModal({ acc, allPayments, initialFrom, initialTo, onClose }) {
+function AccountModal({ acc, initialFrom, initialTo, onClose }) {
   const [dateFrom, setDateFrom] = useState(initialFrom);
   const [dateTo, setDateTo] = useState(initialTo);
   const range = { from: dateFrom || ALL_FROM, to: dateTo || todayYmd() };
   const { data: book } = useDeskData(() => deskApi.bankBook({ ...range, accountId: acc.id }), [acc.id, range.from, range.to]);
   const { data: out } = useDeskData(() => deskApi.entries({ ...range, accountId: acc.id }), [acc.id, range.from, range.to]);
+  // this account's payments — loaded now that its window is open (not with the Dashboard)
+  const { data: received } = useDeskData(() => dashApi.accountTransactions(acc.id), [acc.id]);
   const line = book?.rows?.[0];
   const isUPI = acc.mode === 'UPI';
   const isBank = acc.mode === 'Bank Transfer';
 
   // Payments received in this account, by the date they were PAID (the same basis as the Bank Book)
-  const txns = [];
-  (allPayments || []).forEach(p => (p.transactions || []).forEach(tx => {
-    if (tx.verificationStatus !== 'verified' || !tx.paidToAccount || String(tx.paidToAccount) !== acc.id) return;
+  const txns = (received || []).filter(tx => {
     const paid = tx.paidAt || tx.verifiedAt;
-    if (dateFrom && new Date(paid) < new Date(dateFrom)) return;
-    if (dateTo && new Date(paid) > new Date(`${dateTo}T23:59:59`)) return;
-    txns.push({ ...tx, studentName: p.studentName || '' });
-  }));
+    if (dateFrom && new Date(paid) < new Date(dateFrom)) return false;
+    if (dateTo && new Date(paid) > new Date(`${dateTo}T23:59:59`)) return false;
+    return true;
+  });
   txns.sort((a, b) => new Date(b.paidAt || b.verifiedAt) - new Date(a.paidAt || a.verifiedAt));
   const total = txns.reduce((s, t) => s + Number(t.amount || 0), 0);
 
@@ -566,10 +567,12 @@ function AccountModal({ acc, allPayments, initialFrom, initialTo, onClose }) {
             </div>
             <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
               <div className="text-xs text-muted-foreground">Transactions</div>
-              <div className="font-bold text-slate-700">{txns.length}</div>
+              <div className="font-bold text-slate-700">{received ? txns.length : '…'}</div>
             </div>
           </div>
-          {txns.length === 0 ? (
+          {!received ? (
+            <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+          ) : txns.length === 0 ? (
             <div className="text-center text-muted-foreground py-12">
               <IndianRupee className="h-8 w-8 mx-auto mb-2 opacity-20" />
               <p className="text-sm">No verified transactions{(dateFrom || dateTo) ? ' in the selected dates' : ''}</p>
@@ -598,7 +601,7 @@ function AccountModal({ acc, allPayments, initialFrom, initialTo, onClose }) {
   );
 }
 
-function BankWiseSection({ data, allPayments }) {
+function BankWiseSection({ data }) {
   const [modal, setModal] = useState(null);
   const [month, setMonth] = useState(() => todayYmd().slice(0, 7));          // '' = all time
   const range = month ? monthRange(month) : { from: ALL_FROM, to: todayYmd() };
@@ -673,7 +676,7 @@ function BankWiseSection({ data, allPayments }) {
       </Card>
 
       {modal && (
-        <AccountModal key={modal.id} acc={modal} allPayments={allPayments} onClose={() => setModal(null)}
+        <AccountModal key={modal.id} acc={modal} onClose={() => setModal(null)}
           initialFrom={month ? range.from : ''} initialTo={month ? range.to : ''} />
       )}
     </>
@@ -683,15 +686,17 @@ function BankWiseSection({ data, allPayments }) {
 export default function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [stats,   setStats]   = useState(null);
-  const [loading, setLoading] = useState(true);
+  // opened again: the last figures show at once while fresh ones load
+  const cacheKey = `dashboard-stats:${user?._id || user?.id || ''}`;
+  const [stats,   setStats]   = useState(() => pageCache.get(cacheKey));
+  const [loading, setLoading] = useState(() => !pageCache.get(cacheKey));
 
   useEffect(() => {
     dashApi.stats()
-      .then(setStats)
+      .then(s => { pageCache.set(cacheKey, s); setStats(s); })
       .catch(() => toast.error('Could not load stats'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [cacheKey]);
 
   if (loading) return (
     <div className="flex h-64 items-center justify-center">
@@ -790,7 +795,7 @@ export default function DashboardPage() {
 
       {/* Bank/Account wise collections — Admin only */}
       {role === 'Admin' && stats?.bankWiseBreakdown?.length > 0 && (
-        <BankWiseSection data={stats.bankWiseBreakdown} allPayments={stats.allPaymentsFlat || []}/>
+        <BankWiseSection data={stats.bankWiseBreakdown}/>
       )}
 
       {/* Center fees table — Admin only */}

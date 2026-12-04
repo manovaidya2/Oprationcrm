@@ -37,9 +37,11 @@ const AdmissionMarkerPage   = lazy(() => import('@/pages/AdmissionMarkerPage'));
 const AdmissionTimelinePage = lazy(() => import('@/pages/AdmissionTimelinePage'));
 const NotFoundPage        = lazy(() => import('@/pages/NotFoundPage'));
 
+// while a page's code loads (rarely now: the sidebar's pages are fetched in the background, lib/prefetchPages.js) — a
+// small spinner in the page area, not a blank screen
 const Spin = () => (
-  <div className="flex h-screen items-center justify-center">
-    <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+  <div className="flex h-48 items-center justify-center">
+    <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary border-t-transparent" />
   </div>
 );
 const W = ({ children }) => <Suspense fallback={<Spin />}>{children}</Suspense>;

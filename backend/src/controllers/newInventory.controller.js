@@ -9,7 +9,8 @@ const StudentDoc = require('../models/StudentDocument');
 const { audit, notifyCounselors, notifyRole } = require('../utils/helpers');
 const { movedToOther } = require('../utils/docSection');   // Duplicate Marksheet / transcripts: Other documents
 const Center = require('../models/Center');
-const { timelineFrom, firstSubmittedAt } = require('../utils/admissionTimeline');   // the Inventory Pending List: students before the start
+const University = require('../models/University');
+const { timelineFrom } = require('../utils/admissionTimeline');   // the Inventory Pending List: students before the start
 
 const SECTIONS = ['Marksheet', 'Other'];
 // where a document is: 'office' (held here), 'sent' (couriered to the centre), 'received' (the centre has it)
@@ -164,17 +165,25 @@ function oldEnrolledFilter() {
   ] };
 }
 
-// every old student (matching the filter) with the state of each marksheet
-async function pendingRows(extra = []) {
-  const students = await Student.find({ $and: [oldEnrolledFilter(), ...extra] })
-    .select('name enrollmentNumber courseName courseYear center university counselor statusHistory createdAt inventoryNotNeeded')
-    .populate('center', 'name city').populate('university', 'name shortName').populate('counselor', 'name')
-    .sort({ name: 1 }).lean();
-  const items = await InventoryDocument.find({ student: { $in: students.map(st => st._id) }, section: 'Marksheet' })
-    .select('student name nameKey receivedAt createdAt correctionCheckPending correctionSentAt sentToCentreAt centreReceivedAt').lean();
+// every old student (matching the filter) with the state of each marksheet — light: only what the list needs comes from
+// the database (the first submission date, not the whole history); centre / university / counselor stay ids (names are
+// added for the rows shown, see withNames)
+async function pendingRows(match = {}) {
+  const students = await Student.aggregate([
+    { $match: { $and: [oldEnrolledFilter(), match] } },
+    { $project: {
+      name: 1, enrollmentNumber: 1, courseName: 1, courseYear: 1, center: 1, university: 1, counselor: 1, inventoryNotNeeded: 1, createdAt: 1,
+      firstSubmittedAt: { $min: { $map: { input: { $filter: { input: { $ifNull: ['$statusHistory', []] }, cond: { $eq: ['$$this.status', 'Submitted'] } } }, in: '$$this.at' } } },
+    } },
+    { $sort: { name: 1 } },
+  ]);
+  const items = students.length
+    ? await InventoryDocument.find({ student: { $in: students.map(st => st._id) }, section: 'Marksheet' })
+      .select('student name nameKey receivedAt createdAt correctionCheckPending correctionSentAt sentToCentreAt centreReceivedAt').lean()
+    : [];
   const itemsBy = new Map();
   items.forEach(i => { const k = String(i.student); if (!itemsBy.has(k)) itemsBy.set(k, []); itemsBy.get(k).push(i); });
-  return students.map(({ statusHistory, createdAt, inventoryNotNeeded, ...st }) => {
+  return students.map(({ firstSubmittedAt, createdAt, inventoryNotNeeded, ...st }) => {
     const held = itemsBy.get(String(st._id)) || [];
     const heldOf = new Map(held.map(i => [i.nameKey, i]));
     const notNeeded = new Set(inventoryNotNeeded || []);
@@ -186,11 +195,24 @@ async function pendingRows(extra = []) {
     // marksheets held under another name (e.g. semester-wise): shown as done too
     const others = held.filter(i => !COLUMN_KEYS.includes(i.nameKey)).map(i => ({ name: i.name, place: placeOfItem(i) }));
     return {
-      ...st, submittedAt: firstSubmittedAt({ statusHistory }) || createdAt, marksheets, others,
+      ...st, submittedAt: firstSubmittedAt || createdAt, marksheets, others,
       done: marksheets.filter(m => m.state === 'done').length + others.length,
       pending: marksheets.filter(m => m.state === 'pending').length,
     };
   });
+}
+
+// the centre / university / counselor names, for the rows shown (a page, or one row)
+async function withNames(rows) {
+  const ids = key => [...new Set(rows.map(r => String(r[key] || '')).filter(isId))];
+  const [centres, universities, counselors] = await Promise.all([
+    Center.find({ _id: { $in: ids('center') } }).select('name city').lean(),
+    University.find({ _id: { $in: ids('university') } }).select('name shortName').lean(),
+    Counselor.find({ _id: { $in: ids('counselor') } }).select('name').lean(),
+  ]);
+  const byId = list => new Map(list.map(x => [String(x._id), x]));
+  const [c, u, k] = [byId(centres), byId(universities), byId(counselors)];
+  return rows.map(r => ({ ...r, center: c.get(String(r.center)) || null, university: u.get(String(r.university)) || null, counselor: k.get(String(r.counselor)) || null }));
 }
 
 // the counts at the top of the list (also on Team Monitoring)
@@ -200,36 +222,47 @@ const pendingCounts = rows => ({
   marksheetsPending: rows.reduce((n, r) => n + r.pending, 0),
   marksheetsDone: rows.reduce((n, r) => n + r.done, 0),
 });
-exports.pendingSummary = async () => pendingCounts(await pendingRows());
+
+// The whole list is worked out once and kept a short while: turning pages, picking a centre or searching reads it at
+// once. Any change made through the CRM (a write request) drops it at once (markPendingStale, routes/index.js), so the
+// next read is fresh; the time limit covers changes made by scripts.
+const PENDING_KEEP_MS = 20000;
+let pendingCache = null;   // { at, promise: { rows, listed, counts, centres } }
+exports.markPendingStale = () => { pendingCache = null; };
+async function buildPendingList() {
+  const rows = await pendingRows();
+  const listed = rows.filter(r => r.pending > 0);
+  const perCentre = new Map();
+  listed.forEach(r => { const k = String(r.center || ''); if (k) perCentre.set(k, (perCentre.get(k) || 0) + 1); });
+  const names = await Center.find({ _id: { $in: [...perCentre.keys()] } }).select('name city').lean();
+  const centres = names.map(c => ({ _id: c._id, name: c.name, city: c.city || '', count: perCentre.get(String(c._id)) || 0 }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { rows, listed, counts: pendingCounts(rows), centres };
+}
+function pendingList() {
+  if (!pendingCache || Date.now() - pendingCache.at > PENDING_KEEP_MS) {
+    const entry = { at: Date.now(), promise: buildPendingList() };
+    entry.promise.catch(() => { if (pendingCache === entry) pendingCache = null; });
+    pendingCache = entry;
+  }
+  return pendingCache.promise;
+}
+exports.pendingSummary = async () => (await pendingList()).counts;
 
 // GET /api/new-inventory/pending?search=&centerId=&page=&limit=
 exports.pendingList = asyncHandler(async (req, res) => {
-  const extra = [];
-  if (isId(req.query.centerId)) extra.push({ center: req.query.centerId });
-  const q = String(req.query.search || '').trim();
-  if (q) {
-    const re = new RegExp(escapeRegex(q), 'i');
-    extra.push({ $or: [{ name: re }, { enrollmentNumber: re }] });
-  }
-  const [rows, everyone] = await Promise.all([pendingRows(extra), extra.length ? pendingRows() : null]);
-  const all = everyone || rows;
-  const listed = rows.filter(r => r.pending > 0);
+  const { listed: everyone, counts, centres } = await pendingList();
+  const centreId = isId(req.query.centerId) ? String(req.query.centerId) : '';
+  const q = String(req.query.search || '').trim().toLowerCase();
+  const listed = everyone.filter(r => (!centreId || String(r.center) === centreId)
+    && (!q || String(r.name || '').toLowerCase().includes(q) || String(r.enrollmentNumber || '').toLowerCase().includes(q)));
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
-  const centreCount = new Map();
-  all.filter(r => r.pending > 0).forEach(r => {
-    const k = String(r.center?._id || '');
-    if (!k) return;
-    const c = centreCount.get(k) || { _id: r.center._id, name: r.center.name, city: r.center.city || '', count: 0 };
-    c.count += 1; centreCount.set(k, c);
-  });
   res.json({
     columns: PENDING_COLUMNS,
-    students: listed.slice((page - 1) * limit, page * limit),
+    students: await withNames(listed.slice((page - 1) * limit, page * limit)),
     total: listed.length, page, pages: Math.ceil(listed.length / limit) || 1,
-    counts: pendingCounts(all),
-    centres: [...centreCount.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-    from: timelineFrom(),
+    counts, centres, from: timelineFrom(),
   });
 });
 
@@ -239,7 +272,7 @@ exports.setNotNeeded = asyncHandler(async (req, res) => {
   if (!isId(req.params.id)) throw fail(404, 'Student not found');
   const s = await Student.findOne({ _id: req.params.id, ...oldEnrolledFilter() }).select('name').lean();
   if (!s) throw fail(404, 'Not on the Inventory Pending List');
-  const [row] = await pendingRows([{ _id: s._id }]);
+  const [row] = await pendingRows({ _id: s._id });
   let keys;
   if (req.body.rest === true) {
     keys = row.marksheets.filter(m => m.state === 'pending').map(m => InventoryDocument.nameKeyOf(m.name));
@@ -254,10 +287,11 @@ exports.setNotNeeded = asyncHandler(async (req, res) => {
     keys = [InventoryDocument.nameKeyOf(cell.name)];
     await Student.updateOne({ _id: s._id }, notNeeded ? { $addToSet: { inventoryNotNeeded: keys[0] } } : { $pull: { inventoryNotNeeded: keys[0] } }, { timestamps: false });
   }
+  exports.markPendingStale();
   const names = PENDING_COLUMNS.filter(n => keys.includes(InventoryDocument.nameKeyOf(n)));
   await audit('inventory_not_needed', 'Student', s._id, req.user, { names, notNeeded: req.body.notNeeded !== false },
     `${s.name}: ${names.join(', ')} — ${req.body.notNeeded === false ? 'back to pending' : 'not needed'} (Inventory Pending List)`);
-  const [after] = await pendingRows([{ _id: s._id }]);
+  const [after] = await withNames(await pendingRows({ _id: s._id }));
   res.json(after);
 });
 

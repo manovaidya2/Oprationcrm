@@ -343,6 +343,8 @@ export const notifApi = {
 // ── DASHBOARD ─────────────────────────────────────────────────
 export const dashApi = {
   stats: () => request('/dashboard/stats'),
+  // one account's payments, for its window on the Dashboard (loaded when the window opens)
+  accountTransactions: (accountId) => request(`/dashboard/account-transactions?${new URLSearchParams({ accountId })}`),
 };
 
 export const accountLedgerApi = {

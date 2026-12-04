@@ -536,6 +536,10 @@ exports.assignViewerCounselor = asyncHandler(async (req, res) => {
   res.json({ ok: true, centerId: center._id, viewerCounselor: viewerUser });
 });
 
+// counted in the Bank Book: verified, or not needing verification (an old payment without a status too)
+const COUNTED_TX = { $in: [{ $ifNull: ['$transactions.verificationStatus', 'not_required'] }, ['verified', 'not_required']] };
+const DASH_TZ = 'Asia/Kolkata';   // a payment's month is its month in India
+
 exports.dashboardStats = asyncHandler(async (req, res) => {
   const role = req.user.role;
 
@@ -594,175 +598,147 @@ exports.dashboardStats = asyncHandler(async (req, res) => {
     { $match: filter },
     { $group: { _id: '$applicationStatus', count: { $sum: 1 } } },
   ]);
-  let paymentFilter = {};
+  let paymentMatch = {};
   if (filter.counselor || filter.$or) {
     const studentIds = await Student.find(filter).select('_id').lean();
-    paymentFilter = { student: { $in: studentIds.map(s => s._id) } };
+    paymentMatch = { student: { $in: studentIds.map(s => s._id) } };
   }
-  const payments = await Payment.find(paymentFilter).lean();
-  const totalFees = payments.reduce((s, p) => s + (p.netFee || 0), 0);
-  const totalPaid = payments.reduce((s, p) => s + (p.paidAmount || 0), 0);
+  // the database adds the fees up (the payments are not loaded)
+  const [feeSum] = await Payment.aggregate([
+    { $match: paymentMatch },
+    { $group: { _id: null, netFee: { $sum: { $ifNull: ['$netFee', 0] } }, paidAmount: { $sum: { $ifNull: ['$paidAmount', 0] } } } },
+  ]);
+  const totalFees = feeSum?.netFee || 0;
+  const totalPaid = feeSum?.paidAmount || 0;
 
-  // Per-center student + fees breakdown (Admin only)
+  // Per-center student + fees breakdown, money by month and by account (Admin only) — all added up by the database
   let centersBreakdown = [];
   if (role === 'Admin') {
     const pendingStatuses = ['Submitted','Changes_Requested','Counselor_Approved','Accountant_Pending','Accountant_Rejected','Sent_To_University'];
-
-    // Get all students with center info
-    const allStudents = await Student.find({}).select('_id center applicationStatus').lean();
-    const centerIdToStudentIds = {};
-    allStudents.forEach(s => {
-      const cid = String(s.center);
-      if (!centerIdToStudentIds[cid]) centerIdToStudentIds[cid] = [];
-      centerIdToStudentIds[cid].push(s._id);
-    });
-
-    // Get all payments grouped by center
-    const allPayments = await Payment.find({}).select('center student netFee paidAmount transactions').lean();
-    const centerPayMap = {};
-    allPayments.forEach(p => {
-      const cid = String(p.center || '');
-      if (!centerPayMap[cid]) centerPayMap[cid] = { netFee: 0, paidAmount: 0, transactions: [] };
-      centerPayMap[cid].netFee      += p.netFee      || 0;
-      centerPayMap[cid].paidAmount  += p.paidAmount  || 0;
-      // Collect all verified transactions for monthly breakdown
-      (p.transactions || []).forEach(tx => {
-        if (tx.verificationStatus === 'verified' && tx.paidAt) {
-          centerPayMap[cid].transactions.push({ amount: tx.amount || 0, paidAt: tx.paidAt });
-        }
-      });
-    });
-
-    // Monthly breakdown across all centers (last 12 months)
     const now = new Date();
-    const monthlyMap = {};
-    allPayments.forEach(p => {
-      (p.transactions || []).forEach(tx => {
-        if (tx.verificationStatus === 'verified' && tx.paidAt) {
-          const d = new Date(tx.paidAt);
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-          monthlyMap[key] = (monthlyMap[key] || 0) + (tx.amount || 0);
-        }
-      });
-    });
+    const since = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const [centreFees, monthly, accountTx, accountDocs, allAccounts, perCentre] = await Promise.all([
+      Payment.aggregate([{ $group: { _id: '$center', netFee: { $sum: { $ifNull: ['$netFee', 0] } }, paidAmount: { $sum: { $ifNull: ['$paidAmount', 0] } } } }]),
+      // verified payments by the month they were paid (last 12 months)
+      Payment.aggregate([
+        { $match: { transactions: { $elemMatch: { verificationStatus: 'verified', paidAt: { $gte: since } } } } },
+        { $unwind: '$transactions' },
+        { $match: { 'transactions.verificationStatus': 'verified', 'transactions.paidAt': { $gte: since } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$transactions.paidAt', timezone: DASH_TZ } }, amount: { $sum: { $ifNull: ['$transactions.amount', 0] } } } },
+      ]),
+      // by account: verified (or not needing it) fee payments, as the Payment Desk Bank Book counts them …
+      Payment.aggregate([
+        { $match: { transactions: { $elemMatch: { paidToAccount: { $ne: null } } } } },   // ($elemMatch: on an array, $ne alone would drop a payment with any transaction unassigned)
+        { $unwind: '$transactions' },
+        { $match: { 'transactions.paidToAccount': { $ne: null }, $expr: COUNTED_TX } },
+        { $group: { _id: '$transactions.paidToAccount', total: { $sum: { $ifNull: ['$transactions.amount', 0] } }, count: { $sum: 1 } } },
+      ]),
+      // … and verified document payments
+      StudentDoc.aggregate([
+        { $match: { 'payments.verified': true } },
+        { $unwind: '$payments' },
+        { $match: { 'payments.verified': true, 'payments.paidToAccount': { $ne: null } } },
+        { $group: { _id: '$payments.paidToAccount', total: { $sum: { $ifNull: ['$payments.amount', 0] } }, count: { $sum: 1 } } },
+      ]),
+      PaymentAccount.find().lean(),
+      Student.aggregate([
+        { $group: {
+            _id: '$center',
+            total:    { $sum: 1 },
+            enrolled: { $sum: { $cond: [{ $eq: ['$applicationStatus', 'Enrolled'] }, 1, 0] } },
+            pending:  { $sum: { $cond: [{ $in: ['$applicationStatus', pendingStatuses] }, 1, 0] } },
+            draft:    { $sum: { $cond: [{ $eq: ['$applicationStatus', 'Draft'] }, 1, 0] } },
+            rejected: { $sum: { $cond: [{ $eq: ['$applicationStatus', 'Rejected'] }, 1, 0] } },
+        }},
+        { $lookup: { from: 'centers', localField: '_id', foreignField: '_id', as: 'centerData' } },
+        { $addFields: { centerInfo: { $arrayElemAt: ['$centerData', 0] } } },
+        { $project: {
+            centerName: { $ifNull: ['$centerInfo.name', 'Unknown Center'] },
+            city:       { $ifNull: ['$centerInfo.city', ''] },
+            total: 1, enrolled: 1, pending: 1, draft: 1, rejected: 1,
+        }},
+        { $sort: { total: -1 } },
+      ]),
+    ]);
+
     // Build last 12 months array
+    const monthlyMap = Object.fromEntries(monthly.map(m => [m._id, m.amount]));
     const monthlyFees = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      monthlyFees.push({
-        key,
-        label: d.toLocaleString('en-IN', { month: 'short', year: 'numeric' }),
-        amount: monthlyMap[key] || 0,
-      });
+      monthlyFees.push({ key, label: d.toLocaleString('en-IN', { month: 'short', year: 'numeric' }), amount: monthlyMap[key] || 0 });
     }
 
-    centersBreakdown = await Student.aggregate([
-      { $group: {
-          _id: '$center',
-          total:    { $sum: 1 },
-          enrolled: { $sum: { $cond: [{ $eq: ['$applicationStatus', 'Enrolled'] }, 1, 0] } },
-          pending:  { $sum: { $cond: [{ $in: ['$applicationStatus', pendingStatuses] }, 1, 0] } },
-          draft:    { $sum: { $cond: [{ $eq: ['$applicationStatus', 'Draft'] }, 1, 0] } },
-          rejected: { $sum: { $cond: [{ $eq: ['$applicationStatus', 'Rejected'] }, 1, 0] } },
-      }},
-      { $lookup: { from: 'centers', localField: '_id', foreignField: '_id', as: 'centerData' } },
-      { $addFields: { centerInfo: { $arrayElemAt: ['$centerData', 0] } } },
-      { $project: {
-          centerName: { $ifNull: ['$centerInfo.name', 'Unknown Center'] },
-          city:       { $ifNull: ['$centerInfo.city', ''] },
-          total: 1, enrolled: 1, pending: 1, draft: 1, rejected: 1,
-      }},
-      { $sort: { total: -1 } },
-    ]);
-
     // Attach fee data to each center
-    centersBreakdown = centersBreakdown.map(c => {
-      const fees = centerPayMap[String(c._id)] || { netFee: 0, paidAmount: 0, transactions: [] };
-      return {
-        ...c,
-        totalFees:   fees.netFee,
-        totalPaid:   fees.paidAmount,
-        totalDue:    fees.netFee - fees.paidAmount,
-      };
+    const feesOf = new Map(centreFees.map(c => [String(c._id || ''), c]));
+    centersBreakdown = perCentre.map(c => {
+      const fees = feesOf.get(String(c._id)) || { netFee: 0, paidAmount: 0 };
+      return { ...c, totalFees: fees.netFee, totalPaid: fees.paidAmount, totalDue: fees.netFee - fees.paidAmount };
     });
 
-    // Bank/Account wise breakdown — ALL active accounts, with verified transaction totals
-    const allAccounts = await PaymentAccount.find().lean();
-    const accMap = {};
-    allAccounts.forEach(a => { accMap[String(a._id)] = a; });
-
-    // Init map with all accounts (even those with 0 transactions)
+    // Bank/Account wise breakdown — ALL accounts, with the counted payments' totals (they agree with the Bank Book)
     const bankWiseMap = {};
     allAccounts.forEach(a => {
       bankWiseMap[String(a._id)] = {
-        id:            String(a._id),
-        label:         a.label,
-        mode:          a.mode,
-        upiId:         a.upiId         || '',
-        upiName:       a.upiName        || '',
-        bankName:      a.bankName       || '',
-        accountNumber: a.accountNumber  || '',
-        accountHolder: a.accountHolder  || '',
-        ifscCode:      a.ifscCode       || '',
-        branch:        a.branch         || '',
-        total: 0,
-        count: 0,
+        id: String(a._id), label: a.label, mode: a.mode, upiId: a.upiId || '', upiName: a.upiName || '', bankName: a.bankName || '',
+        accountNumber: a.accountNumber || '', accountHolder: a.accountHolder || '', ifscCode: a.ifscCode || '', branch: a.branch || '',
+        total: 0, count: 0,
       };
     });
-
-    // Accumulate verified transactions — match strictly by ObjectId.
-    // "Verified" here means the same as in the Payment Desk Bank Book (verified or not_required), and document payments count too,
-    // so these totals agree with the Bank Book.
-    const isCounted = tx => ['verified', 'not_required'].includes(tx.verificationStatus || 'not_required');
-    allPayments.forEach(p => {
-      (p.transactions || []).forEach(tx => {
-        if (!isCounted(tx)) return;
-        if (!tx.paidToAccount) return; // skip unassigned
-        const key = String(tx.paidToAccount);
-        if (!bankWiseMap[key]) return; // account not in active list
-        bankWiseMap[key].total += tx.amount || 0;
-        bankWiseMap[key].count += 1;
-      });
+    [...accountTx, ...accountDocs].forEach(r => {
+      const acc = bankWiseMap[String(r._id)];
+      if (!acc) return;   // an account no longer in the list
+      acc.total += r.total; acc.count += r.count;
     });
-    const paidDocs = await StudentDoc.find({ 'payments.verified': true }).select('student name payments').populate('student', 'name').lean();
-    paidDocs.forEach(d => (d.payments || []).forEach(pay => {
-      if (!pay.verified || !pay.paidToAccount) return;
-      const key = String(pay.paidToAccount);
-      if (!bankWiseMap[key]) return;
-      bankWiseMap[key].total += pay.amount || 0;
-      bankWiseMap[key].count += 1;
-    }));
-
     const bankWiseBreakdown = Object.values(bankWiseMap).sort((a, b) => b.total - a.total);
 
-    // Flat transactions for modal CSV (student name + all tx fields)
-    const studentMap = {};
-    (await Student.find({}).select('_id name').lean()).forEach(s => { studentMap[String(s._id)] = s.name; });
-    const allPaymentsFlat = allPayments.map(p => ({
-      studentName: studentMap[String(p.student)] || '',
-      transactions: (p.transactions || []).filter(tx => tx.source !== 'Centre Advance').map(tx => ({
-        ...tx,
-        verificationStatus: isCounted(tx) ? 'verified' : tx.verificationStatus,
-        paidToAccount: tx.paidToAccount ? String(tx.paidToAccount) : null,
-      })),
-    }));
-    // advance deposits from centres are bank money too
-    const CentreAdvance = require('../models/CentreAdvance');
-    (await CentreAdvance.find({ kind: 'Deposit', status: 'Active', account: { $ne: null } }).populate('center', 'name organisationName').lean()).forEach(a => {
-      allPaymentsFlat.push({ studentName: `${a.center?.name || a.center?.organisationName || 'Centre'} · Advance`, transactions: [{ amount: a.amount, mode: a.mode, utrRef: a.utrRef, paidAt: a.date, verificationStatus: 'verified', paidToAccount: String(a.account), type: 'Fee' }] });
-    });
-    paidDocs.forEach(d => {
-      const txs = (d.payments || []).filter(pay => pay.verified && pay.paidToAccount).map(pay => ({
-        ...pay, verificationStatus: 'verified', paidToAccount: String(pay.paidToAccount), verifiedBy: undefined,
-      }));
-      if (txs.length) allPaymentsFlat.push({ studentName: `${d.student?.name || ''} · ${d.name}`, transactions: txs });
-    });
-
-    return res.json({ studentCount, centerCount, counselorCount, statusBreakdown, totalFees, totalPaid, totalDue: totalFees - totalPaid, centersBreakdown, monthlyFees, bankWiseBreakdown, allPaymentsFlat });
+    // (each account's payments are loaded when its window opens: GET /dashboard/account-transactions)
+    return res.json({ studentCount, centerCount, counselorCount, statusBreakdown, totalFees, totalPaid, totalDue: totalFees - totalPaid, centersBreakdown, monthlyFees, bankWiseBreakdown });
   }
 
   res.json({ studentCount, centerCount, counselorCount, statusBreakdown, totalFees, totalPaid, totalDue: totalFees - totalPaid, centersBreakdown });
+});
+
+// GET /dashboard/account-transactions?accountId= — every payment received in one account (the Dashboard's account window
+// and its CSV): fee payments counted as the Bank Book counts them, verified document payments, centres' advance deposits
+exports.accountTransactions = asyncHandler(async (req, res) => {
+  if (req.user.role !== 'Admin') { const e = new Error('Forbidden'); e.status = 403; throw e; }
+  if (!mongoose.isValidObjectId(req.query.accountId)) { const e = new Error('Choose an account'); e.status = 400; throw e; }
+  const acc = new mongoose.Types.ObjectId(String(req.query.accountId));
+  const CentreAdvance = require('../models/CentreAdvance');
+  const [fees, docs, advances] = await Promise.all([
+    Payment.aggregate([
+      { $match: { 'transactions.paidToAccount': acc } },
+      { $unwind: '$transactions' },
+      { $match: { 'transactions.paidToAccount': acc, 'transactions.source': { $ne: 'Centre Advance' }, $expr: COUNTED_TX } },
+      { $project: { _id: 0, student: 1, tx: '$transactions' } },
+    ]),
+    StudentDoc.aggregate([
+      { $match: { 'payments.paidToAccount': acc } },
+      { $unwind: '$payments' },
+      { $match: { 'payments.verified': true, 'payments.paidToAccount': acc } },
+      { $project: { _id: 0, student: 1, name: 1, tx: '$payments' } },
+    ]),
+    CentreAdvance.find({ kind: 'Deposit', status: 'Active', account: acc }).populate('center', 'name organisationName').lean(),
+  ]);
+  const ids = list => [...new Set(list.filter(Boolean).map(String))];
+  const [students, users] = await Promise.all([
+    Student.find({ _id: { $in: ids([...fees, ...docs].map(r => r.student)) } }).select('name').lean(),
+    User.find({ _id: { $in: ids([...fees, ...docs].map(r => r.tx.verifiedBy)) } }).select('name').lean(),
+  ]);
+  const nameOf = new Map(students.map(s => [String(s._id), s.name]));
+  const userOf = new Map(users.map(u => [String(u._id), u.name]));
+  const row = (studentName, t) => ({
+    studentName, amount: t.amount || 0, mode: t.mode || '', utrRef: t.utrRef || '', upiId: t.upiId || '', bankName: t.bankName || '',
+    accountHolder: t.accountHolder || '', accountNumber: t.accountNumber || '', paidAt: t.paidAt || null, verifiedAt: t.verifiedAt || null,
+    verifiedBy: t.verifiedBy ? { name: userOf.get(String(t.verifiedBy)) || '' } : null,
+  });
+  res.json([
+    ...fees.map(r => row(nameOf.get(String(r.student)) || '', r.tx)),
+    ...docs.map(r => row(`${nameOf.get(String(r.student)) || ''} · ${r.name}`, r.tx)),
+    ...advances.map(a => row(`${a.center?.name || a.center?.organisationName || 'Centre'} · Advance`, { amount: a.amount, mode: a.mode, utrRef: a.utrRef, paidAt: a.date })),
+  ]);
 });
 
 // ── AUDIT LOG ─────────────────────────────────────────────────

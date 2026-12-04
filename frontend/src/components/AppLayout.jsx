@@ -17,6 +17,7 @@ import { NAV_COUNTS_EVENT } from '@/lib/navCounts';
 import { connectRealtime, disconnectRealtime, onRealtime } from '@/lib/realtime';
 import { toast } from 'sonner';
 import { clearStudentListFilters } from '@/lib/studentListState';
+import { prefetchPages } from '@/lib/prefetchPages';
 
 // Role-based nav config
 const NAV_CONFIG = {
@@ -208,6 +209,9 @@ export function AppLayout() {
     connectRealtime();
     return () => disconnectRealtime();
   }, [user?._id]);
+  // the sidebar's pages: their code is fetched in the background, so opening one does not wait for it
+  const navKey = navItems.map(i => i.to).join('|');
+  useEffect(() => prefetchPages(navKey.split('|')), [navKey]);
   const [navCounts, setNavCounts] = useState({});
   useEffect(() => {
     let alive = true;
