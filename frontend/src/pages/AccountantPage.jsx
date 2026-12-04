@@ -6,12 +6,13 @@ import { PagerBar } from '@/components/PagerBar';
 import { DocRequestCard } from '@/components/DocRequestCard';
 import { accountantQueueApi, universityCancelApi } from '@/lib/api';
 import { CentreCorrectionsTab } from '@/components/CentreCorrectionsTab';
+import { PanelTabsList } from '@/components/PanelTabs';
 import { UniversityCancelTab } from '@/components/UniversityCancelTab';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
   Loader2, IndianRupee, CheckCircle2, XCircle, Clock, Eye,
   Paperclip, History, User, Calendar, Hash, Search, X, Send, Download, Trash2,
-  AlertTriangle, FileText, GraduationCap,
+  AlertTriangle, FileText, GraduationCap, ScanLine, UserCheck, Ban, HandCoins, CircleX, ScrollText, FilePenLine,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -1215,32 +1216,19 @@ export default function AccountantPage() {
           setReadyTabs(prev => prev.has(val) ? prev : new Set(prev).add(val));
         }}
       >
-        <TabsList className="flex flex-wrap h-auto gap-1 bg-slate-100 p-1 rounded-xl">
-          {[
-            // scans now go straight from the Inventory Desk to the counselor; this tab stays only while older scans are left here
-            ...(scanReviewList.total > 0 || activeTab === 'scans' ? [{ val:'scans', label:'Scan Review', count: scanReviewList.total, dot:'bg-violet-500' }] : []),
-            { val:'admissions',  label:'Admissions',     count: admissionsList.total,          dot:'bg-blue-500'   },
-            { val:'unireject',   label:'Uni Rejected',   count: uniRejectedList.total,    dot:'bg-orange-500' },
-            { val:'amountsettle',label:'Amount Settle',  count: amountSettleList.total, dot:'bg-emerald-500', badge: pendingSettleCount },
-            { val:'unicancel',   label:'Cancel These Admissions', count: uniCancelCount, dot:'bg-rose-500' },
-            { val:'feepay',      label:'Fee Payments',   count: feePayPending.total,    dot:'bg-amber-500'  },
-            { val:'marksheetreq',label:'Marksheet Requests', count: reqCount(marksheetReqList), dot:'bg-violet-500' },
-            { val:'docreq',      label:'Other Doc Requests', count: reqCount(otherReqList),     dot: otherReqList.meta?.urgent ? 'bg-red-500' : 'bg-indigo-500' },
-            { val:'corrections', label:'Corrections',    count: correctionCount,           dot:'bg-orange-500' },
-            { val:'history',     label:'History',        count: historyList.total,            dot:''              },
-          ].map(({ val, label, count, dot, badge }) => (
-            <TabsTrigger key={val} value={val}
-              className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-sm py-1.5 px-3 flex items-center gap-1.5">
-              {val === 'history' && <History className="h-3.5 w-3.5"/>}
-              {label}
-              {count > 0 && (
-                <span className={`text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 ${dot ? `${dot} text-white` : 'bg-slate-200 text-slate-600'}`}>
-                  {badge !== undefined ? badge : count}
-                </span>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <PanelTabsList label="Accountant work" tabs={[
+          // scans now go straight from the Inventory Desk to the counselor; this tab stays only while older scans are left here
+          ...(scanReviewList.total > 0 || activeTab === 'scans' ? [{ val:'scans', label:'Scan Review', icon: ScanLine, count: scanReviewList.total, dot:'bg-violet-500' }] : []),
+          { val:'admissions',   label:'Admissions',         icon: UserCheck,  count: admissionsList.total,    dot:'bg-blue-500' },
+          { val:'unireject',    label:'Uni Rejected',       icon: Ban,        count: uniRejectedList.total,   dot:'bg-orange-500' },
+          { val:'amountsettle', label:'Amount Settle',      icon: HandCoins,  count: amountSettleList.total,  dot:'bg-emerald-500', badge: pendingSettleCount },
+          { val:'unicancel',    label:'Cancel These Admissions', icon: CircleX, count: uniCancelCount,       dot:'bg-rose-500' },
+          { val:'feepay',       label:'Fee Payments',       icon: IndianRupee, count: feePayPending.total,    dot:'bg-amber-500' },
+          { val:'marksheetreq', label:'Marksheet Requests', icon: ScrollText, count: reqCount(marksheetReqList), dot:'bg-violet-500' },
+          { val:'docreq',       label:'Other Doc Requests', icon: FileText,   count: reqCount(otherReqList),  dot: otherReqList.meta?.urgent ? 'bg-red-500' : 'bg-indigo-500' },
+          { val:'corrections',  label:'Corrections',        icon: FilePenLine, count: correctionCount,        dot:'bg-orange-500' },
+          { val:'history',      label:'History',            icon: History,    count: historyList.total,       dot:'' },
+        ]}/>
 
         {/* Corrections: the centres' corrections, sent by the counselor — to the university */}
         <TabsContent value="corrections" className="mt-3">

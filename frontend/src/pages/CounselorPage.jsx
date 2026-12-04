@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, RotateCcw, Loader2, Send, Eye, Search,
   Building2, GraduationCap, FileText, ChevronRight, Users, Paperclip, RefreshCw, Download,
-  IndianRupee, AlertTriangle, Trash2, User, CheckCheck,
+  IndianRupee, AlertTriangle, Trash2, User, CheckCheck, ScrollText, ScanLine, FilePenLine, CircleX, Truck, HandCoins,
 } from 'lucide-react';
 import { downloadFile } from '@/lib/downloadFile';
 
@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useLiveRefresh } from '@/lib/realtime';
 import { CentreCorrectionsTab } from '@/components/CentreCorrectionsTab';
+import { PanelTabsList } from '@/components/PanelTabs';
 import { studentsApi, docsApi, centersApi, paymentsApi, universitiesApi, paymentAccountsApi } from '@/lib/api';
 import { pageCache } from '@/lib/pageCache';
 import { useAuth } from '@/context/AuthContext';
@@ -1269,31 +1270,19 @@ export default function CounselorPage() {
 
       {/* Tabs */}
       <Tabs defaultValue="feepay">
-        <TabsList className="flex flex-wrap gap-0.5 bg-slate-100 p-1 rounded-xl h-auto">
-          {[
-            // the counselor's day starts with fee payments, then marksheets, then scanned copies
-            { val:'feepay',    label:'Fee Payments',      count: visibleFeePayments.length,      dot:'bg-orange-500'},
-            { val:'marksheetreq', label:'Marksheet Requests', count: marksheetRequests.length, dot:'bg-violet-500'},
-            { val:'dispatch',  label:'Scanned sent from Inventory', count: fromDisp.length,         dot:'bg-violet-500'},
-            { val:'correction', label:'Docs for Correction', count: correctionCount,       dot:'bg-orange-500'},
-            { val:'acctreject',label:'Acct Rejected',     count: acctRejected.length,     dot:'bg-red-500'  },
-            { val:'docreq',    label:'Other Doc Requests', count: otherDocRequests.length, dot: otherDocRequests.some(d => d.urgent) ? 'bg-red-500' : 'bg-indigo-500'},
-            { val:'delipend',  label:'Delivery Pending',  count: deliveryPending.length,  dot:'bg-rose-500'},
-            { val:'settlement',label:'Settlement',        count: visibleSettlementQueue.length,  dot:'bg-amber-500'},
-            { val:'students',  label:'All Students',      count: allStudents.length,      dot:'' },
-            { val:'centers',   label:'Centers',           count: centers.length,          dot:'' },
-          ].map(({ val, label, count, dot }) => (
-            <TabsTrigger key={val} value={val}
-              className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:shadow-sm py-2 px-3 flex items-center gap-1.5">
-              {label}
-              {count > 0 && (
-                <span className={`text-xs font-bold rounded-full h-4.5 min-w-[18px] flex items-center justify-center px-1 ${dot ? `${dot} text-white` : 'bg-slate-200 text-slate-600'}`} style={{fontSize:'10px'}}>
-                  {count}
-                </span>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <PanelTabsList label="Counselor work" tabs={[
+          // the counselor's day starts with fee payments, then marksheets, then scanned copies
+          { val:'feepay',       label:'Fee Payments',       icon: IndianRupee, count: visibleFeePayments.length, dot:'bg-orange-500' },
+          { val:'marksheetreq', label:'Marksheet Requests', icon: ScrollText,  count: marksheetRequests.length,  dot:'bg-violet-500' },
+          { val:'dispatch',     label:'Scanned sent from Inventory', icon: ScanLine, count: fromDisp.length,      dot:'bg-violet-500' },
+          { val:'correction',   label:'Docs for Correction', icon: FilePenLine, count: correctionCount,          dot:'bg-orange-500' },
+          { val:'acctreject',   label:'Acct Rejected',      icon: CircleX,     count: acctRejected.length,       dot:'bg-red-500' },
+          { val:'docreq',       label:'Other Doc Requests', icon: FileText,    count: otherDocRequests.length,   dot: otherDocRequests.some(d => d.urgent) ? 'bg-red-500' : 'bg-indigo-500' },
+          { val:'delipend',     label:'Delivery Pending',   icon: Truck,       count: deliveryPending.length,    dot:'bg-rose-500' },
+          { val:'settlement',   label:'Settlement',         icon: HandCoins,   count: visibleSettlementQueue.length, dot:'bg-amber-500' },
+          { val:'students',     label:'All Students',       icon: GraduationCap, count: allStudents.length,      dot:'' },
+          { val:'centers',      label:'Centers',            icon: Building2,   count: centers.length,            dot:'' },
+        ]}/>
 
         {/* ── Acct Rejected Tab ──────────────────────────── */}
         <TabsContent value="acctreject" className="space-y-2 mt-4">
