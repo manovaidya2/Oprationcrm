@@ -4,6 +4,7 @@ import { Archive, Check, CheckCircle2, Clock, ListChecks, Loader2, Minus, Search
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PagerBar } from '@/components/PagerBar';
+import { CentreSelect } from '@/components/CentreSelect';
 import { toast } from 'sonner';
 import { newInventoryApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
@@ -86,7 +87,7 @@ export default function InventoryPendingPage() {
   const counts = data?.counts || { students: 0, done: 0, marksheetsPending: 0, marksheetsDone: 0 };
   const all = counts.students + counts.done;
   const pct = all ? Math.round((counts.done / all) * 100) : 0;
-  const pickCentre = id => { setLoading(true); setCentre(id); setPage(1); };
+  const pickCentre = id => { if (id === centre) return; setLoading(true); setCentre(id); setPage(1); };
   const columns = data?.columns || Object.keys(SHORT);
 
   return (
@@ -113,28 +114,20 @@ export default function InventoryPendingPage() {
         )}
       </div>
 
-      <div className="relative w-full max-w-sm">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/>
-        <Input className="pl-9 pr-9" placeholder="Search name or enrollment no…" value={search} onChange={e => { setLoading(true); setSearch(e.target.value); }}/>
-        {search && (
-          <button type="button" aria-label="Clear search" onClick={() => setSearch('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="h-4 w-4"/></button>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/>
+          <Input className="pl-9 pr-9" placeholder="Search name or enrollment no…" value={search} onChange={e => { setLoading(true); setSearch(e.target.value); }}/>
+          {search && (
+            <button type="button" aria-label="Clear search" onClick={() => setSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="h-4 w-4"/></button>
+          )}
+        </div>
+        {/* the centres (many): one dropdown with its own search */}
+        {data?.centres?.length > 0 && (
+          <CentreSelect className="sm:w-96" centres={data.centres} value={centre} total={counts.students} onChange={pickCentre}/>
         )}
       </div>
-      {data?.centres?.length > 1 && (
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => pickCentre('')}
-            className={`rounded-full border px-2.5 py-1 text-xs font-medium ${!centre ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
-            All centres ({counts.students})
-          </button>
-          {data.centres.map(c => (
-            <button key={c._id} type="button" onClick={() => pickCentre(centre === String(c._id) ? '' : String(c._id))}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${centre === String(c._id) ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
-              {c.name}{c.city ? `, ${c.city}` : ''} ({c.count})
-            </button>
-          ))}
-        </div>
-      )}
 
       {loading && !data ? (
         <div className="flex h-48 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground"/></div>
