@@ -76,6 +76,13 @@ function isHardCopyRequest(doc) {
   return String(doc.requestType || 'Soft Copy') === 'Hard Copy';
 }
 
+// A centre's marksheet request for a soft copy has no accountant step: the counselor's approval (and later the
+// counselor's check of a payment) does what the accountant did. Hard copies and other documents go by the accountant.
+function skipsAccountant(doc) {
+  return doc.origin !== 'Counselor' && sectionOf(doc.section, doc.name) === 'Marksheet' && !isHardCopyRequest(doc);
+}
+exports.skipsAccountant = skipsAccountant;
+
 function wantsCenterFlow(req) {
   return req.body.actingAsCenter === true || req.body.actingAsCenter === 'true';
 }
@@ -735,7 +742,8 @@ exports.requestChanges = asyncHandler(async (req, res) => {
   res.json(await loadDoc(doc._id));
 });
 
-// Counselor forwards to accountant
+// Counselor approves a centre's request: to the accountant — or, a marksheet soft copy (no accountant step), approved
+// here and on to Inventory as the accountant's approval did
 exports.forward = asyncHandler(async (req, res) => {
   const doc = await loadDoc(req.params.id);
   // BUG FIX: Only 'Requested' status can be forwarded.
@@ -749,6 +757,12 @@ exports.forward = asyncHandler(async (req, res) => {
     const e = new Error(`Not fully paid (₹${paidSoFar} of ₹${doc.chargeFee}). Other documents go ahead only when the full charge is paid — send it back to the centre to pay the rest.`);
     e.status = 400; throw e;
   }
+  if (skipsAccountant(doc)) {
+    const inStock = await approveRequest(doc, req.user, 'Approved by the counselor - marksheet soft copy (no accountant step)');
+    await audit('doc_approved_by_counselor', 'StudentDocument', doc._id, req.user, { status: doc.status, inventoryItem: inStock?._id },
+      `Marksheet soft copy approved by the counselor (no accountant step)${inStock ? ' - found in the New Inventory' : ''}`);
+    return res.json(doc);
+  }
   pushHistory(doc, 'Forwarded', req.user, 'Forwarded to accountant for fee check');
   await doc.save();
   const hasPrepayment = doc.payments.length > 0;
@@ -759,6 +773,76 @@ exports.forward = asyncHandler(async (req, res) => {
   await audit('doc_forwarded', 'StudentDocument', doc._id, req.user, {}, `Forwarded to accountant`);
   res.json(doc);
 });
+// Approving a request: the accountant's approve — and the counselor's, for a marksheet soft copy (no accountant step).
+// Its payments are verified; then held in the New Inventory -> on from there (check / scan / dispatch), else asked of the
+// university (a marksheet: Inventory asks for it). Saves the request; returns the New Inventory document that answers it.
+async function approveRequest(doc, user, note = '') {
+  pushHistory(doc, 'Fee_Approved', user, note || '');
+  const verifiedPayments = markDocPaymentsVerified(doc, user);
+  const paidTotal = doc.payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  doc.totalPaid = paidTotal;
+  const fullyPaid = doc.chargeFee <= 0 || paidTotal >= doc.chargeFee;
+  // Soft and hard copy go the same way up to the correction check. Held in the New Inventory for this student:
+  // not asked of the university — one still waiting for its correction check goes to Inventory's Correction Check,
+  // a checked one straight on (soft copy: Upload Scan; hard copy: Ready to dispatch). Not held: asked of the
+  // university, and it comes to Inventory's request tabs.
+  const inStock = await findDocumentInStock(docStudentId(doc), sectionOf(doc.section, doc.name), doc.name);
+  if (inStock) {
+    doc.inventoryItem = inStock._id;
+    doc.inventoryMatchedAt = new Date();
+    // it goes on only once that document is correction checked; otherwise to the correction check first
+    doc.inventoryCheckPending = !!inStock.correctionCheckPending || !inStock.correctionCheckedAt;
+    addHistoryOnly(doc, 'Inventory_Matched', user, 'Found in the New Inventory - not requested from the university');
+  }
+  if (inStock && doc.inventoryCheckPending) {
+    doc.status = 'Dispatch_Received';
+    doc.statusHistory.push({ status: 'Dispatch_Received', changedBy: user._id, at: new Date(), note: 'Document is in the New Inventory - Inventory to check it for corrections' });
+  } else if (inStock && isHardCopyRequest(doc) && fullyPaid) {
+    doc.status = 'Payment_Verified';
+    doc.statusHistory.push({ status: 'Payment_Verified', changedBy: user._id, at: new Date(), note: `Hard copy in the New Inventory (correction checked)${verifiedPayments > 0 ? ', payment verified' : ''} - ready for dispatch` });
+  } else if (inStock && isHardCopyRequest(doc)) {   // older requests not paid in full: the centre pays first
+    doc.status = 'Center_Notified';
+    doc.statusHistory.push({ status: 'Center_Notified', changedBy: user._id, at: new Date(), note: 'Hard copy in the New Inventory - payment required before dispatch' });
+  } else if (inStock) {
+    doc.status = 'Dispatch_Received';
+    doc.statusHistory.push({ status: 'Dispatch_Received', changedBy: user._id, at: new Date(), note: 'Document is in the New Inventory - Inventory to scan and upload' });
+  } else if (sectionOf(doc.section, doc.name) === 'Marksheet') {
+    doc.status = 'With_Inventory';
+    doc.statusHistory.push({ status: 'With_Inventory', changedBy: user._id, at: new Date(), note: 'Marksheet not in the New Inventory - Inventory to request it from the university' });
+  } else {
+    doc.status = 'Sent_To_University';
+    doc.statusHistory.push({ status: 'Sent_To_University', changedBy: user._id, at: new Date(), note: `Requested from the university (${isHardCopyRequest(doc) ? 'hard' : 'soft'} copy) - Inventory to receive it` });
+  }
+  // Ready to dispatch: Dispatch hears. Coming from the university, or in the New Inventory to check / scan: the
+  // Inventory team hears (it confirms receipt). Waiting for the centre's payment: nobody yet.
+  if (doc.status === 'Payment_Verified') await notifyRole('Dispatch', {
+    message: `Ready to dispatch to the centre: "${doc.name}" — Student: ${doc.student?.name}`,
+    type: 'payment_verified', documentId: doc._id, studentId: doc.student?._id, role: 'Dispatch',
+  });
+  else if (doc.status !== 'Center_Notified') await notifyRole('Inventory', {
+    message: inStock
+      ? `In the New Inventory: "${doc.name}" — Student: ${doc.student?.name}. ${doc.inventoryCheckPending ? 'Please check it for corrections.' : 'Please scan and upload it.'}`
+      : doc.status === 'With_Inventory'
+        ? `Marksheet to request from the university: "${doc.name}" — Student: ${doc.student?.name} (not in the New Inventory)`
+        : `Courier expected from University for "${doc.name}" — Student: ${doc.student?.name}. Please confirm receipt when it arrives.`,
+    type: 'doc_forwarded', documentId: doc._id, studentId: doc.student?._id, role: 'Inventory',
+  });
+  if (doc.status === 'Center_Notified') {   // (after a correction check, the check asks the centre)
+    const centerUser = await User.findOne({ centerId: doc.center, role: 'Center', isActive: true });
+    if (centerUser) await notify(centerUser._id, {
+      message: `Payment required for hard copy document "${doc.name}" - ${doc.student?.name}`,
+      type: 'doc_payment_required', documentId: doc._id, studentId: doc.student?._id, role: 'Center',
+    });
+  }
+  await doc.save();
+  if (inStock) {
+    // the inventory document remembers the request it answered (once, even if the request is approved again)
+    await InventoryDocument.updateOne({ _id: inStock._id, 'matches.request': { $ne: doc._id } }, { $push: { matches: { request: doc._id, at: doc.inventoryMatchedAt, by: user._id } } });
+  }
+  return inStock;
+}
+exports.approveRequest = approveRequest;
+
 exports.accountantAction = asyncHandler(async (req, res) => {
   const { action, note } = req.body;
   const doc = await loadDoc(req.params.id);
@@ -768,63 +852,7 @@ exports.accountantAction = asyncHandler(async (req, res) => {
 
   let inStock = null;   // the New Inventory document (marksheet or other) that answers an approved request
   if (action === 'approve') {
-    pushHistory(doc, 'Fee_Approved', req.user, note||'');
-    const verifiedPayments = markDocPaymentsVerified(doc, req.user);
-    const paidTotal = doc.payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-    doc.totalPaid = paidTotal;
-    const fullyPaid = doc.chargeFee <= 0 || paidTotal >= doc.chargeFee;
-    // Soft and hard copy go the same way up to the correction check. Held in the New Inventory for this student:
-    // not asked of the university — one still waiting for its correction check goes to Inventory's Correction Check,
-    // a checked one straight on (soft copy: Upload Scan; hard copy: Ready to dispatch). Not held: asked of the
-    // university, and it comes to Inventory's request tabs.
-    inStock = await findDocumentInStock(docStudentId(doc), sectionOf(doc.section, doc.name), doc.name);
-    if (inStock) {
-      doc.inventoryItem = inStock._id;
-      doc.inventoryMatchedAt = new Date();
-      // it goes on only once that document is correction checked; otherwise to the correction check first
-      doc.inventoryCheckPending = !!inStock.correctionCheckPending || !inStock.correctionCheckedAt;
-      addHistoryOnly(doc, 'Inventory_Matched', req.user, 'Found in the New Inventory - not requested from the university');
-    }
-    if (inStock && doc.inventoryCheckPending) {
-      doc.status = 'Dispatch_Received';
-      doc.statusHistory.push({ status: 'Dispatch_Received', changedBy: req.user._id, at: new Date(), note: 'Document is in the New Inventory - Inventory to check it for corrections' });
-    } else if (inStock && isHardCopyRequest(doc) && fullyPaid) {
-      doc.status = 'Payment_Verified';
-      doc.statusHistory.push({ status: 'Payment_Verified', changedBy: req.user._id, at: new Date(), note: `Hard copy in the New Inventory (correction checked)${verifiedPayments > 0 ? ', payment verified' : ''} - ready for dispatch` });
-    } else if (inStock && isHardCopyRequest(doc)) {   // older requests not paid in full: the centre pays first
-      doc.status = 'Center_Notified';
-      doc.statusHistory.push({ status: 'Center_Notified', changedBy: req.user._id, at: new Date(), note: 'Hard copy in the New Inventory - payment required before dispatch' });
-    } else if (inStock) {
-      doc.status = 'Dispatch_Received';
-      doc.statusHistory.push({ status: 'Dispatch_Received', changedBy: req.user._id, at: new Date(), note: 'Document is in the New Inventory - Inventory to scan and upload' });
-    } else if (sectionOf(doc.section, doc.name) === 'Marksheet') {
-      doc.status = 'With_Inventory';
-      doc.statusHistory.push({ status: 'With_Inventory', changedBy: req.user._id, at: new Date(), note: 'Marksheet not in the New Inventory - Inventory to request it from the university' });
-    } else {
-      doc.status = 'Sent_To_University';
-      doc.statusHistory.push({ status: 'Sent_To_University', changedBy: req.user._id, at: new Date(), note: `Requested from the university (${isHardCopyRequest(doc) ? 'hard' : 'soft'} copy) - Inventory to receive it` });
-    }
-    // Ready to dispatch: Dispatch hears. Coming from the university, or in the New Inventory to check / scan: the
-    // Inventory team hears (it confirms receipt). Waiting for the centre's payment: nobody yet.
-    if (doc.status === 'Payment_Verified') await notifyRole('Dispatch', {
-      message: `Ready to dispatch to the centre: "${doc.name}" — Student: ${doc.student?.name}`,
-      type: 'payment_verified', documentId: doc._id, studentId: doc.student?._id, role: 'Dispatch',
-    });
-    else if (doc.status !== 'Center_Notified') await notifyRole('Inventory', {
-      message: inStock
-        ? `In the New Inventory: "${doc.name}" — Student: ${doc.student?.name}. ${doc.inventoryCheckPending ? 'Please check it for corrections.' : 'Please scan and upload it.'}`
-        : doc.status === 'With_Inventory'
-          ? `Marksheet to request from the university: "${doc.name}" — Student: ${doc.student?.name} (not in the New Inventory)`
-          : `Courier expected from University for "${doc.name}" — Student: ${doc.student?.name}. Please confirm receipt when it arrives.`,
-      type: 'doc_forwarded', documentId: doc._id, studentId: doc.student?._id, role: 'Inventory',
-    });
-    if (doc.status === 'Center_Notified') {   // (after a correction check, the check asks the centre)
-      const centerUser = await User.findOne({ centerId: doc.center, role: 'Center', isActive: true });
-      if (centerUser) await notify(centerUser._id, {
-        message: `Payment required for hard copy document "${doc.name}" - ${doc.student?.name}`,
-        type: 'doc_payment_required', documentId: doc._id, studentId: doc.student?._id, role: 'Center',
-      });
-    }
+    inStock = await approveRequest(doc, req.user, note);
   } else if (action === 'reject') {
     pushHistory(doc, 'Fee_Rejected', req.user, note||'Fee rejected by accountant');
     // Notify COUNSELOR — they decide whether to send back to center or re-forward
@@ -836,11 +864,7 @@ exports.accountantAction = asyncHandler(async (req, res) => {
     // pending - keep in queue
     pushHistory(doc, 'Fee_Pending', req.user, note||'Fees not cleared');
   }
-  await doc.save();
-  if (inStock) {
-    // the inventory document remembers the request it answered (once, even if the request is approved again)
-    await InventoryDocument.updateOne({ _id: inStock._id, 'matches.request': { $ne: doc._id } }, { $push: { matches: { request: doc._id, at: doc.inventoryMatchedAt, by: req.user._id } } });
-  }
+  if (action !== 'approve') await doc.save();   // (approve saved it)
   await audit('accountant_doc_action', 'StudentDocument', doc._id, req.user, { action, note, inventoryItem: inStock?._id }, `Accountant ${action}${inStock ? ' (found in the New Inventory)' : ''}`);
   res.json(doc);
 });
@@ -1527,17 +1551,23 @@ exports.requestDispatch = asyncHandler(async (req, res) => {
 
   // Notify counselor to forward to accountant
   await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center }, {
-    message: `Dispatch requested for "${doc.name}" — ${doc.student?.name}. Payment already complete. Please forward to accountant.`,
+    message: `Dispatch requested for "${doc.name}" — ${doc.student?.name}. Payment already complete. ${skipsAccountant(doc) ? 'Please check the payment and approve it (no accountant step).' : 'Please forward to accountant.'}`,
     type: 'doc_payment_received', documentId: doc._id,
   });
   await audit('request_dispatch', 'StudentDocument', doc._id, req.user, {}, `Center requested dispatch for ${doc.name}`);
   res.json(await loadDoc(doc._id));
 });
 
-// Counselor forwards payment verification to accountant
+// Counselor forwards payment verification to accountant — a marksheet soft copy's payment: verified here (no accountant)
 exports.counselorForwardPayment = asyncHandler(async (req, res) => {
   const doc = await loadDoc(req.params.id);
   if (doc.status !== 'Payment_Submitted') { const e = new Error('Must be Payment_Submitted status'); e.status = 400; throw e; }
+  if (skipsAccountant(doc)) {
+    await paymentVerified(doc, req.user, 'Payment checked by the counselor - marksheet soft copy (no accountant step)');
+    await doc.save();
+    await audit('doc_payment_verified', 'StudentDocument', doc._id, req.user, { approved: true, by: 'counselor' }, 'Payment verified by the counselor (marksheet soft copy)');
+    return res.json(doc);
+  }
   pushHistory(doc, 'Payment_Submitted', req.user, COUNSELOR_PAYMENT_FORWARD_NOTE);
   await doc.save();
   // Now notify accountant
@@ -1546,6 +1576,15 @@ exports.counselorForwardPayment = asyncHandler(async (req, res) => {
   res.json(doc);
 });
 
+// a document's payment verified (the accountant's — or the counselor's for a marksheet soft copy): to Dispatch. Caller saves.
+async function paymentVerified(doc, user, note) {
+  markDocPaymentsVerified(doc, user);
+  pushHistory(doc, 'Payment_Verified', user, note);
+  await notifyRole('Dispatch', { message: `Payment verified - send courier to center for: "${doc.name}" - ${doc.student?.name}`, type: 'payment_verified', documentId: doc._id, role: 'Dispatch' });
+  if (user.role !== 'Counselor') await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center }, { message: `Doc payment verified for "${doc.name}" - Dispatch will courier to center`, type: 'payment_verified', documentId: doc._id });
+}
+exports.paymentVerified = paymentVerified;
+
 // Accountant verifies doc payment -> sends to Dispatch
 exports.verifyPayment = asyncHandler(async (req, res) => {
   const { approved, note } = req.body;
@@ -1553,12 +1592,7 @@ exports.verifyPayment = asyncHandler(async (req, res) => {
   if (doc.status !== 'Payment_Submitted') { const e = new Error('Not in payment verification'); e.status = 400; throw e; }
 
   if (approved) {
-    markDocPaymentsVerified(doc, req.user);
-    pushHistory(doc, 'Payment_Verified', req.user, note||'Payment verified');
-    // Notify Dispatch to send courier to center
-    await notifyRole('Dispatch', { message: `Payment verified - send courier to center for: "${doc.name}" - ${doc.student?.name}`, type: 'payment_verified', documentId: doc._id, role: 'Dispatch' });
-    // Also notify Counselor
-    await notifyCounselors({ counselorId: doc.counselor, centerId: doc.center }, { message: `Doc payment verified for "${doc.name}" - Dispatch will courier to center`, type: 'payment_verified', documentId: doc._id });
+    await paymentVerified(doc, req.user, note || 'Payment verified');
   } else {
     pushHistory(doc, 'Center_Notified', req.user, note||'Payment rejected - resubmit');
   }

@@ -51,3 +51,5 @@ export const OTHER_REQUEST_OPTIONS = DOCUMENT_OPTIONS.filter(o => !isMarksheetNa
 export const requestOptions = section => (section === 'Marksheet' ? MARKSHEET_REQUEST_OPTIONS : OTHER_REQUEST_OPTIONS);
 // The tab a request shows in: the one it was raised from; older requests (no section) go by their name
 export const requestSection = doc => doc?.section || (isMarksheetName(doc?.name) ? 'Marksheet' : 'Other');
+// a centre's marksheet request for a soft copy: no accountant step — the counselor's approval sends it on to Inventory
+export const skipsAccountant = doc => doc?.origin !== 'Counselor' && requestSection(doc) === 'Marksheet' && doc?.requestType !== 'Hard Copy';

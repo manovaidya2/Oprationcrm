@@ -26,7 +26,7 @@ import { pageCache } from '@/lib/pageCache';
 import { useAuth } from '@/context/AuthContext';
 import { usePanelDismissals } from '@/lib/usePanelDismissals';
 import { CenterCounselorsPanel } from '@/components/CenterCounselorsPanel';
-import { requestSection } from '@/lib/documentOptions';
+import { requestSection, skipsAccountant } from '@/lib/documentOptions';
 import { docPaid, paymentForwarded } from '@/lib/docRequests';
 import { DocRequestCard } from '@/components/DocRequestCard';
 
@@ -983,7 +983,7 @@ export default function CounselorPage() {
 
   async function forwardDoc(d) {
     if (isViewerCounselor) return toast.error('Viewer counselor has read-only access');
-    try { await docsApi.forward(d._id); toast.success('Forwarded to accountant'); load(); }
+    try { await docsApi.forward(d._id); toast.success(skipsAccountant(d) ? 'Approved — on to Inventory (no accountant step)' : 'Forwarded to accountant'); load(); }
     catch(e) { toast.error(e.message); }
   }
 
@@ -1035,7 +1035,7 @@ export default function CounselorPage() {
     setSaving(true);
     try {
       await approveDocCall(d);
-      toast.success(`${d.name} approved — sent to the accountant`);
+      toast.success(`${d.name} approved — ${skipsAccountant(d) ? (d.status === 'Requested' ? 'on to Inventory (no accountant step)' : 'payment verified, on to Dispatch') : 'sent to the accountant'}`);
       setSelectedDocIds(prev => prev.filter(id => id !== String(d._id)));
       load();
     }
@@ -1183,7 +1183,7 @@ export default function CounselorPage() {
               Select all ({shown.length})
             </label>
             <Button size="sm" className="h-8 bg-indigo-600 text-xs hover:bg-indigo-700" disabled={saving || !anySelected}
-              onClick={() => batchForwardDocs(shown, approveDocCall, 'approved and sent to the accountant')}>
+              onClick={() => batchForwardDocs(shown, approveDocCall, isMarksheet ? 'approved (soft copies on to Inventory, hard copies to the accountant)' : 'approved and sent to the accountant')}>
               {saving ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin"/> : <CheckCircle2 className="mr-1 h-3.5 w-3.5"/>}Approve selected
             </Button>
           </div>
@@ -1214,8 +1214,10 @@ export default function CounselorPage() {
                     </Button>
                   )}
                   <Button size="sm" className="h-8 bg-indigo-600 text-xs hover:bg-indigo-700" disabled={saving} onClick={() => forwardPaymentToAccountant(d)}
-                    title={d.status === 'Requested' ? 'Sends the request (and its payment) to the accountant' : 'Sends this payment to the accountant for verification'}>
-                    <CheckCircle2 className="mr-1 h-3.5 w-3.5"/>Approve &amp; forward
+                    title={skipsAccountant(d)
+                      ? (d.status === 'Requested' ? 'Marksheet soft copy: no accountant step — approving sends it on to Inventory' : 'Marksheet soft copy: no accountant step — approving verifies the payment, on to Dispatch')
+                      : (d.status === 'Requested' ? 'Sends the request (and its payment) to the accountant' : 'Sends this payment to the accountant for verification')}>
+                    <CheckCircle2 className="mr-1 h-3.5 w-3.5"/>{skipsAccountant(d) ? 'Approve' : <>Approve &amp; forward</>}
                   </Button>
                 </>
               )}
@@ -1316,7 +1318,7 @@ export default function CounselorPage() {
 
         {/* ── Marksheet Requests Tab ─────────────────────── */}
         <TabsContent value="marksheetreq" className="space-y-3 mt-4">
-          <TabHint>Marksheet requests from centres with their payments. Check the marksheet fee and the course fee, then approve — it goes to the accountant.</TabHint>
+          <TabHint>Marksheet requests from centres with their payments. Check the marksheet fee and the course fee, then approve. A soft copy has no accountant step — approving sends it straight on to Inventory; a hard copy goes to the accountant.</TabHint>
           {renderDocRequests(true, marksheetRequests)}
         </TabsContent>
 
