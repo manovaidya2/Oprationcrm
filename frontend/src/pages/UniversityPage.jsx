@@ -57,6 +57,12 @@ const isUrgentDoc = d => !!d.urgent || (d.statusHistory || []).some(h => h.statu
 const requestedAt = d => [...(d.statusHistory || [])].reverse().find(h => h.status === 'Sent_To_University')?.at || d.createdAt;
 // the date Dispatch received it from the university (older records: the receipt in the history)
 const receivedOn = d => d.receivedFromUniversityAt || [...(d.statusHistory || [])].reverse().find(h => h.status === 'Dispatch_Received')?.at || null;
+// every list: the newest on top, the older ones below
+const statusAt = (s, status) => [...(s.statusHistory || [])].reverse().find(h => h.status === status)?.at;
+const newestFirst = at => (a, b) => new Date(at(b) || 0) - new Date(at(a) || 0);
+const sentToUniAt  = s => statusAt(s, 'Sent_To_University') || s.updatedAt || s.createdAt;
+const enrolledAt   = s => statusAt(s, 'Enrolled') || s.updatedAt || s.createdAt;
+const cancelledAt  = s => statusAt(s, 'Cancelled') || s.updatedAt || s.createdAt;
 const hasCourier = c => c && (c.dispatchDate || c.documentsDesc || c.trackingNo || c.company);
 const docStatusInfo = d => DOC_STATUS[d.status] || { label: String(d.status || '').replace(/_/g, ' '), color: 'bg-gray-100 text-gray-700' };
 
@@ -388,7 +394,7 @@ export default function UniversityPage() {
     : kind === 'all' || requestSection(d) === kind);
   const tabPendingDocs = kind => filtDocs.filter(d => d.status === 'Sent_To_University' && !d.correctionOpen && inRequestTab(kind, d) && (kind === 'urgent' || !isUrgentDoc(d)));
   const tabCorrectionDocs = () => filtDocs.filter(d => d.status === 'Sent_To_University' && d.correctionOpen)
-    .sort((a, b) => new Date(a.correctionSentAt || 0) - new Date(b.correctionSentAt || 0));
+    .sort(newestFirst(d => d.correctionSentAt));
   const kindNoun = kind => (kind === 'urgent' ? 'urgent' : kind === 'all' ? 'document' : kind === 'Marksheet' ? 'marksheet' : 'other document');
   // Sent tabs: requests the university has sent (Dispatch received them), latest received first
   const receivedTime = d => new Date(receivedOn(d) || d.updatedAt || 0).getTime();
@@ -462,9 +468,9 @@ export default function UniversityPage() {
   // Search filters
   const q  = search.toLowerCase();
   const dq = docSearch.toLowerCase();
-  const filtPending  = pending.filter(s => !q || s.name?.toLowerCase().includes(q) || s.enrollmentNumber?.toLowerCase().includes(q) || s.phone?.includes(q));
-  const filtEnrolled = enrolled.filter(s => !q || s.name?.toLowerCase().includes(q) || s.enrollmentNumber?.toLowerCase().includes(q) || s.phone?.includes(q));
-  const filtCancelled = cancelled.filter(s => !q || s.name?.toLowerCase().includes(q) || s.enrollmentNumber?.toLowerCase().includes(q) || s.phone?.includes(q));
+  const filtPending  = pending.filter(s => !q || s.name?.toLowerCase().includes(q) || s.enrollmentNumber?.toLowerCase().includes(q) || s.phone?.includes(q)).sort(newestFirst(sentToUniAt));
+  const filtEnrolled = enrolled.filter(s => !q || s.name?.toLowerCase().includes(q) || s.enrollmentNumber?.toLowerCase().includes(q) || s.phone?.includes(q)).sort(newestFirst(enrolledAt));
+  const filtCancelled = cancelled.filter(s => !q || s.name?.toLowerCase().includes(q) || s.enrollmentNumber?.toLowerCase().includes(q) || s.phone?.includes(q)).sort(newestFirst(cancelledAt));
   const filtDocs     = docs.filter(d => !dq || d.name?.toLowerCase().includes(dq) || d.student?.name?.toLowerCase().includes(dq) || d.student?.enrollmentNumber?.toLowerCase().includes(dq) || d.courierInfo?.trackingNo?.toLowerCase().includes(dq));
 
   // ── how long something has waited, as a coloured badge ──
@@ -480,11 +486,11 @@ export default function UniversityPage() {
     <tr><td colSpan={cols} className="px-3 py-14 text-center text-sm text-slate-500">{text}</td></tr>
   );
 
-  // Document requests waiting for the university: one row per document, oldest first
+  // Document requests waiting for the university: one row per document, the newest request on top
   function renderRequestTab(kind) {
     const isUrgentTab = kind === 'urgent';
     const noun = kindNoun(kind);
-    const pendingList = [...tabPendingDocs(kind)].sort((a, b) => new Date(requestedAt(a) || 0) - new Date(requestedAt(b) || 0));
+    const pendingList = [...tabPendingDocs(kind)].sort(newestFirst(requestedAt));
     const selectedHere = pendingList.filter(d => selectedDocIds.includes(String(d._id))).length;
     const allSelected = pendingList.length > 0 && selectedHere === pendingList.length;
     const anyPending = docs.some(d => d.status === 'Sent_To_University' && !d.correctionOpen && inRequestTab(kind, d) && (isUrgentTab || !isUrgentDoc(d)));
@@ -743,7 +749,7 @@ export default function UniversityPage() {
   }
 
   function renderHistoryTab() {
-    const list = filtDocs.filter(d => DISPATCHED_STATUSES.includes(d.status));
+    const list = filtDocs.filter(d => DISPATCHED_STATUSES.includes(d.status)).sort((a, b) => receivedTime(b) - receivedTime(a));
     return (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
@@ -781,28 +787,30 @@ export default function UniversityPage() {
     </div>
   );
 
-  // ── Cards on top (one per area, a count of what is there), tabs inside the chosen one, then its rows ──
+  // ── Cards on top (one per area), tabs inside the chosen one, then its rows. The cards where requests come in show how
+  // many wait; the others (sent, enrolled, cancelled) only their name — their counts are inside, once opened. ──
+  const sentMarksheets = dispatchedDocs.filter(d => requestSection(d) === 'Marksheet').length;
+  const sentOthers = dispatchedDocs.filter(d => requestSection(d) === 'Other').length;
   const CARDS = [
     { key: 'pending',    first: 'pending',       label: 'Pending enrollment', dot: 'bg-amber-500', tone: 'text-amber-700',   count: pending.length,
-      sub: pending.length ? 'to enroll' : 'all enrolled', tabs: ['pending'] },
+      sub: pending.length ? 'to enroll' : 'all enrolled', noun: 'to enroll', tabs: ['pending'] },
     { key: 'requests',   first: 'allreq',        label: 'Document requests', dot: 'bg-blue-600',  tone: 'text-blue-700',    count: marksheetPending.length + otherPending.length,
       sub: `${marksheetPending.length} marksheet · ${otherPending.length} other`, tabs: ['allreq', 'marksheetreq', 'otherreq'] },
     { key: 'urgent',     first: 'urgent',        label: 'Urgent requests', dot: 'bg-red-600',     tone: 'text-red-700',     count: urgentPendingDocs.length,
       sub: urgentPendingDocs.length ? 'send first' : 'none waiting', tabs: ['urgent'] },
     { key: 'correction', first: 'correction',    label: 'Correction needed', dot: 'bg-orange-500', tone: 'text-orange-700', count: correctionDocs.length,
-      sub: correctionDocs.length ? 'to correct' : 'none waiting', tabs: ['correction'] },
-    { key: 'sent',       first: 'marksheetsent', label: 'Document sent',  dot: 'bg-emerald-600', tone: 'text-emerald-700', count: dispatchedDocs.length,
-      sub: `${dispatchedDocs.filter(d => requestSection(d) === 'Marksheet').length} marksheet · ${dispatchedDocs.filter(d => requestSection(d) === 'Other').length} other`,
+      sub: correctionDocs.length ? 'to correct' : 'none waiting', noun: 'to correct', tabs: ['correction'] },
+    { key: 'sent',       first: 'marksheetsent', label: 'Document sent',  dot: 'bg-emerald-600', tone: 'text-emerald-700', history: true,
       tabs: ['marksheetsent', 'othersent', 'dispatched'] },
-    { key: 'enrolled',   first: 'enrolled',      label: 'Enrolled',       dot: 'bg-slate-500',   tone: 'text-slate-700',   count: enrolled.length,
-      sub: 'students', tabs: ['enrolled'] },
-    { key: 'cancelled',  first: 'cancelled',     label: 'Cancelled',      dot: 'bg-zinc-400',    tone: 'text-zinc-600',    count: cancelled.length,
-      sub: 'admissions', tabs: ['cancelled'] },
+    { key: 'enrolled',   first: 'enrolled',      label: 'Enrolled',       dot: 'bg-slate-500',   tone: 'text-slate-700',   history: true, count: enrolled.length,
+      noun: enrolled.length === 1 ? 'student' : 'students', tabs: ['enrolled'] },
+    { key: 'cancelled',  first: 'cancelled',     label: 'Cancelled',      dot: 'bg-zinc-400',    tone: 'text-zinc-600',    history: true, count: cancelled.length,
+      noun: cancelled.length === 1 ? 'admission' : 'admissions', tabs: ['cancelled'] },
   ];
   const card = CARDS.find(c => c.tabs.includes(tab)) || CARDS[0];
   const TAB_LABEL = {
     allreq: ['All', marksheetPending.length + otherPending.length], marksheetreq: ['Marksheet', marksheetPending.length], otherreq: ['Other documents', otherPending.length],
-    marksheetsent: ['Marksheet sent'], othersent: ['Other doc sent'], dispatched: ['All sent (history)'],
+    marksheetsent: ['Marksheet sent', sentMarksheets], othersent: ['Other doc sent', sentOthers], dispatched: ['All sent (history)', dispatchedDocs.length],
   };
   const isStudentTab = ['pending', 'enrolled', 'cancelled'].includes(tab);
   const requestKind = { allreq: 'all', marksheetreq: 'Marksheet', otherreq: 'Other', urgent: 'urgent' }[tab];
@@ -825,16 +833,18 @@ export default function UniversityPage() {
         {CARDS.map(c => {
           const on = card.key === c.key;
           return (
-            <button key={c.key} type="button" aria-pressed={on} title={`${c.label} — ${c.sub}`}
+            <button key={c.key} type="button" aria-pressed={on} title={c.history ? c.label : `${c.label} — ${c.sub}`}
               onClick={() => { if (c.key === 'urgent') setUrgentSection(''); setTab(c.first); }}
-              className={`flex min-w-0 flex-col gap-1.5 rounded-xl border bg-white px-3 py-2.5 text-left shadow-sm transition-colors ${on ? 'border-indigo-600 ring-1 ring-indigo-600' : 'border-slate-200 hover:border-slate-300'}`}>
-              <span className={`flex min-w-0 items-center gap-1.5 text-xs font-semibold ${c.tone}`}>
+              className={`flex min-h-[62px] min-w-0 flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left shadow-sm transition-colors ${c.history ? 'justify-center bg-slate-50' : 'bg-white'} ${on ? 'border-indigo-600 ring-1 ring-indigo-600' : 'border-slate-200 hover:border-slate-300'}`}>
+              <span className={`flex min-w-0 items-center gap-1.5 font-semibold ${c.history ? 'text-sm' : 'text-xs'} ${c.tone}`}>
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.dot}`}/><span className="truncate whitespace-nowrap">{c.label}</span>
               </span>
-              <span className="flex min-w-0 items-baseline gap-2">
-                <span className="text-lg font-bold leading-none text-slate-900 tabular-nums">{c.count}</span>
-                <span className="truncate whitespace-nowrap text-[11px] text-slate-500">{c.sub}</span>
-              </span>
+              {!c.history && (
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="text-lg font-bold leading-none text-slate-900 tabular-nums">{c.count}</span>
+                  <span className="truncate whitespace-nowrap text-[11px] text-slate-500">{c.sub}</span>
+                </span>
+              )}
             </button>
           );
         })}
@@ -862,7 +872,12 @@ export default function UniversityPage() {
                 ))}
               </div>
             )}
-            {card.tabs.length === 1 && tab !== 'urgent' && <span className="text-[13px] font-semibold text-slate-700">{card.label}</span>}
+            {card.tabs.length === 1 && tab !== 'urgent' && (
+              <span className="flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+                {card.label}
+                {card.noun && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-600">{card.count} {card.noun}</span>}
+              </span>
+            )}
             {urgentElsewhere > 0 && (
               <button type="button" onClick={() => { setUrgentSection(requestKind === 'all' ? '' : requestKind); setTab('urgent'); }}
                 className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-[13px] font-semibold text-red-700 hover:bg-red-100">
