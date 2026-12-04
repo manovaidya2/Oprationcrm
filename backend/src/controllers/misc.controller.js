@@ -617,13 +617,14 @@ exports.dashboardStats = asyncHandler(async (req, res) => {
     const pendingStatuses = ['Submitted','Changes_Requested','Counselor_Approved','Accountant_Pending','Accountant_Rejected','Sent_To_University'];
     const now = new Date();
     const since = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const until = new Date(now.getFullYear(), now.getMonth() + 1, 1);   // (a date typed wrong, e.g. a 5-digit year, stays out — it has no month here)
     const [centreFees, monthly, accountTx, accountDocs, allAccounts, perCentre] = await Promise.all([
       Payment.aggregate([{ $group: { _id: '$center', netFee: { $sum: { $ifNull: ['$netFee', 0] } }, paidAmount: { $sum: { $ifNull: ['$paidAmount', 0] } } } }]),
       // verified payments by the month they were paid (last 12 months)
       Payment.aggregate([
-        { $match: { transactions: { $elemMatch: { verificationStatus: 'verified', paidAt: { $gte: since } } } } },
+        { $match: { transactions: { $elemMatch: { verificationStatus: 'verified', paidAt: { $gte: since, $lt: until } } } } },
         { $unwind: '$transactions' },
-        { $match: { 'transactions.verificationStatus': 'verified', 'transactions.paidAt': { $gte: since } } },
+        { $match: { 'transactions.verificationStatus': 'verified', 'transactions.paidAt': { $gte: since, $lt: until } } },
         { $group: { _id: { $dateToString: { format: '%Y-%m', date: '$transactions.paidAt', timezone: DASH_TZ } }, amount: { $sum: { $ifNull: ['$transactions.amount', 0] } } } },
       ]),
       // by account: verified (or not needing it) fee payments, as the Payment Desk Bank Book counts them …
