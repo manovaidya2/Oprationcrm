@@ -12,6 +12,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const StudentDoc = require('../models/StudentDocument');
 const InventoryDocument = require('../models/InventoryDocument');
+require('../models/Student');   // (populated below — run on its own, nothing else loads it)
 const { audit } = require('../utils/helpers');
 
 // in the office or beyond: received from the university at some point
