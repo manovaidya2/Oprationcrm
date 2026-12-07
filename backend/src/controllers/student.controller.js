@@ -1296,11 +1296,30 @@ exports.accountantAction = asyncHandler(async (req, res) => {
       if (any) await notify(any._id, sentAlert);
     }
 
-  } else if (action === 'reject') {
+  } else if (action === 'reject' && s.applicationStatus === 'University_Rejected') {
+    // (a university's rejection still goes to the counselor, as before)
     updateFields = { applicationStatus: 'Accountant_Rejected', rejectionReason: note||'', rejectedVia: 'accountant' };
     await notifyCounselors({ counselorId: s.counselor, centerId: s.center }, {
       message: `Accountant rejected ${s.name}'s application: ${note||'Fee issue'}. Please review.`,
       type: 'application_rejected', studentId: s._id,
+    });
+  } else if (action === 'reject' || action === 'changes') {
+    // Admissions come straight to the accountant (no counselor review), so the accountant answers the centre directly:
+    // rejected (final), or sent back for changes — the centre edits it and submits again, and it comes back here.
+    // The counselor is told too.
+    const reason = String(note || '').trim();
+    if (!reason) { const e = new Error(action === 'reject' ? 'Write why it is rejected - the centre sees it' : 'Write what the centre needs to change'); e.status = 400; throw e; }
+    updateFields = action === 'reject'
+      ? { applicationStatus: 'Rejected', rejectionReason: reason, rejectedVia: 'accountant' }
+      : { applicationStatus: 'Changes_Requested', changesRequested: reason };
+    const centreUsers = await User.find({ centerId: s.center, role: 'Center', isActive: true }).select('_id').lean();
+    if (centreUsers.length) await notify(centreUsers.map(u => u._id), {
+      message: action === 'reject' ? `Application rejected for ${s.name}: ${reason}` : `Application sent back for changes: ${s.name} — ${reason}. Please update it and submit again.`,
+      type: action === 'reject' ? 'application_rejected' : 'changes_requested', role: 'Center', studentId: s._id,
+    });
+    await notifyCounselors({ counselorId: s.counselor, centerId: s.center }, {
+      message: action === 'reject' ? `Accountant rejected ${s.name}'s admission (sent to the centre): ${reason}` : `Accountant sent ${s.name}'s admission back to the centre for changes: ${reason}`,
+      type: action === 'reject' ? 'application_rejected' : 'changes_requested', studentId: s._id,
     });
   } else {
     updateFields = { applicationStatus: 'Accountant_Pending' };
@@ -1309,7 +1328,7 @@ exports.accountantAction = asyncHandler(async (req, res) => {
   await Student.findByIdAndUpdate(req.params.id, updateFields);
   Object.assign(s, updateFields);
 
-  const historyLabel = action === 'approve' ? 'Sent_To_University' : action === 'reject' ? 'Accountant_Rejected' : 'Accountant_Pending';
+  const historyLabel = action === 'approve' ? 'Sent_To_University' : updateFields.applicationStatus;
   await pushHistory(req.params.id, historyLabel, req.user, note || '');
   await audit('accountant_action', 'Student', s._id, req.user, { action, note }, `Accountant ${action} for ${s.name}`);
   res.json(s);
@@ -1823,6 +1842,7 @@ exports.accountantStudentsQueue = asyncHandler(async (req, res) => {
       .select('student totalFee discount netFee paidAmount dueAmount transactions')
       .populate('transactions.recordedBy', 'name role')
       .populate('transactions.lastUpdatedBy', 'name role')
+      .populate('transactions.verifiedBy', 'name role')   // (verified on the Fee Payments tab: the card shows it verified)
       .lean();
     const byStudent = new Map(payments.map(p => [String(p.student), p]));
     return res.json({ students: students.map(st => ({ ...st.toObject(), feePayment: byStudent.get(String(st._id)) || null })), total, page, pages: Math.ceil(total / limit) || 1 });

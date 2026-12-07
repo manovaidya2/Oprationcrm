@@ -12,7 +12,7 @@ import { useLiveRefresh } from '@/lib/realtime';
 import {
   Loader2, IndianRupee, CheckCircle2, XCircle, Clock, Eye,
   Paperclip, History, User, Calendar, Hash, Search, X, Send, Download, Trash2,
-  AlertTriangle, FileText, GraduationCap, ScanLine, UserCheck, Ban, HandCoins, CircleX, ScrollText, FilePenLine,
+  AlertTriangle, FileText, GraduationCap, ScanLine, UserCheck, Ban, HandCoins, CircleX, ScrollText, FilePenLine, RotateCcw,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -140,14 +140,15 @@ function PaymentInfo({ tx, className = '' }) {
   );
 }
 
-function FeePaymentPanel({ payment, status = 'pending_accountant', accMap = {} }) {
+function FeePaymentPanel({ payment, status = 'pending_accountant', accMap = {}, showState = false }) {
   const statuses = [].concat(status || []);
   const txs = (payment?.transactions || []).filter(tx => (!tx.type || tx.type === 'Fee') && !tx.documentRef && (!statuses.length || statuses.includes(tx.verificationStatus)));
   if (!txs.length) return null;
+  const allVerified = showState && txs.every(tx => tx.verificationStatus === 'verified');
   return (
-    <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50/60 p-3 space-y-2">
+    <div className={`mt-3 rounded-xl border p-3 space-y-2 ${allVerified ? 'border-emerald-200 bg-emerald-50/60' : 'border-orange-200 bg-orange-50/60'}`}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <p className="text-xs font-bold uppercase tracking-wider text-orange-700">Fee payment attached</p>
+        <p className={`text-xs font-bold uppercase tracking-wider ${allVerified ? 'text-emerald-700' : 'text-orange-700'}`}>Fee payment attached{allVerified ? ' — verified' : ''}</p>
         <div className="flex gap-2 flex-wrap">
           <span className="text-xs bg-white border border-orange-200 rounded-md px-2 py-0.5">Net: <b>{fmt(payment.netFee)}</b></span>
           <span className="text-xs bg-white border border-emerald-200 rounded-md px-2 py-0.5">Paid: <b className="text-emerald-700">{fmt(payment.paidAmount)}</b></span>
@@ -156,6 +157,12 @@ function FeePaymentPanel({ payment, status = 'pending_accountant', accMap = {} }
       </div>
       {txs.map(tx => (
         <div key={tx._id} className="rounded-lg border border-orange-100 bg-white p-2.5">
+          {showState && TX_STATE[tx.verificationStatus] && (
+            <span className={`mb-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${TX_STATE[tx.verificationStatus].tone}`}>
+              {tx.verificationStatus === 'verified' && <CheckCircle2 className="h-3 w-3"/>}{TX_STATE[tx.verificationStatus].label}
+              {tx.verificationStatus === 'verified' && tx.verifiedAt ? ` · ${fmtD(tx.verifiedAt)}` : ''}
+            </span>
+          )}
           <PaymentInfo tx={tx}/>
           {tx.paymentScreenshot && (
             <a href={`${MEDIA}${tx.paymentScreenshot}`} target="_blank" rel="noreferrer"
@@ -171,16 +178,25 @@ function FeePaymentPanel({ payment, status = 'pending_accountant', accMap = {} }
   );
 }
 
-// The fee payment that came with an admission: what waits for the accountant, and (older data) a payment made before the
-// admission was submitted that is still marked for the counselor. A payment added later goes counselor → accountant.
+// The admission's fee payments, while the admission waits for the accountant: each with its state — waiting for the
+// accountant, verified (also when verified on its own, on the Fee Payments tab: it stays on the card, shown verified,
+// while the admission is still to be decided) or rejected. A payment made after the submission that is still with the
+// counselor is not shown here (it goes counselor → accountant); one made before it (older data) is.
 function admissionPayment(s) {
   const p = s?.feePayment;
   if (!p) return null;
   const submittedAt = [...(s.statusHistory || [])].reverse().find(h => h.status === 'Submitted')?.at;
   const before = submittedAt ? new Date(submittedAt).getTime() : 0;
-  return { ...p, transactions: (p.transactions || []).filter(tx => tx.verificationStatus === 'pending_accountant'
+  return { ...p, transactions: (p.transactions || []).filter(tx => ['pending_accountant', 'verified', 'rejected'].includes(tx.verificationStatus)
     || (tx.verificationStatus === 'pending_counselor' && before && new Date(tx.createdAt || tx.paidAt || 0).getTime() <= before)) };
 }
+// a payment's state on the admission card
+const TX_STATE = {
+  verified:           { label: 'Verified', tone: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  rejected:           { label: 'Rejected', tone: 'border-red-200 bg-red-50 text-red-700' },
+  pending_accountant: { label: 'Verification pending', tone: 'border-amber-200 bg-amber-50 text-amber-700' },
+  pending_counselor:  { label: 'Verification pending', tone: 'border-amber-200 bg-amber-50 text-amber-700' },
+};
 
 const STATUS_C = {
   Submitted:'bg-blue-100 text-blue-700',
@@ -852,7 +868,8 @@ export default function AccountantPage() {
 
   async function doAdmAction(action) {
     setSaving(true);
-    try { await studentsApi.accountantAction(dialog.item._id, action, note); toast.success('Done'); setDialog(null); setNote(''); refreshCurrentTab(); }
+    const done = { approve: 'Approved — sent to the university', reject: 'Rejected — the centre has been told', changes: 'Sent back to the centre for changes', pending: 'Kept pending' };
+    try { await studentsApi.accountantAction(dialog.item._id, action, note); toast.success(done[action] || 'Done'); setDialog(null); setNote(''); refreshCurrentTab(); }
     catch(e) { toast.error(e.message); } finally { setSaving(false); }
   }
 
@@ -1388,7 +1405,7 @@ export default function AccountantPage() {
                   {s.university?.name && <div className="text-xs text-purple-600">🎓 {s.university.name}</div>}
                   {s.submissionDocs?.length > 0 && <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5"><Paperclip className="h-3 w-3"/>{s.submissionDocs.length} docs attached</div>}
                   {/* the fee payment that came with the admission */}
-                  <FeePaymentPanel payment={admissionPayment(s) || admissionFeeMap[String(s._id)]} status={['pending_accountant', 'pending_counselor']} accMap={payAccounts}/>
+                  <FeePaymentPanel payment={admissionPayment(s) || admissionFeeMap[String(s._id)]} status={['pending_accountant', 'pending_counselor', 'verified', 'rejected']} accMap={payAccounts} showState/>
                 </div>
                 <div className="flex gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setDetailStudent(s)}><Eye className="h-3.5 w-3.5"/></Button>
@@ -1765,7 +1782,10 @@ export default function AccountantPage() {
             </DialogTitle>
           </DialogHeader>
           {dialog?.type==='adm' && (
-            <div className="text-sm text-muted-foreground">Center: {dialog.item?.center?.name} · {dialog.item?.courseName}</div>
+            <div className="space-y-1 text-sm text-muted-foreground">
+              <div>Center: {dialog.item?.center?.name} · {dialog.item?.courseName}</div>
+              <div className="text-xs">To send it back for changes or reject it, write the note — the centre sees it.</div>
+            </div>
           )}
           {dialog?.type==='doc' && (
             <div className="text-sm">Charge: <b>{fmt(dialog.item?.chargeFee)}</b> · Paid: <span className="text-emerald-600"><b>{fmt(dialog.item?.totalPaid)}</b></span></div>
@@ -1779,12 +1799,18 @@ export default function AccountantPage() {
               <PaymentInfo tx={dialog.tx}/>
             </div>
           )}
-          <div><Label>Note{dialog?.type==='docChanges' ? ' *' : ''}</Label><Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={dialog?.type==='docChanges' ? 'Explain what the center needs to correct...' : 'Optional reason...'}/></div>
+          <div><Label>Note{dialog?.type==='docChanges' ? ' *' : ''}</Label><Textarea value={note} onChange={e => setNote(e.target.value)} rows={2}
+            placeholder={dialog?.type==='docChanges' ? 'Explain what the center needs to correct...' : dialog?.type==='adm' ? 'What the centre must change / why it is rejected (needed for those two)...' : 'Optional reason...'}/></div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
             {dialog?.type==='adm' && <>
-              <Button variant="destructive" onClick={() => doAdmAction('reject')} disabled={saving} title="Reject — notification goes to Counselor">
-                <XCircle className="h-4 w-4 mr-1"/>Reject → Counselor
+              {/* admissions come straight from the centre: changes and rejections go straight back to it */}
+              <Button variant="outline" className="border-orange-400 text-orange-700 hover:bg-orange-50" onClick={() => doAdmAction('changes')} disabled={saving || !note.trim()}
+                title="The centre corrects it and submits again — it comes back here. Write what to change in the note.">
+                <RotateCcw className="h-4 w-4 mr-1"/>Send back for changes → Centre
+              </Button>
+              <Button variant="destructive" onClick={() => doAdmAction('reject')} disabled={saving || !note.trim()} title="Rejected — the centre is told (with the reason in the note); the counselor too">
+                <XCircle className="h-4 w-4 mr-1"/>Reject → Centre
               </Button>
               <Button variant="outline" className="border-amber-400 text-amber-700" onClick={() => doAdmAction('pending')} disabled={saving}><Clock className="h-4 w-4 mr-1"/>Keep Pending</Button>
               <Button className="bg-green-600 hover:bg-green-700" onClick={() => doAdmAction('approve')} disabled={saving}>
