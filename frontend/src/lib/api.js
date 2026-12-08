@@ -331,6 +331,9 @@ export const accountantQueueApi = {
   history:       (params = {}) => request(`/accountant/history?${new URLSearchParams(params)}`),
   studentsQueue: (queue, params = {}) => request(`/accountant/students-queue?${new URLSearchParams({ queue, ...params })}`),
   docsQueue:     (queue, params = {}) => request(`/accountant/docs-queue?${new URLSearchParams({ queue, ...params })}`),
+  // record pages, by the day the accountant acted: date = 'today' | 'all' | 'YYYY-MM-DD'
+  sentAdmissions: (params = {}) => request(`/accountant/sent-admissions?${new URLSearchParams(params)}`),
+  paymentRecord:  (params = {}) => request(`/accountant/payment-record?${new URLSearchParams(params)}`),
 };
 
 // ── NOTIFICATIONS ─────────────────────────────────────────────

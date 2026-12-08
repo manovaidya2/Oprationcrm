@@ -544,10 +544,6 @@ export default function AccountantPage() {
     useCallback((page, limit) => paymentsApi.accountantFeePayments({ status: 'pending', page, limit, ...searchParam }), [search]),
    { limit: 20, enabled: readyTabs.has('feepay'), deps: [search] }
   );
-  const feePayHistory = usePagedFetch(
-    useCallback((page, limit) => paymentsApi.accountantFeePayments({ status: 'history', page, limit, ...searchParam }), [search]),
-    { limit: 20, enabled: readyTabs.has('feepay'), deps: [search] }
-  );
   const admissionsList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.studentsQueue('admissions', { page, limit, ...searchParam }), [search]),
     { limit: 20, enabled: readyTabs.has('admissions'), deps: [search] }
@@ -593,7 +589,6 @@ export default function AccountantPage() {
   const amountSettleQueue  = amountSettleList.items;
   const scanDocs           = scanReviewList.items;
   const feePayments        = feePayPending.items;
-  const allFeePayments     = feePayHistory.items;
   const history            = historyList.items;
 
   
@@ -856,7 +851,7 @@ export default function AccountantPage() {
   }
 
   function refreshCurrentTab() {
-    if (activeTab === 'feepay')       { feePayPending.reload(); feePayHistory.reload(); }
+    if (activeTab === 'feepay')       { feePayPending.reload(); }
     else if (activeTab === 'admissions')   admissionsList.reload();
     else if (activeTab === 'unireject')    uniRejectedList.reload();
     else if (activeTab === 'amountsettle') amountSettleList.reload();
@@ -970,7 +965,6 @@ export default function AccountantPage() {
   const filtUniRejected    = uniRejected;
   const filtAmountSettle   = amountSettleQueue;
   const filtFeePayments    = feePayments.filter(({ student, tx }) => !isDismissed(`fee-payment:${student._id}:${tx._id}`));
-  const filtAllFeePayments = allFeePayments;
   const filtHistory     = history;
 
   const pendingSettleCount = amountSettleList.total ? amountSettleQueue.filter(s => !s.amountSettled).length : 0;
@@ -1506,123 +1500,7 @@ export default function AccountantPage() {
   </p>
 )}
 
-          {/* ── Verified/Rejected fee payment history — its own separate page ───── */}
-          <div className="mt-6">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="h-px flex-1 bg-border"/>
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-2">
-                  Fee Payment History ({feePayHistory.total})
-                </span>
-                <div className="h-px flex-1 bg-border"/>
-              </div>
-              {feePayHistory.loading ? <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground"/></div> :
-              allFeePayments.length === 0 ? <div className="text-center py-6 text-sm text-muted-foreground">No verified/rejected payments yet</div> :
-              <div className="space-y-2">
-                {allFeePayments.map(({ student, payment, tx }, idx) => {
-                  const isPending  = tx.verificationStatus === 'pending_accountant';
-                  const isVerified = tx.verificationStatus === 'verified';
-                  const isRejected = tx.verificationStatus === 'rejected';
-                  return (
-                    <div
-                      key={`alllist-${tx._id}`}
-                      className={`rounded-xl border transition-colors ${
-                        isPending  ? 'bg-amber-50  border-amber-200'  :
-                        isVerified ? 'bg-emerald-50 border-emerald-200' :
-                                     'bg-red-50    border-red-200'
-                      }`}
-                    >
-                      {/* Header row */}
-                      <div
-                        className="flex items-center gap-3 px-4 py-3 cursor-pointer"
-                        onClick={() => setDetailStudent(student)}
-                      >
-                        <div className={`h-8 w-8 rounded-full flex items-center justify-center flex-shrink-0 font-bold text-sm ${
-                          isPending  ? 'bg-amber-200  text-amber-800'  :
-                          isVerified ? 'bg-emerald-200 text-emerald-800' :
-                                       'bg-red-200    text-red-800'
-                        }`}>
-                          {idx + 1}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-slate-800 text-sm">{student.name}</span>
-                            {student.enrollmentNumber && (
-                              <span className="text-xs font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                                {student.enrollmentNumber}
-                              </span>
-                            )}
-                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                              isPending  ? 'bg-amber-200  text-amber-800'  :
-                              isVerified ? 'bg-emerald-200 text-emerald-800' :
-                                           'bg-red-200    text-red-800'
-                            }`}>
-                              {isPending ? '⏳ Pending' : isVerified ? '✓ Verified' : '✗ Rejected'}
-                            </span>
-                          </div>
-                          <div className="text-xs text-muted-foreground mt-0.5 truncate">
-                            {student.center?.name}{student.courseName ? ` · ${student.courseName}` : ''}
-                          </div>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <div className="text-sm font-bold text-emerald-700">{fmt(tx.amount)}</div>
-                          <div className="text-xs text-muted-foreground">{tx.mode || '—'}</div>
-                        </div>
-                      </div>
-
-                      {/* Payment details */}
-                      <div className="px-4 pb-3">
-                        <div className="bg-white/70 border border-white rounded-lg px-3 py-2 space-y-1.5">
-                          {/* Mode + date */}
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {tx.mode && <span className="text-xs bg-muted border border-border px-1.5 py-0.5 rounded font-medium">via {tx.mode}</span>}
-                            {tx.paidAt && <span className="text-xs text-muted-foreground">📅 {fmtD(tx.paidAt)}</span>}
-                          </div>
-                          {tx.mode === 'UPI' && tx.upiId && (
-                            <div className="text-xs text-muted-foreground">UPI ID: <span className="font-mono font-semibold text-foreground">{tx.upiId}</span></div>
-                          )}
-                          {tx.utrRef && (
-                            <div className="text-xs text-muted-foreground">UTR: <span className="font-mono font-semibold text-foreground">{tx.utrRef}</span></div>
-                          )}
-                          {tx.mode === 'Bank Transfer' && tx.bankName && (
-                            <div className="text-xs text-muted-foreground">Bank: <span className="font-semibold text-foreground">{tx.bankName}</span></div>
-                          )}
-                          {tx.mode === 'Bank Transfer' && tx.accountHolder && (
-                            <div className="text-xs text-muted-foreground">A/C Holder: <span className="font-semibold text-foreground">{tx.accountHolder}</span></div>
-                          )}
-                          {tx.mode === 'Bank Transfer' && tx.accountNumber && (
-                            <div className="text-xs text-muted-foreground">A/C No: <span className="font-mono font-semibold text-foreground">{tx.accountNumber}</span></div>
-                          )}
-                          {tx.mode === 'Bank Transfer' && tx.ifscCode && (
-                            <div className="text-xs text-muted-foreground">IFSC: <span className="font-mono font-semibold text-foreground">{tx.ifscCode}</span></div>
-                          )}
-                          {tx.note && (
-                            <div className="text-xs text-muted-foreground italic">Note: "{tx.note}"</div>
-                          )}
-                          {/* Verified/Rejected by info */}
-                          {(isVerified || isRejected) && tx.verifiedAt && (
-                            <div className={`text-xs mt-1 ${isVerified ? 'text-emerald-700' : 'text-red-700'}`}>
-                              {isVerified ? '✓ Verified' : '✗ Rejected'} by {tx.verifiedBy?.name || 'Accountant'} · {fmtD(tx.verifiedAt)}
-                              {tx.verificationNote && <span className="ml-1 italic">— "{tx.verificationNote}"</span>}
-                            </div>
-                          )}
-                          {/* Screenshot */}
-                          {tx.paymentScreenshot && (
-                            <a
-                              href={`${MEDIA}${tx.paymentScreenshot}`}
-                              target="_blank" rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-1.5 hover:bg-indigo-100 transition-colors mt-0.5"
-                            >
-                              <Download className="h-3 w-3"/>View Payment Screenshot
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>}
-              <PagerBar page={feePayHistory.page} pages={feePayHistory.pages} total={feePayHistory.total} loading={feePayHistory.loading} onPage={feePayHistory.setPage}/>
-          </div>
+          {/* verified / rejected fee payments: the Verified & Rejected Payments page (sidebar) */}
         </TabsContent>
 
         {/* Marksheet Requests Tab */}

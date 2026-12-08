@@ -13,6 +13,7 @@ const addedDocsC = require('../controllers/addedDocs.controller');
 const payC    = require('../controllers/payment.controller');
 const docC    = require('../controllers/document.controller');
 const misc    = require('../controllers/misc.controller');
+const accRecC = require('../controllers/accountantRecord.controller');
 const uniC    = require('../controllers/university.controller');
 const payAccC = require('../controllers/paymentaccount.controller');
 const chatC   = require('../controllers/chat.controller');
@@ -294,6 +295,9 @@ router.post ('/monitoring/remind',          protect, requireRole('Admin','Monito
 router.get   ('/notifications',          protect, misc.listNotifications);
 router.get   ('/accountant/history',       protect, requireRole('Admin','Accountant'), misc.accountantHistory);
 router.get   ('/accountant/students-queue',protect, requireRole('Admin','Accountant'), studentC.accountantStudentsQueue);
+// the Accountant's record pages, by the day the accountant acted (today / all / a chosen day)
+router.get   ('/accountant/sent-admissions', protect, requireRole('Admin','Accountant'), accRecC.admissions);
+router.get   ('/accountant/payment-record',  protect, requireRole('Admin','Accountant'), accRecC.payments);
 router.get   ('/accountant/docs-queue',    protect, requireRole('Admin','Accountant'), docC.accountantDocsQueue);
 router.patch('/notifications/read-all', protect, misc.markRead);
 router.patch('/notifications/:id/read', protect, misc.markOneRead);

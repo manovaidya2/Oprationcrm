@@ -5,7 +5,7 @@ import {
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
   CalendarClock, Check, FileSpreadsheet, FileText, Landmark, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar,
+  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -77,6 +77,8 @@ const NAV_CONFIG = {
   Accountant: [
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },
     { to: '/accountant', label: 'Fee Verification', icon: IndianRupee },
+    { to: '/admissions-sent', label: 'Admissions Sent to University', icon: Send },
+    { to: '/payment-record', label: 'Verified & Rejected Payments', icon: BadgeCheck },
     { to: '/students',   label: 'Students',         icon: GraduationCap },
     { to: '/centers',    label: 'Centers',          icon: Building2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },

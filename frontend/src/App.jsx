@@ -11,6 +11,8 @@ const CenterPortalPage     = lazy(() => import('@/pages/CenterPortalPage'));
 const StudentDetailPage    = lazy(() => import('@/pages/StudentDetailPage'));
 const CounselorPage        = lazy(() => import('@/pages/CounselorPage'));
 const AccountantPage       = lazy(() => import('@/pages/AccountantPage'));
+const AdmissionsSentPage   = lazy(() => import('@/pages/AdmissionsSentPage'));
+const PaymentRecordPage    = lazy(() => import('@/pages/PaymentRecordPage'));
 const UniversityPage       = lazy(() => import('@/pages/UniversityPage'));
 const UniversityManagePage = lazy(() => import('@/pages/UniversityManagePage'));
 const DispatchPage         = lazy(() => import('@/pages/DispatchPage'));
@@ -65,7 +67,7 @@ const ROLE_HOME = {
 // Routes each role can access
 const ROLE_ALLOWED = {
   Center:     ['/center', '/students/', '/help'],
-  Accountant: ['/admission-timeline', '/accountant','/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
+  Accountant: ['/admission-timeline', '/accountant', '/admissions-sent', '/payment-record', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
   Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
@@ -112,6 +114,9 @@ export default function App() {
           <Route path="counselor"           element={<W><CounselorPage /></W>} />
           {/* Accountant */}
           <Route path="accountant"          element={<W><AccountantPage /></W>} />
+          {/* the accountant's record: admissions sent / sent back, payments verified / rejected — by day */}
+          <Route path="admissions-sent"     element={<W><AdmissionsSentPage /></W>} />
+          <Route path="payment-record"      element={<W><PaymentRecordPage /></W>} />
           {/* University portal (for University role) */}
           <Route path="university"          element={<W><UniversityPage /></W>} />
           {/* University management (Admin only) */}
