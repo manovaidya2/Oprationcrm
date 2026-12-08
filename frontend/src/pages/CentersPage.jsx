@@ -825,9 +825,12 @@ export default function CentersPage() {
   // only these roles may list the centre logins (/auth/users); the others don't see the logins box at all
   const canSeeLogins = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'].includes(user?.role);
   const canCreateCenters = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
-  // an Admission Marker who adds a centre may name a counselor for it (the main counselor gets every centre anyway)
-  const choosesCounselor = user?.role === 'AdmissionMarker';
+  // an Admission Marker or Viewer Counselor who adds a centre may name a counselor for it (the main counselor gets every
+  // centre anyway); the Viewer Counselor may name its Admission Marker too, then and later on their own centres
+  const choosesCounselor = ['AdmissionMarker', 'ViewerCounselor'].includes(user?.role);
+  const choosesMarker = canViewerManage;
   const [pickedCounselorId, setPickedCounselorId] = useState('');
+  const [pickedMarkerId, setPickedMarkerId] = useState('');
 
   const [centers,    setCenters]    = useState([]);
   const [counselors, setCounselors] = useState([]);
@@ -881,17 +884,17 @@ export default function CentersPage() {
         counselorsApi.getAll(),
         canSeeLogins ? authApi.listUsers('Center').catch(()=>[]) : Promise.resolve([]),
         isAdmin ? authApi.listUsers('ViewerCounselor').catch(()=>[]) : Promise.resolve([]),
-        isAdmin ? authApi.listUsers('AdmissionMarker').catch(()=>[]) : Promise.resolve([]),
+        isAdmin || choosesMarker ? authApi.listUsers('AdmissionMarker').catch(()=>[]) : Promise.resolve([]),
         isAdmin ? teamGroupsApi.list().catch(()=>[]) : Promise.resolve([]),
       ]);
       setCenters(c); setCounselors(co); setCenterUsers(users); setViewerCounselors(viewers);
       setMarkers(markerUsers.filter(m => m.isActive !== false)); setTeamGroups(groups);
     } catch { toast.error('Failed to load'); } finally { setLoading(false); }
-  }, [isAdmin, canSeeLogins]);
+  }, [isAdmin, canSeeLogins, choosesMarker]);
   useEffect(() => { load(); }, [load]);
 
   function openAdd() {
-    setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); setPickedCounselorId(''); setFormOpen(true);
+    setEditTarget(null); setForm(EMPTY_FORM); setStep(1); setDocFiles([]); setNewDocName(''); setPickedCounselorId(''); setPickedMarkerId(''); setFormOpen(true);
   }
   function openEdit(center) {
     setEditTarget(center);
@@ -930,7 +933,7 @@ export default function CentersPage() {
 
     setSaving(true);
     try {
-      const data = { ...form, name: form.organisationName, ...(choosesCounselor && !editTarget && pickedCounselorId ? { counselorId: pickedCounselorId } : {}) };
+      const data = { ...form, name: form.organisationName, ...(choosesCounselor && !editTarget && pickedCounselorId ? { counselorId: pickedCounselorId } : {}), ...(choosesMarker && !editTarget && pickedMarkerId && pickedMarkerId !== NO_MARKER ? { markerId: pickedMarkerId } : {}) };
 
       if (editTarget) {
         await centersApi.update(editTarget._id, data);
@@ -1037,7 +1040,7 @@ export default function CentersPage() {
   // what was changed in the dialog: counselors to add, viewer counselor, admission marker — saved together with one button
   const counselorsChanged = addCounselors.length > 0;
   const viewerChanged = isAdmin && selViewerCounselor !== initialViewer;
-  const markerChanged = isAdmin && selMarker !== initialMarker;
+  const markerChanged = (isAdmin || choosesMarker) && selMarker !== initialMarker;
   const changeCount = [counselorsChanged, viewerChanged, markerChanged].filter(Boolean).length;
   const assignSaveLabel = changeCount > 1 ? `Save ${changeCount} changes`
     : counselorsChanged ? `Add ${addCounselors.length} counselor${addCounselors.length > 1 ? 's' : ''}`
@@ -1079,6 +1082,27 @@ export default function CentersPage() {
     if (!failed) setAssignOpen(null);   // something failed: stay open so it can be tried again
     load();
   }
+
+  // the Admission Marker of the centre in the assign dialog
+  const markerBox = (
+    <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+      <Label>Admission Marker</Label>
+      <Select value={selMarker} onValueChange={setSelMarker}>
+        <SelectTrigger><SelectValue placeholder="Select admission marker..."/></SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_MARKER}>No admission marker</SelectItem>
+          {/* the current marker stays in the list even if their login was switched off */}
+          {initialMarker !== NO_MARKER && !markers.some(m => String(m._id) === initialMarker) && (
+            <SelectItem value={initialMarker}>{assignOpen?.admissionMarker?.name || 'Current marker'} (inactive)</SelectItem>
+          )}
+          {markers.map(m => <SelectItem key={m._id} value={String(m._id)}>{m.name}{m.teamGroup?.name ? ` · ${m.teamGroup.name}` : ''}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">
+        Only this Admission Marker can add this centre's admissions (student, fee, payment, submit) from its panel.
+      </p>
+    </div>
+  );
 
   function toggleCenterSelection(id) {
     setSelectedCenters(prev => {
@@ -1427,6 +1451,19 @@ export default function CentersPage() {
                   <p className="mt-1 text-xs text-muted-foreground">The main counselor gets every centre. The counselor chosen here works on this centre too.</p>
                 </div>
               )}
+              {choosesMarker && !editTarget && (
+                <div className="rounded-lg border border-lime-200 bg-lime-50/60 p-3">
+                  <Label>Admission Marker <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                  <Select value={pickedMarkerId} onValueChange={setPickedMarkerId}>
+                    <SelectTrigger className="mt-1.5 bg-white"><SelectValue placeholder="Choose an admission marker for this centre..."/></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_MARKER}>Not chosen</SelectItem>
+                      {markers.map(m => <SelectItem key={m._id} value={String(m._id)}>{m.name}{m.teamGroup?.name ? ` · ${m.teamGroup.name}` : ''}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">The marker chosen here adds this centre's admissions.</p>
+                </div>
+              )}
               <div>
                 <Label>Type of Organisation</Label>
                 <div className="flex flex-wrap gap-2 mt-1.5">
@@ -1755,27 +1792,21 @@ export default function CentersPage() {
                   The viewer counselor will get read-only access to this center and its students.
                 </p>
               </div>
-              <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
-                <Label>Admission Marker</Label>
-                <Select value={selMarker} onValueChange={setSelMarker}>
-                  <SelectTrigger><SelectValue placeholder="Select admission marker..."/></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_MARKER}>No admission marker</SelectItem>
-                    {/* the current marker stays in the list even if their login was switched off */}
-                    {initialMarker !== NO_MARKER && !markers.some(m => String(m._id) === initialMarker) && (
-                      <SelectItem value={initialMarker}>{assignOpen?.admissionMarker?.name || 'Current marker'} (inactive)</SelectItem>
-                    )}
-                    {markers.map(m => <SelectItem key={m._id} value={String(m._id)}>{m.name}{m.teamGroup?.name ? ` · ${m.teamGroup.name}` : ''}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Only this Admission Marker can add this centre's admissions (student, fee, payment, submit) from its panel.
-                </p>
-              </div>
+              {markerBox}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setAssignOpen(null)}>Close</Button>
                 <Button onClick={saveAssignChanges} disabled={assignSaving || !changeCount}
                   title={changeCount ? undefined : 'Change the viewer counselor or the admission marker, or fill from a team group, first'}>
+                  {assignSaving && <Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{assignSaveLabel}
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : choosesMarker ? (
+            <div className="space-y-4">
+              {markerBox}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAssignOpen(null)}>Close</Button>
+                <Button onClick={saveAssignChanges} disabled={assignSaving || !changeCount} title={changeCount ? undefined : 'Change the admission marker first'}>
                   {assignSaving && <Loader2 className="h-4 w-4 mr-1 animate-spin"/>}{assignSaveLabel}
                 </Button>
               </DialogFooter>

@@ -206,10 +206,11 @@ exports.createCenter = asyncHandler(async (req, res) => {
   if (typeof body.programInterest === 'string') { try { body.programInterest = JSON.parse(body.programInterest); } catch { body.programInterest = []; } }
   if (typeof body.streams === 'string')         { try { body.streams         = JSON.parse(body.streams);         } catch { body.streams = []; } }
 
-  // an Admission Marker may name a counselor for the centre (the main counselor gets every centre anyway)
-  let chosenCounselor = null;
-  if (req.user.role === 'AdmissionMarker') {
-    ['allowedUniversities', 'paymentAccounts', 'verificationDocs'].forEach(k => delete body[k]);
+  // an Admission Marker or a Viewer Counselor may name a counselor for the centre (the main counselor gets every
+  // centre anyway); a Viewer Counselor may also name its Admission Marker
+  let chosenCounselor = null, chosenMarker = null;
+  if (['AdmissionMarker', 'ViewerCounselor'].includes(req.user.role)) {
+    if (req.user.role === 'AdmissionMarker') ['allowedUniversities', 'paymentAccounts', 'verificationDocs'].forEach(k => delete body[k]);
     const id = String(body.counselorId || body.mainCounselorId || '');
     if (id) {
       chosenCounselor = mongoose.isValidObjectId(id) && (await activeCounselorIds()).some(x => String(x) === id)
@@ -217,7 +218,11 @@ exports.createCenter = asyncHandler(async (req, res) => {
       if (!chosenCounselor) { const e = new Error('Counselor not found'); e.status = 400; throw e; }
     }
   }
-  ['mainCounselorId', 'counselorId', 'admissionMarker', 'assignedCounselor', 'heldByAdmin'].forEach(k => delete body[k]);   // set below
+  if (req.user.role === 'ViewerCounselor' && body.markerId) {
+    chosenMarker = mongoose.isValidObjectId(String(body.markerId)) ? await User.findOne({ _id: body.markerId, role: 'AdmissionMarker', isActive: true }).select('name').lean() : null;
+    if (!chosenMarker) { const e = new Error('Admission Marker not found'); e.status = 400; throw e; }
+  }
+  ['markerId', 'mainCounselorId', 'counselorId', 'admissionMarker', 'assignedCounselor', 'heldByAdmin'].forEach(k => delete body[k]);   // set below
 
   const center = await Center.create(body);
 
@@ -240,6 +245,16 @@ exports.createCenter = asyncHandler(async (req, res) => {
     await audit('center_created', 'Center', center._id, req.user, { counselor: chosenCounselor?.name || null }, message);
   }
 
+  // what a Viewer Counselor chose: the marker goes on the centre, and both are told
+  if (req.user.role === 'ViewerCounselor' && (chosenCounselor || chosenMarker)) {
+    if (chosenMarker) await Center.updateOne({ _id: center._id }, { admissionMarker: chosenMarker._id });
+    const message = `New centre "${center.name}" (${center.city || ''}) added by ${req.user.name || 'the Viewer Counselor'}${chosenCounselor ? ` — counselor: ${chosenCounselor.name}` : ''}${chosenMarker ? ` — admission marker: ${chosenMarker.name}` : ''}`;
+    const logins = chosenCounselor ? await User.find({ counselorId: chosenCounselor._id, role: 'Counselor', isActive: true }).select('_id').lean() : [];
+    const tell = [...logins.map(u => u._id), ...(chosenMarker ? [chosenMarker._id] : [])];
+    if (tell.length) await notify(tell, { message, type: 'general' });
+    await audit('center_created', 'Center', center._id, req.user, { counselor: chosenCounselor?.name || null, admissionMarker: chosenMarker?.name || null }, message);
+  }
+
   // Handle verification docs upload
   if (req.files && req.files.length > 0) {
     const docNames = body.docNames ? (typeof body.docNames === 'string' ? JSON.parse(body.docNames) : body.docNames) : [];
@@ -253,7 +268,7 @@ exports.createCenter = asyncHandler(async (req, res) => {
   }
 
   // the creator's team group: its counselors / Viewer Counselor / Admission Marker get the centre too
-  const team = await assignTeamToNewCentre(center, req.user, ownCounselorId);
+  const team = await assignTeamToNewCentre(center, req.user, ownCounselorId, { keepMarker: !!chosenMarker });
   if (!main && !ownCounselorId && team?.counselorIds?.length) {
     await Center.updateOne({ _id: center._id }, { assignedCounselor: team.counselorIds[0] });
   }
@@ -268,6 +283,7 @@ exports.createCenter = asyncHandler(async (req, res) => {
 exports.assignAdmissionMarker = asyncHandler(async (req, res) => {
   const center = await Center.findById(req.params.id).select('name city admissionMarker').lean();
   if (!center) { const e = new Error('Center not found'); e.status = 404; throw e; }
+  if (req.user.role === 'ViewerCounselor') await assertCenterAccess(req, center._id);   // their own centres only
   const id = String(req.body.userId || '');
   let marker = null;
   if (id) {

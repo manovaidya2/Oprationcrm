@@ -105,7 +105,7 @@ router.put   ('/centers/:id',      protect, requireRole('Admin','Accountant','Co
 router.delete('/centers/:id',      protect, requireRole('Admin','Accountant'), misc.deleteCenter);
 router.get   ('/centers/:id/students',     protect, misc.getCenterStudents);
 router.post  ('/centers/:id/viewer-counselor', protect, requireRole('Admin','Accountant'), misc.assignViewerCounselor);
-router.put   ('/centers/:id/admission-marker', protect, requireRole('Admin','Accountant'), misc.assignAdmissionMarker);
+router.put   ('/centers/:id/admission-marker', protect, requireRole('Admin','Accountant','ViewerCounselor'), misc.assignAdmissionMarker);
 // Several counselors per centre (main counselor = Center.assignedCounselor)
 router.get   ('/centers/:id/counselors',              protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.getCenterCounselors);
 router.post  ('/centers/:id/counselors',              protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.addCenterCounselor);

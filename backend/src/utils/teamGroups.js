@@ -30,7 +30,8 @@ function notYourCentre() {
 //  - the group's counselors work on it (the creator is already on it)
 //  - Viewer Counselor and Admission Marker: the group's (the creator keeps their own place)
 // Returns what was assigned, or null when there is no group.
-async function assignTeamToNewCentre(center, creator, ownCounselorId) {
+// keepMarker: whoever added the centre chose its Admission Marker, so the group's marker does not replace it
+async function assignTeamToNewCentre(center, creator, ownCounselorId, { keepMarker = false } = {}) {
   let groupId = creator?.teamGroup || null;
   if (!groupId && ownCounselorId) {
     groupId = (await User.findOne({ counselorId: ownCounselorId, role: 'Counselor', isActive: true }).select('teamGroup').lean())?.teamGroup || null;
@@ -63,7 +64,7 @@ async function assignTeamToNewCentre(center, creator, ownCounselorId) {
   }
 
   const marker = members.find(m => m.role === 'AdmissionMarker');
-  if (marker && creatorRole !== 'AdmissionMarker') {
+  if (marker && creatorRole !== 'AdmissionMarker' && !keepMarker) {
     await Center.updateOne({ _id: center._id }, { admissionMarker: marker._id });
     done.marker = marker.name;
     told.push([marker._id, 'Admission Marker']);

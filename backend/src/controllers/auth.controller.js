@@ -105,6 +105,10 @@ exports.createUser = asyncHandler(async (req, res) => {
 
 // GET /api/auth/users  — Admin + Counselor
 exports.listUsers = asyncHandler(async (req, res) => {
+  // the Viewer Counselor chooses a centre's Admission Marker: names only (no email, password or centres)
+  if (req.user.role === 'ViewerCounselor' && req.query.role === 'AdmissionMarker') {
+    return res.json(await User.find({ role: 'AdmissionMarker', isActive: true }).select('name role isActive teamGroup').populate('teamGroup', 'name').sort('name'));
+  }
   const filter = {};
   // Counselor-type users only see active Center users for their assigned centers; Admin sees all.
   if (['Counselor', 'ViewerCounselor'].includes(req.user.role)) {
