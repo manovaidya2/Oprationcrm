@@ -27,6 +27,12 @@ const paidOf = p => r2((p?.transactions || [])
 const monthOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 // A rejected student's payments that are still waiting (not a settlement, not already adjusted)
 const adjustableTx = p => (p?.transactions || []).filter(t => (t.type || 'Fee') === 'Fee' && PENDING.includes(t.verificationStatus) && t.source !== SOURCE);
+// fee payments still waiting for the counselor / accountant: once verified they count as paid, so they are not part of the
+// balance a settlement may cover (otherwise the student ends up paying more than the fee)
+const waitingOf = p => r2((p?.transactions || []).filter(t => (t.type || 'Fee') === 'Fee' && PENDING.includes(t.verificationStatus)).reduce((s, t) => s + (t.amount || 0), 0));
+const dueOf = p => Math.max(0, r2(netFee(p) - paidOf(p) - waitingOf(p)));
+// rejected by the university itself, or the admission rejected here (counselor / accountant)
+const byUniversity = s => s.applicationStatus === 'University_Rejected' || s.rejectedVia === 'university';
 const centerName = c => c?.name || c?.organisationName || '';
 
 function parseAllocations(raw) {
@@ -74,13 +80,13 @@ exports.students = asyncHandler(async (req, res) => {
       return {
         studentId: s._id, name: s.name, enrollmentNumber: s.enrollmentNumber || '', course: `${s.courseName || ''} ${s.courseYear || ''}`.trim(),
         applicationStatus: s.applicationStatus, createdAt: s.createdAt, netFee: net, paid, due: 0, pendingCount: tx.length,
-        universityRejected: true, reason: s.rejectionReason || '', adjustable: r2(tx.reduce((a, t) => a + (t.amount || 0), 0)),
+        universityRejected: true, rejectedByUniversity: byUniversity(s), reason: s.rejectionReason || '', adjustable: r2(tx.reduce((a, t) => a + (t.amount || 0), 0)),
       };
     }
     return {
       studentId: s._id, name: s.name, enrollmentNumber: s.enrollmentNumber || '', course: `${s.courseName || ''} ${s.courseYear || ''}`.trim(),
-      applicationStatus: s.applicationStatus, createdAt: s.createdAt, netFee: net, paid, due: Math.max(0, r2(net - paid)),
-      pendingCount: (p?.transactions || []).filter(t => (t.type || 'Fee') === 'Fee' && ['pending_counselor', 'pending_accountant'].includes(t.verificationStatus)).length,
+      applicationStatus: s.applicationStatus, createdAt: s.createdAt, netFee: net, paid, due: dueOf(p), waiting: waitingOf(p),
+      pendingCount: (p?.transactions || []).filter(t => (t.type || 'Fee') === 'Fee' && PENDING.includes(t.verificationStatus)).length,
       noFee: net <= 0,           // fee not entered yet: listed (so nobody is missed) but cannot receive money until the fee is set
     };
   }).filter(r => (r.universityRejected ? r.adjustable > EPS : (req.query.all === '1' || r.due > EPS || r.noFee)));   // students who have paid nothing are listed too
@@ -134,8 +140,8 @@ exports.create = asyncHandler(async (req, res) => {
         if (EXCLUDED.includes(student.applicationStatus)) throw fail(`${student.name} is ${student.applicationStatus} and cannot be adjusted`);
         const payment = byStudent.get(w.studentId);
         if (!payment || netFee(payment) <= 0) throw fail(`Set the fee for ${student.name} before adjusting`);
-        const due = Math.max(0, r2(netFee(payment) - paidOf(payment)));
-        if (w.amount > due + EPS) throw fail(`${student.name}: ₹${w.amount} is more than the balance due of ₹${due}`);
+        const due = dueOf(payment), waiting = waitingOf(payment);
+        if (w.amount > due + EPS) throw fail(`${student.name}: ₹${w.amount} is more than the balance due of ₹${due}${waiting > EPS ? ` (₹${waiting} already paid is waiting to be verified)` : ''}`);
         payment.transactions.push({
           amount: w.amount, mode, utrRef, upiId: settlement.upiId, bankName: settlement.bankName, accountHolder: settlement.accountHolder,
           accountNumber: settlement.accountNumber, ifscCode: settlement.ifscCode, note: fromAdvance ? `Paid from centre advance${note ? ` - ${note}` : ''}` : labelNote(note), paidAt,

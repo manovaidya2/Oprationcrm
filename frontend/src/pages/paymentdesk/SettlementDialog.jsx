@@ -16,7 +16,7 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
   const accounts = (meta?.accounts || []).filter(a => a.isActive !== false);
   const [centerId, setCenterId] = useState(initialCenterId);
   const [search, setSearch] = useState('');
-  const [picks, setPicks] = useState(() => (initialStudentId ? { [initialStudentId]: '' } : {}));   // studentId -> amount ('' = full balance)
+  const [picks, setPicks] = useState(() => (initialStudentId ? { [initialStudentId]: null } : {}));   // studentId -> null (= the full balance) or the amount typed ('' while the box is cleared)
   const [received, setReceived] = useState('');
   const [f, setF] = useState({ utrRef: '', paidAt: todayYmd(), mode: 'UPI', accountId: '', note: '' });
   const [file, setFile] = useState(null);
@@ -30,7 +30,7 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
   const q = search.trim().toLowerCase();
   const targets = useMemo(() => list.filter(r => !r.universityRejected), [list]);
   const visible = useMemo(() => (q ? list.filter(r => r.name.toLowerCase().includes(q) || r.enrollmentNumber.toLowerCase().includes(q)) : list), [list, q]);
-  const amountOf = r => { if (r.universityRejected) return 0; const v = picks[r.studentId]; return v === undefined ? 0 : (v === '' ? r.due : (Number(v) || 0)); };
+  const amountOf = r => { if (r.universityRejected) return 0; const v = picks[r.studentId]; return v === undefined ? 0 : (v === null ? r.due : (Number(v) || 0)); };
   const chosenAll = list.filter(r => picks[r.studentId] !== undefined && !r.noFee);
   const chosen = chosenAll.filter(r => !r.universityRejected);          // students who receive the payment
   const sources = chosenAll.filter(r => r.universityRejected);          // rejected students whose payment is adjusted here
@@ -41,15 +41,16 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
   const fromAdvance = fund === 'advance';
   const overAdvance = fromAdvance && total > advBalance + EPS;
   const ready = chosen.length > 0 && !bad && f.paidAt && (fromAdvance ? total > 0 && !overAdvance : f.utrRef.trim());
+  const spreadFrom = receivedNum > 0 ? receivedNum : (fromAdvance ? advBalance : 0);   // with the advance chosen, Spread can use the advance balance
 
-  const toggle = r => setPicks(p => { const n = { ...p }; if (n[r.studentId] !== undefined) delete n[r.studentId]; else n[r.studentId] = ''; return n; });
-  const tickAll = () => setPicks(p => { const n = { ...p }; visible.filter(r => !r.universityRejected && !r.noFee).forEach(r => { if (n[r.studentId] === undefined) n[r.studentId] = ''; }); return n; });
+  const toggle = r => setPicks(p => { const n = { ...p }; if (n[r.studentId] !== undefined) delete n[r.studentId]; else n[r.studentId] = null; return n; });
+  const tickAll = () => setPicks(p => { const n = { ...p }; visible.filter(r => !r.universityRejected && !r.noFee && r.due > EPS).forEach(r => { if (n[r.studentId] === undefined) n[r.studentId] = null; }); return n; });
   // Spread the amount received over the students, oldest first (same idea as Centre Billing)
   const distribute = () => {
-    let left = fromAdvance && !receivedNum ? advBalance : receivedNum;
+    let left = spreadFrom;
     const next = {};
-    for (const r of targets.filter(x => !x.noFee)) { if (left <= EPS) break; const give = Math.min(r.due, left); next[r.studentId] = String(r2(give)); left = r2(left - give); }
-    sources.forEach(r => { next[r.studentId] = ''; });
+    for (const r of targets.filter(x => !x.noFee && x.due > EPS)) { if (left <= EPS) break; const give = Math.min(r.due, left); next[r.studentId] = String(r2(give)); left = r2(left - give); }
+    sources.forEach(r => { next[r.studentId] = null; });
     setPicks(next);
     toast.success(left > EPS ? `Spread over ${Object.keys(next).length} students. ${fmt(left)} is more than their total balance.` : `Spread over ${Object.keys(next).length} students (oldest first).`);
   };
@@ -78,7 +79,7 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
           <DialogTitle>Payment adjustment (settlement)</DialogTitle>
           <DialogDescription>
             One payment from a centre, spread over its students. The same UTR and screenshot go on every selected student, they are marked <b>verified</b>, and balances update everywhere.
-            This is the same settlement you see in Centre Billing. Students <b className="text-red-700">rejected by the university</b> are listed in red: tick them to mark their waiting payment as <b>adjusted</b> into this settlement (it is not verified).
+            This is the same settlement you see in Centre Billing. Students whose admission was <b className="text-red-700">rejected</b> (by the university, or here) are listed in red: tick them to mark their waiting payment as <b>adjusted</b> into this settlement (it is not verified).
           </DialogDescription>
         </DialogHeader>
 
@@ -92,7 +93,7 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
           <Field label="Total amount received (optional, to spread automatically)">
             <div className="flex gap-2">
               <Input type="number" min="0" value={received} onChange={e => setReceived(e.target.value)} placeholder="e.g. 50000" />
-              <Button type="button" variant="outline" disabled={!centerId || receivedNum <= 0} onClick={distribute} title="Fill the students' amounts from this total, oldest first"><Wand2 className="mr-1.5 h-4 w-4" />Spread</Button>
+              <Button type="button" variant="outline" disabled={!centerId || spreadFrom <= 0} onClick={distribute} title={fromAdvance && receivedNum <= 0 ? 'Spread the advance balance over the students, oldest first' : "Fill the students' amounts from this total, oldest first"}><Wand2 className="mr-1.5 h-4 w-4" />Spread</Button>
             </div>
           </Field>
           <Field label="Find a student">
@@ -148,7 +149,7 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
                         <td className={cn(TD, 'text-center')}><input type="checkbox" checked={on} onChange={() => toggle(r)} /></td>
                         <td className={TD}>
                           <div className="font-medium">{r.name} <span className="text-xs font-normal text-slate-500">{r.enrollmentNumber}</span></div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{r.course}<Pill tone="bg-red-100 text-red-700 border-red-300">Rejected by university</Pill>{r.reason && <span className="text-red-700">{r.reason}</span>}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{r.course}<Pill tone="bg-red-100 text-red-700 border-red-300">{r.rejectedByUniversity ? 'Rejected by university' : 'Admission rejected'}</Pill>{r.reason && <span className="text-red-700">{r.reason}</span>}</div>
                         </td>
                         <td className={cn(TD, 'text-right tabular-nums')}>{fmt(r.netFee)}</td>
                         <td className={cn(TD, 'text-right tabular-nums text-slate-400')}>{fmt(r.paid)}</td>
@@ -175,16 +176,16 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
                       <td className={cn(TD, 'text-center')}><input type="checkbox" checked={on} onChange={() => toggle(r)} /></td>
                       <td className={TD}>
                         <div className="font-medium">{r.name} <span className="text-xs font-normal text-slate-500">{r.enrollmentNumber}</span></div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{r.course}<Pill>{statusText(r.applicationStatus)}</Pill>{r.pendingCount > 0 && <Pill tone="bg-amber-50 text-amber-700 border-amber-200">{r.pendingCount} unverified</Pill>}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{r.course}<Pill>{statusText(r.applicationStatus)}</Pill>{r.pendingCount > 0 && <Pill tone="bg-amber-50 text-amber-700 border-amber-200">{fmt(r.waiting)} waiting to verify</Pill>}</div>
                       </td>
                       <td className={cn(TD, 'text-right tabular-nums')}>{fmt(r.netFee)}</td>
                       <td className={cn(TD, 'text-right tabular-nums text-emerald-700')}>{fmt(r.paid)}</td>
-                      <td className={cn(TD, 'text-right font-semibold tabular-nums')}>{fmt(r.due)}</td>
+                      <td className={cn(TD, 'text-right font-semibold tabular-nums')} title={r.waiting > EPS ? 'Already paid but waiting to be verified: it counts as paid once verified, so it is left out of the balance' : undefined}>{fmt(r.due)}{r.waiting > EPS && <div className="text-[11px] font-normal text-amber-700">after {fmt(r.waiting)} waiting</div>}</td>
                       <td className={cn(TD, 'text-right')}>
                         <Input type="number" min="0" disabled={!on} className={cn('h-8 text-right', invalid && 'border-red-400')}
-                          value={on ? (picks[r.studentId] === '' ? String(r.due) : picks[r.studentId]) : ''}
+                          value={on ? (picks[r.studentId] === null ? String(r.due) : picks[r.studentId]) : ''}
                           onChange={e => setPicks(p => ({ ...p, [r.studentId]: e.target.value }))} />
-                        {invalid && <div className="mt-0.5 text-[11px] text-red-600">{amt <= 0 ? 'Enter an amount' : `More than ${fmt(r.due)}`}</div>}
+                        {invalid && <div className="mt-0.5 text-[11px] text-red-600">{r.due <= EPS ? 'Nothing left to adjust' : amt <= 0 ? 'Enter an amount' : `More than ${fmt(r.due)}`}</div>}
                       </td>
                     </tr>
                   );
