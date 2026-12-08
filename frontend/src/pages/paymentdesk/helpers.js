@@ -10,17 +10,6 @@ export const fmtDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day: '
 export const toYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const todayYmd = () => toYmd(new Date());
 export const monthStartYmd = () => { const d = new Date(); return toYmd(new Date(d.getFullYear(), d.getMonth(), 1)); };
-// Quick periods; `custom` dates win over the period. Only one date typed = everything from it / up to it.
-export const PERIODS = [['today', 'Today'], ['month', 'This month'], ['last', 'Last month'], ['30', 'Last 30 days']];
-export function periodRange({ period, from, to }) {
-  const done = v => (v >= '2000-01-01' ? v : '');          // a year still being typed (0002, 0202…) is not a date yet
-  if (done(from) || done(to)) return { from: done(from) || '2000-01-01', to: done(to) || todayYmd() };
-  const now = new Date();
-  if (period === 'today') return { from: todayYmd(), to: todayYmd() };
-  if (period === 'last') return { from: toYmd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: toYmd(new Date(now.getFullYear(), now.getMonth(), 0)) };
-  if (period === '30') { const d = new Date(now); d.setDate(d.getDate() - 29); return { from: toYmd(d), to: todayYmd() }; }
-  return { from: monthStartYmd(), to: todayYmd() };
-}
 export const dateInput = d => (d ? toYmd(new Date(d)) : '');
 export const centerLabel = c => c?.name || c?.organisationName || '—';
 export const statusText = s => String(s || '').replace(/_/g, ' ');

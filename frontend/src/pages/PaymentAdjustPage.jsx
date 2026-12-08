@@ -4,8 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import CentreLedger from './paymentadjust/CentreLedger';
 import AdvanceTab from './paymentdesk/AdvanceTab';
 
-// A centre-by-centre ledger for adjusting payments, and the Payment Desk's Centre Advance (the same component as
-// there, so an advance entered on either page shows on the other).
+// A centre-by-centre ledger for adjusting payments, and each centre's advance account. The parts it uses live in
+// ./paymentdesk (the folder of the old Payment Desk page).
 const TABS = [
   { value: 'ledger', label: 'Ledger', icon: Building2, Comp: CentreLedger },
   { value: 'advance', label: 'Centre Advance', icon: Wallet, Comp: AdvanceTab },

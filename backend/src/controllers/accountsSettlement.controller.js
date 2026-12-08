@@ -269,15 +269,13 @@ exports.update = asyncHandler(async (req, res) => {
 
 // POST /payment-desk/settlements/:id/reverse   { reason }
 // Takes the whole settlement back: every student's payment from it is removed and the balances come back.
-exports.reverse = asyncHandler(async (req, res) => {
-  const reason = String(req.body.reason || '').trim() || 'Reversed from Payment Desk';
-  const first = await CenterSettlement.findById(req.params.id).select('status').lean();
-  if (!first) throw fail('Settlement not found', 404);
-  if (first.status === 'Reversed') throw fail('Settlement is already reversed');
+// Takes a settlement back: the students' payments are removed, rejected students' payments wait again, and money that
+// came from the centre advance returns to it. Used here and by Centre Billing, so both undo the same things.
+async function reverseSettlement(settlementId, user, reason) {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      const doc = await CenterSettlement.findById(req.params.id).session(session);
+      const doc = await CenterSettlement.findById(settlementId).session(session);
       if (!doc || doc.status !== 'Completed') throw fail('Settlement is not active');
       const payments = await Payment.find({ _id: { $in: [...doc.allocations.map(a => a.payment), ...(doc.adjustedSources || []).map(a => a.payment)] } }).session(session);
       for (const payment of payments) {
@@ -286,14 +284,23 @@ exports.reverse = asyncHandler(async (req, res) => {
         for (const t of payment.transactions) {
           if (String(t.adjustedIn) === String(doc._id)) { t.verificationStatus = t.statusBeforeAdjust || 'pending_accountant'; t.adjustedIn = undefined; t.statusBeforeAdjust = undefined; t.verificationNote = 'Settlement reversed; waiting again'; }
         }
-        payment.lastUpdatedBy = req.user._id; payment.lastUpdatedAt = new Date();
+        payment.lastUpdatedBy = user._id; payment.lastUpdatedAt = new Date();
         await payment.save({ session });
       }
-      await CentreAdvance.updateMany({ settlement: doc._id, status: 'Active' }, { status: 'Reversed', reversedBy: req.user._id, reversedAt: new Date(), reversalReason: 'Settlement reversed' }, { session });   // the advance comes back
-      doc.status = 'Reversed'; doc.reversedBy = req.user._id; doc.reversedAt = new Date(); doc.reversalReason = reason;
+      await CentreAdvance.updateMany({ settlement: doc._id, status: 'Active' }, { status: 'Reversed', reversedBy: user._id, reversedAt: new Date(), reversalReason: 'Settlement reversed' }, { session });   // the advance comes back
+      doc.status = 'Reversed'; doc.reversedBy = user._id; doc.reversedAt = new Date(); doc.reversalReason = reason;
       await doc.save({ session });
     });
   } finally { await session.endSession(); }
+}
+exports.reverseSettlement = reverseSettlement;
+
+exports.reverse = asyncHandler(async (req, res) => {
+  const reason = String(req.body.reason || '').trim() || 'Reversed';
+  const first = await CenterSettlement.findById(req.params.id).select('status').lean();
+  if (!first) throw fail('Settlement not found', 404);
+  if (first.status === 'Reversed') throw fail('Settlement is already reversed');
+  await reverseSettlement(req.params.id, req.user, reason);
   await audit('payment_desk_settlement_reversed', 'CenterSettlement', req.params.id, req.user, { reason }, `Payment adjustment reversed: ${reason}`);
   res.json(await CenterSettlement.findById(req.params.id).lean());
 });

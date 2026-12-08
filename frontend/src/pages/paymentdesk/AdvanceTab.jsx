@@ -111,14 +111,13 @@ function Movement({ e, busy, onReverse }) {
       {e.note && <div className="mt-1.5 pl-7 text-xs text-slate-500">{e.note}</div>}
       {gone && <div className="mt-1.5 pl-7 text-xs text-red-600">Reversed by {e.reversedBy || '—'}{e.reversalReason ? `: ${e.reversalReason}` : ''}</div>}
 
-      {!gone && !e.settlement && (
+      {!gone && (
         <div className="mt-1 flex justify-end">
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-600" disabled={busy} onClick={() => onReverse(e)} title={dep ? 'Undo this advance entry' : 'Undo: the student payment is removed and the amount returns to the advance'}>
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-600" disabled={busy} onClick={() => onReverse(e)} title={dep ? 'Undo this advance entry' : 'Undo: the payment is removed from the student(s) and the amount returns to the advance'}>
             <Undo2 className="mr-1 h-3.5 w-3.5" />Reverse
           </Button>
         </div>
       )}
-      {!gone && e.settlement && <div className="mt-1.5 text-right text-[11px] text-slate-400">To undo, reverse this settlement from the Payment Desk Day Book</div>}
     </li>
   );
 }
@@ -129,10 +128,13 @@ function History({ centerId, name, version, onAdd, onChanged }) {
   const [busy, setBusy] = useState('');
   const [show, setShow] = useState('all');
   const reverse = async e => {
-    const why = window.prompt(`Reverse this ${e.kind === 'Deposit' ? 'advance' : 'use'} of ${fmt(e.amount)}? Reason (optional):`, '');
+    const what = e.settlement
+      ? `Reverse this adjustment of ${fmt(e.amount)}? It is removed from all ${e.settlement.studentCount} student(s) and the amount goes back to the advance.`
+      : `Reverse this ${e.kind === 'Deposit' ? 'advance' : 'use'} of ${fmt(e.amount)}?`;
+    const why = window.prompt(`${what} Reason (optional):`, '');
     if (why === null) return;
     setBusy(e._id);
-    try { await deskApi.reverseAdvance(e._id, why); toast.success('Entry reversed. The balance is updated.'); reload(); onChanged(); }
+    try { await (e.settlement ? deskApi.reverseSettlement(e.settlement._id, why) : deskApi.reverseAdvance(e._id, why)); toast.success('Entry reversed. The balance is updated.'); reload(); onChanged(); }
     catch (err) { toast.error(err.message); } finally { setBusy(''); }
   };
   const entries = data?.entries || [];

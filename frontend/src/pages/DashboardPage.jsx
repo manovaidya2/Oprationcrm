@@ -541,11 +541,11 @@ function AccountModal({ acc, initialFrom, initialTo, onClose }) {
           <div className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 sm:grid-cols-5">
             <Tile label="Left (opening)" value={line ? fmt(line.opening) : '…'} hint="Balance in this account at the start of the period" />
             <Tile label="Collected" value={line ? fmt(line.collection) : '…'} tone="text-emerald-700" hint="Verified payments received in this account in the period" />
-            <Tile label="Withdrawn" value={line ? fmt(line.withdrawn) : '…'} tone="text-amber-700" hint="Withdrawals entered in the Payment Desk Bank Book" />
-            <Tile label="Expenses" value={line ? fmt(line.expenses) : '…'} tone="text-amber-700" hint="Expenses paid from this account (Payment Desk)" />
+            <Tile label="Withdrawn" value={line ? fmt(line.withdrawn) : '…'} tone="text-amber-700" hint="Cash withdrawals from this account" />
+            <Tile label="Expenses" value={line ? fmt(line.expenses) : '…'} tone="text-amber-700" hint="Expenses paid from this account (Expenses page)" />
             <Tile label="Balance" value={line ? fmt(line.balance) : '…'} tone={line && line.balance < 0 ? 'text-red-600' : 'text-indigo-700'} hint="Left + Collected − Withdrawn − Expenses" />
           </div>
-          {line && !line.hasOpening && <div className="mt-1.5 text-[11px] text-amber-700">No opening balance was entered for this account, so “Left” only reflects what the CRM knows. Set it in Payment Desk → Bank / Cash Book.</div>}
+          {line && !line.hasOpening && <div className="mt-1.5 text-[11px] text-amber-700">No opening balance was entered for this account, so “Left” only reflects what the CRM knows.</div>}
         </div>
 
         <div className="overflow-y-auto flex-1 px-5 py-3 space-y-3">
@@ -638,7 +638,7 @@ function BankWiseSection({ data }) {
               <span className="self-end text-[11px] text-slate-500">all accounts incl. cash</span>
             </div>
           )}
-          {noOpening > 0 && <p className="mt-1.5 text-[11px] text-amber-700">{noOpening} account{noOpening === 1 ? ' has' : 's have'} no opening balance entered. Set it in Payment Desk → Bank / Cash Book so “Left” is exact.</p>}
+          {noOpening > 0 && <p className="mt-1.5 text-[11px] text-amber-700">{noOpening} account{noOpening === 1 ? ' has' : 's have'} no opening balance entered. “Left” only reflects what the CRM knows.</p>}
         </CardHeader>
         <CardContent className={`space-y-2 pt-1 ${loading && !book ? 'opacity-60' : ''}`}>
           {data.map(acc => {

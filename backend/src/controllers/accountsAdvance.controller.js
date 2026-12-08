@@ -159,11 +159,11 @@ exports.payStudent = asyncHandler(async (req, res) => {
 // a use inside a settlement is undone by reversing that settlement (which also gives the balance back).
 exports.reverseEntry = asyncHandler(async (req, res) => {
   if (!isId(req.params.id)) throw fail('Invalid entry');
-  const reason = String(req.body.reason || '').trim() || 'Reversed from Payment Desk';
+  const reason = String(req.body.reason || '').trim() || 'Reversed';
   const first = await CentreAdvance.findById(req.params.id).lean();
   if (!first) throw fail('Entry not found', 404);
   if (first.status === 'Reversed') throw fail('This entry is already reversed');
-  if (first.kind === 'Used' && first.settlement) throw fail('This was used in a settlement. Reverse that settlement (Day Book, the adjusted row) to give the balance back.');
+  if (first.kind === 'Used' && first.settlement) throw fail('This was used in a settlement. Reverse that settlement to give the balance back.');
 
   const session = await mongoose.startSession();
   try {

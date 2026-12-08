@@ -84,7 +84,7 @@ function waitingOf(r, student) {
   if (r.status === 'verified') return { with: '', note: '' };
   if (r.kind === 'Fee') {
     const w = r.tx.verificationStatus === 'pending_counselor' ? 'Counselor' : 'Accountant';
-    return { with: w, note: REJECTED_ADMISSION(student) ? 'Admission rejected — adjust this payment on the Payment Desk' : '', rejected: REJECTED_ADMISSION(student) };
+    return { with: w, note: REJECTED_ADMISSION(student) ? 'Admission rejected — adjust this payment on Payment Adjust' : '', rejected: REJECTED_ADMISSION(student) };
   }
   const w = DOC_WITH[r.docStatus] || 'Old';
   return { with: w, note: w === 'Old' ? `Document is ${STATUS_TEXT(r.docStatus)} — its payment was never marked verified` : w === 'Centre' ? 'The centre was asked to pay (again)' : '' };
@@ -249,7 +249,7 @@ exports.verify = asyncHandler(async (req, res) => {
     if (!tx || (tx.type || 'Fee') !== 'Fee') { const e = new Error('Payment not found'); e.status = 404; throw e; }
     if (!FEE_PENDING.includes(tx.verificationStatus)) throw bad(tx.verificationStatus === 'rejected' ? 'This payment was rejected' : tx.verificationStatus === 'adjusted' ? 'This payment was adjusted in a settlement' : 'This payment is already verified');
     if (tx.verificationStatus === 'pending_counselor') throw bad('This payment is still with the counselor — it can be verified once the counselor forwards it');
-    if (isUniRejected(payment.student)) throw bad('This admission was rejected: adjust its payment in a settlement (Payment Desk) instead of verifying it');
+    if (isUniRejected(payment.student)) throw bad('This admission was rejected: adjust its payment in a settlement (Payment Adjust) instead of verifying it');
     const prev = tx.verificationStatus;
     tx.verificationStatus = 'verified';
     tx.verificationNote = note || 'Verified in Bank Reconciliation';

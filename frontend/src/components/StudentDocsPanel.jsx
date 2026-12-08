@@ -89,7 +89,7 @@ export default function StudentDocsPanel({ studentId, api, canEdit, onChange, ca
             <Input type="number" min="0" value={fee} onChange={e => setFee(e.target.value)} placeholder="Fee (₹)" />
             <Button onClick={add} disabled={busy || !name.trim()}><Plus className="mr-1.5 h-4 w-4" />{isMarksheet ? 'Add marksheet' : 'Add document'}</Button>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Add each {isMarksheet ? 'marksheet' : 'document'} with its fee, upload the file, then add the payment against it. It shows in the Payment Desk Day Book and Document Status. Use “Show to centre” to let the centre see it.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Add each {isMarksheet ? 'marksheet' : 'document'} with its fee, upload the file, then add the payment against it. Use “Show to centre” to let the centre see it.</p>
         </div>
       )}
       {docs === null && <div className="py-6 text-center text-sm text-muted-foreground">Loading…</div>}

@@ -28,7 +28,7 @@ const ROLE_OPTIONS = [
   { value: 'Center', label: 'Center' },
   { value: 'Accountant', label: 'Accountant' },
   { value: 'PaymentCoordinator', label: 'Payment Coordinator' },
-  { value: 'Payment', label: 'Payment Desk' },
+  { value: 'Payment', label: 'Payment Adjust' },
   { value: 'AdmissionMarker', label: 'Admission Marker' },
   { value: 'University', label: 'University' },
   { value: 'Inventory', label: 'Inventory' },

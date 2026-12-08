@@ -572,21 +572,7 @@ exports.reverseCenterSettlement = asyncHandler(async (req, res) => {
   const reason = String(req.body.reason || '').trim();
   if (!reason) { const e = new Error('Reversal reason is required'); e.status = 400; throw e; }
 
-  const session = await Payment.startSession();
-  try {
-    await session.withTransaction(async () => {
-      const payments = await Payment.find({ _id: { $in: settlement.allocations.map(row => row.payment) } }).session(session);
-      for (const payment of payments) {
-        payment.transactions = payment.transactions.filter(row => String(row.centerSettlement) !== String(settlement._id));
-        await payment.save({ session });
-      }
-      settlement.status = 'Reversed';
-      settlement.reversedBy = req.user._id;
-      settlement.reversedAt = new Date();
-      settlement.reversalReason = reason;
-      await settlement.save({ session });
-    });
-  } finally { await session.endSession(); }
+  await require('./accountsSettlement.controller').reverseSettlement(settlement._id, req.user, reason);
 
   await audit('center_monthly_settlement_reversed', 'CenterSettlement', settlement._id, req.user, {
     centerId: settlement.center,

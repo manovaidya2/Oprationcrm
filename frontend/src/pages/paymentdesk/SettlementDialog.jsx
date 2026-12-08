@@ -166,7 +166,7 @@ export default function SettlementDialog({ initialCenterId = '', initialStudentI
                           <div className="font-medium">{r.name} <span className="text-xs font-normal text-slate-500">{r.enrollmentNumber}</span></div>
                           <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">{r.course}<Pill>{statusText(r.applicationStatus)}</Pill><Pill tone="bg-amber-50 text-amber-700 border-amber-200">Fee not set</Pill></div>
                         </td>
-                        <td colSpan={4} className={cn(TD, 'text-right text-xs text-slate-500')}>Set this student's fee (Day Book, edit) before adjusting a payment to them</td>
+                        <td colSpan={4} className={cn(TD, 'text-right text-xs text-slate-500')}>Set this student's fee on the student's page before adjusting a payment to them</td>
                       </tr>
                     );
                   }

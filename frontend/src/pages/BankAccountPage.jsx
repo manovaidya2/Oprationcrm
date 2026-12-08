@@ -89,7 +89,7 @@ function PaymentsTable({ rows, start, tab, onStudent, onVerify }) {
                   // not with the accountant yet: say where it is instead of a button
                   <span className={cn('inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3 text-xs font-semibold', WITH_TAG[r.waitingWith === 'Accountant' ? 'Adjust' : r.waitingWith] || WITH_TAG.Old)}
                     title={r.waitingNote || undefined}>
-                    {r.waitingWith === 'Accountant' ? 'Adjust on Payment Desk' : (r.waitingWith === 'Old' ? 'Old record' : WITH[r.waitingWith]?.chip) || 'Not verified'}
+                    {r.waitingWith === 'Accountant' ? 'Adjust on Payment Adjust' : (r.waitingWith === 'Old' ? 'Old record' : WITH[r.waitingWith]?.chip) || 'Not verified'}
                   </span>
                 ))}
                 {r.screenshot && (
@@ -234,7 +234,7 @@ export default function BankAccountPage() {
                 {balance.withdrawn ? <> − withdrawn <b className="tabular-nums text-red-700">{fmtMoney(balance.withdrawn)}</b></> : ''}
                 {' '}− expenses <b className="tabular-nums text-red-700">{fmtMoney(balance.expenses)}</b>
                 {' '}= <b className="tabular-nums text-indigo-800">{fmtMoney(balance.balance)}</b>
-                {!balance.hasOpening && <span className="text-slate-400"> · no opening balance entered (Payment Desk → Bank Book)</span>}
+                {!balance.hasOpening && <span className="text-slate-400"> · no opening balance entered</span>}
                 {bank.pending.amount > 0 && <span className="text-slate-500"> · {fmtMoney(bank.pending.amount)} more once the waiting payments are verified</span>}
               </p>
             </div>

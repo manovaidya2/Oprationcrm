@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Building2, GraduationCap, UserCog, Settings, Activity,
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
-  CalendarClock, Check, FileSpreadsheet, FileText, Landmark, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
+  CalendarClock, Check, FileSpreadsheet, FileText, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
   ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck, Banknote, Wallet, Scale,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,6 @@ const NAV_CONFIG = {
     { to: '/payment-queries', label: 'Payment Queries', icon: MessageSquareWarning },
     { to: '/centre-billing', label: 'Centre Billing', icon: FileSpreadsheet },
     { to: '/account-ledger', label: 'Account Ledger', icon: FileSpreadsheet },
-    { to: '/payment-desk', label: 'Payment Desk', icon: Landmark },
     { to: '/payment-adjust', label: 'Payment Adjust', icon: Scale },
     { to: '/bank-reconciliation', label: 'Bank Reconciliation', icon: Banknote },
     { to: '/expenses', label: 'Expenses', icon: Wallet },
@@ -90,7 +89,6 @@ const NAV_CONFIG = {
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/centre-billing', label: 'Centre Billing', icon: FileSpreadsheet },
     { to: '/account-ledger', label: 'Account Ledger', icon: FileSpreadsheet },
-    { to: '/payment-desk', label: 'Payment Desk', icon: Landmark },
     { to: '/payment-adjust', label: 'Payment Adjust', icon: Scale },
     { to: '/invoice', label: 'Invoice', icon: FileText },
     { to: '/chat',       label: 'Team Chat',        icon: MessageSquare },
@@ -122,7 +120,6 @@ const NAV_CONFIG = {
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
   ],
   Payment: [
-    { to: '/payment-desk', label: 'Payment Desk', icon: Landmark },
     { to: '/payment-adjust', label: 'Payment Adjust', icon: Scale },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
   ],
@@ -159,7 +156,7 @@ const ROLE_COLORS = {
 const ROLE_LABELS = {
   ViewerCounselor: 'Viewer Counselor',
   PaymentCoordinator: 'Payment Coordinator',
-  Payment: 'Payment Desk',
+  Payment: 'Payment Adjust',
   AdmissionMarker: 'Admission Marker',
 };
 
@@ -424,7 +421,7 @@ export function AppLayout() {
 
         {/* Page content */}
         <main className={cn('flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 mx-auto w-full',
-          ['/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/payment-adjust', '/marksheet-record', '/dispatch', '/inventory-desk', '/marksheet-requests'].some(p => location.pathname.startsWith(p))
+          ['/centre-billing', '/account-ledger', '/invoice', '/payment-adjust', '/marksheet-record', '/dispatch', '/inventory-desk', '/marksheet-requests'].some(p => location.pathname.startsWith(p))
             ? cn('max-w-[100vw]', collapsed ? 'lg:max-w-[calc(100vw-4rem)]' : 'lg:max-w-[calc(100vw-15rem)]')
             : collapsed ? 'max-w-6xl lg:max-w-[1400px]' : 'max-w-6xl')}>
           <Outlet />

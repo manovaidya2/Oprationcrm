@@ -12,7 +12,6 @@ import { DownloadBtn, Pill, Spinner, Stat } from '../paymentdesk/shared';
 import { fmt, statusText, todayYmd, useDeskData, useMeta, TABLE_WRAP, TH, TD, ROW, ROW_CLICK } from '../paymentdesk/helpers';
 
 // The Payment Adjust ledger: every centre (no date filter); open a centre to see its students. 20 rows to a page.
-// The Payment Desk's own Ledger (dates, student-wise report) is a separate component and is not changed by this.
 const PER_PAGE = 20;
 const allTime = extra => ({ from: '2000-01-01', to: todayYmd(), ...extra });
 const NOTHING = { students: 0, enrolled: 0, rejected: 0, total: 0, paid: 0, balance: 0, docsTotal: 0, docsDelivered: 0, docCharge: 0, docPaid: 0, docPending: 0, docBalance: 0 };
