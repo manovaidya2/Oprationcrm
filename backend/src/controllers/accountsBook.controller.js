@@ -365,7 +365,9 @@ exports.meta = asyncHandler(async (_req, res) => {
     PaymentAccount.find().select('label mode upiId bankName accountNumber isActive').sort('label').lean(),
     University.find().select('name shortName isActive').sort('name').lean(),
   ]);
-  res.json({ centers, accounts, universities, expenseHeads: EXPENSE_HEADS });
+  // the expense heads the accountant made on the Expenses page (the old list above is no longer offered)
+  const expenseHeads = (await require('./expenses.controller').allHeads()).map(h => h.name);
+  res.json({ centers, accounts, universities, expenseHeads });
 });
 
 // ── Student autofill ─────────────────────────────────────────

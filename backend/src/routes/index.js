@@ -15,6 +15,7 @@ const docC    = require('../controllers/document.controller');
 const misc    = require('../controllers/misc.controller');
 const accRecC = require('../controllers/accountantRecord.controller');
 const bankRecC = require('../controllers/bankReconciliation.controller');
+const expenseC = require('../controllers/expenses.controller');
 const uniC    = require('../controllers/university.controller');
 const payAccC = require('../controllers/paymentaccount.controller');
 const chatC   = require('../controllers/chat.controller');
@@ -303,6 +304,17 @@ router.get   ('/accountant/payment-record',  protect, requireRole('Admin','Accou
 router.get   ('/bank-reconciliation/accounts', protect, requireRole('Admin','Accountant'), bankRecC.accounts);
 router.get   ('/bank-reconciliation/payments', protect, requireRole('Admin','Accountant'), bankRecC.payments);
 router.post  ('/bank-reconciliation/verify',   protect, requireRole('Admin','Accountant'), bankRecC.verify);
+// Expenses page: money paid out, entered by hand (Admin and Accountant only)
+router.get   ('/expenses/meta', protect, requireRole('Admin','Accountant'), expenseC.meta);
+// the expense heads, made by the accountant (not a list in the code)
+router.get   ('/expenses/heads',     protect, requireRole('Admin','Accountant'), expenseC.heads);
+router.post  ('/expenses/heads',     protect, requireRole('Admin','Accountant'), expenseC.addHead);
+router.patch ('/expenses/heads/:id', protect, requireRole('Admin','Accountant'), expenseC.renameHead);
+router.delete('/expenses/heads/:id', protect, requireRole('Admin','Accountant'), expenseC.removeHead);
+router.get   ('/expenses',      protect, requireRole('Admin','Accountant'), expenseC.list);
+router.post  ('/expenses',      protect, requireRole('Admin','Accountant'), expenseC.create);
+router.patch ('/expenses/:id',  protect, requireRole('Admin','Accountant'), expenseC.update);
+router.delete('/expenses/:id',  protect, requireRole('Admin','Accountant'), expenseC.remove);
 router.get   ('/accountant/docs-queue',    protect, requireRole('Admin','Accountant'), docC.accountantDocsQueue);
 router.patch('/notifications/read-all', protect, misc.markRead);
 router.patch('/notifications/:id/read', protect, misc.markOneRead);

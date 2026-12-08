@@ -14,7 +14,6 @@ const CentreAdvance   = require('../models/CentreAdvance');
 const UniversityBill  = require('../models/UniversityBill');
 const { audit } = require('../utils/helpers');
 const { fail, r2, num, isId, parseYmd, parseRange, ist, sendCsv, stamp } = require('../utils/accountsUtil');
-const { EXPENSE_HEADS } = require('./accountsBook.controller');
 
 const oid = v => new mongoose.Types.ObjectId(String(v));
 const dayStr = d => ist(d);
@@ -158,7 +157,8 @@ async function cleanEntry(b) {
   let head;
   if (kind === 'Expense') {
     head = String(b.head || '').trim();
-    if (!EXPENSE_HEADS.includes(head)) throw fail('Choose an expense head');
+    // the Expenses page lets people write any head; the Payment Desk's list is a suggestion, not a limit
+    if (!head) throw fail('Choose an expense head');
   }
   return { kind, amount, date, mode, account, head, note: String(b.note || '').trim() };
 }

@@ -410,6 +410,20 @@ async function downloadFile(path, params = {}) {
 
 const send = (method, path, data) => request(path, { method, body: data instanceof FormData ? data : JSON.stringify(data || {}) });
 
+// Expenses page (Admin, Accountant): money paid out, entered by hand
+export const expenseApi = {
+  meta:   ()         => request('/expenses/meta'),
+  list:   (p)        => request(`/expenses${qs(p)}`),
+  create: (d)        => send('POST', '/expenses', d),
+  update: (id, d)    => send('PATCH', `/expenses/${id}`, d),
+  remove: (id)       => request(`/expenses/${id}`, { method: 'DELETE' }),
+  // the heads, made by the accountant
+  heads:      ()         => request('/expenses/heads'),
+  addHead:    (name)     => send('POST', '/expenses/heads', { name }),
+  renameHead: (id, name) => send('PATCH', `/expenses/heads/${id}`, { name }),
+  removeHead: (id)       => request(`/expenses/heads/${id}`, { method: 'DELETE' }),
+};
+
 export const deskApi = {
   meta:            ()             => request('/payment-desk/meta'),
   dayBook:         (p)            => request(`/payment-desk/day-book${qs(p)}`),

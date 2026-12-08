@@ -9,6 +9,7 @@ const accountEntrySchema = new mongoose.Schema({
   kind:    { type: String, enum: ['Opening', 'Withdrawal', 'Expense'], required: true, index: true },
   date:    { type: Date, required: true, index: true },
   head:    { type: String, trim: true },                         // expense head (Expense only)
+  paidTo:  { type: String, trim: true },                         // Expense: who was paid / what it was for (the Expenses page)
   amount:  { type: Number, required: true, min: 0 },
   mode:    { type: String, enum: ['Cash', 'Bank'], default: 'Bank' },
   account: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentAccount' },   // required when mode = Bank
