@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Loader2, Paperclip, Plus, Search, Undo2, Wallet } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowDownCircle, ArrowUpCircle, History as HistoryIcon, Loader2, Paperclip, Plus, Search, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { deskApi, MEDIA } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Field, DownloadBtn, Pill, ScreenshotField, Spinner, Stat } from './shared';
@@ -67,9 +69,65 @@ export function AdvanceDepositDialog({ initialCenterId = '', onClose, onSaved })
   );
 }
 
-function History({ centerId, onChanged }) {
-  const { data, loading, reload } = useDeskData(() => deskApi.advanceHistory(centerId), [centerId]);
+// one movement of the advance: money received, or money adjusted to students
+function Movement({ e, busy, onReverse }) {
+  const dep = e.kind === 'Deposit', gone = e.status === 'Reversed';
+  const students = e.settlement?.students || (e.student ? [{ studentId: e.student._id, name: e.student.name, enrollmentNumber: e.student.enrollmentNumber, amount: e.amount }] : []);
+  return (
+    <li className={cn('rounded-xl border p-3', gone ? 'border-slate-200 bg-slate-50 text-slate-400' : dep ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/50')}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2">
+          {dep ? <ArrowDownCircle className={cn('mt-0.5 h-5 w-5 shrink-0', gone ? 'text-slate-400' : 'text-emerald-600')} /> : <ArrowUpCircle className={cn('mt-0.5 h-5 w-5 shrink-0', gone ? 'text-slate-400' : 'text-amber-600')} />}
+          <div>
+            <div className="text-sm font-semibold">{dep ? 'Advance received' : `Adjusted to ${students.length} student${students.length === 1 ? '' : 's'}`}{gone && <span className="ml-2"><Pill tone="bg-red-50 text-red-700 border-red-200">reversed</Pill></span>}</div>
+            <div className="text-xs text-slate-500">{fmtDate(e.date)}{e.recordedBy && <> · entered by {e.recordedBy}</>}</div>
+          </div>
+        </div>
+        <div className="text-right">
+          <div className={cn('text-base font-semibold tabular-nums', !gone && (dep ? 'text-emerald-700' : 'text-amber-700'), gone && 'line-through')}>{dep ? '+' : '−'}{fmt(e.amount)}</div>
+          {e.balanceAfter !== null && <div className="whitespace-nowrap text-[11px] text-slate-500">balance {fmt(e.balanceAfter)}</div>}
+        </div>
+      </div>
+
+      {dep && (
+        <div className="mt-2 pl-7 text-xs text-slate-600">
+          {e.mode} · UTR <b>{e.utrRef}</b>{e.accountName && <> · {e.accountName}</>}
+          {e.screenshot && <a className="ml-2 inline-flex items-center text-indigo-600 underline" href={`${MEDIA}${e.screenshot}`} target="_blank" rel="noreferrer"><Paperclip className="mr-0.5 h-3 w-3" />screenshot</a>}
+        </div>
+      )}
+      {!dep && students.length > 0 && (
+        <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+          {students.map((x, i) => (
+            <li key={i} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
+              <span className="min-w-0">
+                {x.studentId ? <Link to={`/students/${x.studentId}`} className="font-medium hover:text-indigo-700 hover:underline">{x.name}</Link> : <span className="font-medium">{x.name}</span>}
+                {x.enrollmentNumber && <span className="ml-1.5 text-xs text-slate-500">{x.enrollmentNumber}</span>}
+              </span>
+              <span className="tabular-nums">{fmt(x.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {e.note && <div className="mt-1.5 pl-7 text-xs text-slate-500">{e.note}</div>}
+      {gone && <div className="mt-1.5 pl-7 text-xs text-red-600">Reversed by {e.reversedBy || '—'}{e.reversalReason ? `: ${e.reversalReason}` : ''}</div>}
+
+      {!gone && !e.settlement && (
+        <div className="mt-1 flex justify-end">
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-600" disabled={busy} onClick={() => onReverse(e)} title={dep ? 'Undo this advance entry' : 'Undo: the student payment is removed and the amount returns to the advance'}>
+            <Undo2 className="mr-1 h-3.5 w-3.5" />Reverse
+          </Button>
+        </div>
+      )}
+      {!gone && e.settlement && <div className="mt-1.5 text-right text-[11px] text-slate-400">To undo, reverse this settlement from the Payment Desk Day Book</div>}
+    </li>
+  );
+}
+
+// the right-side panel: every advance received from a centre and where it was adjusted, newest first
+function History({ centerId, name, version, onAdd, onChanged }) {
+  const { data, loading, reload } = useDeskData(() => deskApi.advanceHistory(centerId), [centerId, version]);
   const [busy, setBusy] = useState('');
+  const [show, setShow] = useState('all');
   const reverse = async e => {
     const why = window.prompt(`Reverse this ${e.kind === 'Deposit' ? 'advance' : 'use'} of ${fmt(e.amount)}? Reason (optional):`, '');
     if (why === null) return;
@@ -77,71 +135,57 @@ function History({ centerId, onChanged }) {
     try { await deskApi.reverseAdvance(e._id, why); toast.success('Entry reversed. The balance is updated.'); reload(); onChanged(); }
     catch (err) { toast.error(err.message); } finally { setBusy(''); }
   };
-  if (loading && !data) return <Spinner />;
-  if (!data) return null;
+  const entries = data?.entries || [];
+  const count = kind => entries.filter(e => e.kind === kind).length;
+  const shown = show === 'all' ? entries : entries.filter(e => e.kind === show);
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-6">
-          <Stat label="Advance received" value={fmt(data.deposited)} tone="text-emerald-700" />
-          <Stat label="Used for students" value={fmt(data.used)} tone="text-amber-700" />
-          <Stat label="Balance" value={fmt(data.balance)} tone={data.balance > 0 ? 'text-indigo-700' : 'text-slate-500'} />
-        </div>
-        <DownloadBtn path="/payment-desk/advance/export.csv" params={{ centerId }} label="History CSV" />
+    <>
+      <SheetHeader className="border-b border-slate-200 px-5 py-4 text-left">
+        <SheetTitle className="flex items-center gap-2 pr-8"><HistoryIcon className="h-5 w-5 text-indigo-600" />{data?.center.name || name}</SheetTitle>
+        <SheetDescription>Advance received from this centre and where it was adjusted</SheetDescription>
+      </SheetHeader>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {loading && !data ? <Spinner /> : data && (
+          <>
+            <div className="grid grid-cols-3 gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+              <Stat label="Received" value={fmt(data.deposited)} tone="text-emerald-700" />
+              <Stat label="Adjusted" value={fmt(data.used)} tone="text-amber-700" />
+              <Stat label="Balance" value={fmt(data.balance)} tone={data.balance > 0 ? 'text-indigo-700' : 'text-slate-500'} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex overflow-hidden rounded-md border" role="group" aria-label="Show">
+                {[['all', 'All', entries.length], ['Deposit', 'Received', count('Deposit')], ['Used', 'Adjusted', count('Used')]].map(([k, l, n]) => (
+                  <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}
+                    className={cn('px-3 py-1.5 text-xs font-medium', show === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50')}>{l} · {n}</button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <DownloadBtn path="/payment-desk/advance/export.csv" params={{ centerId }} label="CSV" />
+                <Button size="sm" onClick={onAdd}><Plus className="mr-1 h-3.5 w-3.5" />Add advance</Button>
+              </div>
+            </div>
+            {shown.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">{show === 'Deposit' ? 'No advance received yet' : show === 'Used' ? 'Nothing adjusted from the advance yet' : 'No advance activity for this centre yet'}</div>}
+            <ul className="space-y-3">
+              {shown.map(e => <Movement key={e._id} e={e} busy={busy === e._id} onReverse={reverse} />)}
+            </ul>
+          </>
+        )}
       </div>
-      <div className={TABLE_WRAP}>
-        <table className="w-full min-w-[900px] text-sm">
-          <thead className="bg-slate-50"><tr>
-            {['Date', 'Type', 'Amount', 'Balance after', 'Details', 'Entered by', ''].map((h, i) => <th key={i} className={cn(TH, i >= 2 && i <= 3 && 'text-right')}>{h}</th>)}
-          </tr></thead>
-          <tbody>
-            {data.entries.length === 0 && <tr><td colSpan={7} className="p-10 text-center text-slate-400">No advance activity for this centre yet</td></tr>}
-            {data.entries.map(e => {
-              const dep = e.kind === 'Deposit', gone = e.status === 'Reversed';
-              return (
-                <tr key={e._id} className={cn(ROW, gone && 'bg-slate-50 text-slate-400')}>
-                  <td className={cn(TD, 'whitespace-nowrap')}>{fmtDate(e.date)}</td>
-                  <td className={TD}>
-                    {dep ? <Pill tone="bg-emerald-50 text-emerald-700 border-emerald-200"><ArrowDownCircle className="mr-1 h-3 w-3" />Advance received</Pill>
-                         : <Pill tone="bg-amber-50 text-amber-700 border-amber-200"><ArrowUpCircle className="mr-1 h-3 w-3" />Used</Pill>}
-                    {gone && <Pill tone="bg-red-50 text-red-700 border-red-200">reversed</Pill>}
-                  </td>
-                  <td className={cn(TD, 'text-right font-semibold tabular-nums', !gone && (dep ? 'text-emerald-700' : 'text-amber-700'), gone && 'line-through')}>{dep ? '+' : '−'}{fmt(e.amount)}</td>
-                  <td className={cn(TD, 'text-right tabular-nums')}>{e.balanceAfter === null ? '—' : fmt(e.balanceAfter)}</td>
-                  <td className={cn(TD, 'text-xs')}>
-                    {dep && <div>{e.mode} · UTR <b>{e.utrRef}</b>{e.accountName && <> · {e.accountName}</>}{e.screenshot && <a className="ml-2 inline-flex items-center text-indigo-600 underline" href={`${MEDIA}${e.screenshot}`} target="_blank" rel="noreferrer"><Paperclip className="mr-0.5 h-3 w-3" />screenshot</a>}</div>}
-                    {!dep && e.student && <div>Paid to <b>{e.student.name}</b> {e.student.enrollmentNumber}</div>}
-                    {!dep && e.settlement && <div>Adjusted in a settlement for <b>{e.settlement.studentCount}</b> student{e.settlement.studentCount === 1 ? '' : 's'}</div>}
-                    {e.note && <div className="text-slate-500">{e.note}</div>}
-                    {gone && <div className="text-red-600">Reversed by {e.reversedBy || '—'}{e.reversalReason ? `: ${e.reversalReason}` : ''}</div>}
-                  </td>
-                  <td className={cn(TD, 'whitespace-nowrap text-xs')}>{e.recordedBy}</td>
-                  <td className={TD}>
-                    {!gone && !e.settlement && (
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-600" disabled={busy === e._id} onClick={() => reverse(e)} title={dep ? 'Undo this advance entry' : 'Undo: the student payment is removed and the amount returns to the advance'}>
-                        <Undo2 className="mr-1 h-3.5 w-3.5" />Reverse
-                      </Button>
-                    )}
-                    {!gone && e.settlement && <span className="text-[11px] text-slate-400" title="Reverse the settlement from the Day Book">via settlement</span>}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    </>
   );
 }
 
 export default function AdvanceTab() {
   const [q, setQ] = useState('');
   const dq = useDebounced(q, 300);
-  const [open, setOpen] = useState('');                 // centre whose history is shown
+  const [panel, setPanel] = useState({ id: '', open: false });   // centre whose history is in the side panel
+  const [version, setVersion] = useState(0);                      // bumped when an advance is added, to re-read the panel
+  const showHistory = id => setPanel({ id: String(id), open: true });
   const [adding, setAdding] = useState(null);           // null | centreId ('' = choose in the dialog)
   const { data, loading, reload } = useDeskData(() => deskApi.advanceSummary({ search: dq }), [dq]);
   const centres = useMemo(() => data?.centres || [], [data]);
-  const picked = centres.find(c => String(c.centerId) === String(open));
+  const picked = centres.find(c => String(c.centerId) === panel.id);
 
   return (
     <div className="space-y-4">
@@ -149,7 +193,7 @@ export default function AdvanceTab() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 font-semibold"><Wallet className="h-4 w-4 text-indigo-600" />Centre advance accounts</h3>
-            <p className="text-xs text-slate-500">Money centres paid in advance. It goes down as you adjust it against students; every movement is in the history.</p>
+            <p className="text-xs text-slate-500">Money centres paid in advance. It goes down as you adjust it against students. Click a centre to see its history.</p>
           </div>
           <div className="flex gap-2">
             <DownloadBtn path="/payment-desk/advance/export.csv" params={{}} label="Balances CSV" />
@@ -178,12 +222,16 @@ export default function AdvanceTab() {
             {loading && !data && <tr><td colSpan={6}><Spinner /></td></tr>}
             {data && centres.length === 0 && <tr><td colSpan={6} className="p-10 text-center text-slate-400">No centres found</td></tr>}
             {centres.map(c => (
-              <tr key={c.centerId} className={cn(ROW, 'cursor-pointer', String(open) === String(c.centerId) && 'bg-indigo-50/60')} onClick={() => setOpen(String(open) === String(c.centerId) ? '' : String(c.centerId))}>
+              <tr key={c.centerId} className={cn(ROW, 'cursor-pointer', panel.open && panel.id === String(c.centerId) && 'bg-indigo-50/60')} onClick={() => showHistory(c.centerId)} title={`History of ${c.name}`}>
                 <td className={TD}><div className="font-medium">{c.name}</div><div className="text-xs text-slate-500">{c.city}</div></td>
                 <td className={cn(TD, 'text-right tabular-nums text-emerald-700')}>{fmt(c.deposited)}</td>
                 <td className={cn(TD, 'text-right tabular-nums text-amber-700')}>{fmt(c.used)}</td>
                 <td className={cn(TD, 'text-right text-base font-semibold tabular-nums', c.balance > 0 ? 'text-indigo-700' : 'text-slate-400')}>{fmt(c.balance)}</td>
-                <td className={cn(TD, 'whitespace-nowrap text-xs')}>{c.lastActivity ? fmtDate(c.lastActivity) : '—'}</td>
+                <td className={cn(TD, 'whitespace-nowrap text-xs')}>
+                  <button type="button" className={cn('inline-flex items-center gap-1.5', c.lastActivity ? 'font-medium text-indigo-600 hover:underline' : 'text-slate-400 hover:text-indigo-600')} aria-label={`History of ${c.name}`}>
+                    <HistoryIcon className="h-3.5 w-3.5" />{c.lastActivity ? fmtDate(c.lastActivity) : '—'}
+                  </button>
+                </td>
                 <td className={cn(TD, 'text-right')}>
                   <Button size="sm" variant="outline" className="h-7 text-xs" onClick={e => { e.stopPropagation(); setAdding(String(c.centerId)); }}><Plus className="mr-1 h-3.5 w-3.5" />Add advance</Button>
                 </td>
@@ -193,14 +241,13 @@ export default function AdvanceTab() {
         </table>
       </div>
 
-      {open && (
-        <Card><CardContent className="space-y-3 p-4">
-          <h3 className="font-semibold">History · {picked?.name}</h3>
-          <History centerId={open} onChanged={reload} />
-        </CardContent></Card>
-      )}
+      <Sheet open={panel.open} onOpenChange={o => setPanel(p => ({ ...p, open: o }))}>
+        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+          {panel.id && <History key={panel.id} centerId={panel.id} name={picked?.name || 'Centre'} version={version} onAdd={() => setAdding(panel.id)} onChanged={reload} />}
+        </SheetContent>
+      </Sheet>
 
-      {adding !== null && <AdvanceDepositDialog initialCenterId={adding} onClose={() => setAdding(null)} onSaved={id => { setAdding(null); setOpen(String(id)); reload(); }} />}
+      {adding !== null && <AdvanceDepositDialog initialCenterId={adding} onClose={() => setAdding(null)} onSaved={id => { setAdding(null); setVersion(v => v + 1); showHistory(id); reload(); }} />}
     </div>
   );
 }

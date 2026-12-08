@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { deskApi, MEDIA } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { todayYmd, toYmd } from './helpers';
+import { todayYmd, toYmd, PERIODS } from './helpers';
 
 // ── Small components ─────────────────────────────────────────
 export function Field({ label, children, className }) {
@@ -78,6 +78,30 @@ export function RangeBar({ from, to, onChange }) {
           <Button key={k} type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-indigo-600" onClick={() => preset(k)}>{l}</Button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Period buttons first (one is on), then From / To which stay empty until a date is picked
+export function PeriodBar({ period, from, to, onChange }) {
+  const custom = !!(from || to);
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="space-y-1">
+        <span className="block text-xs font-medium text-slate-600">Period</span>
+        <div className="flex flex-wrap overflow-hidden rounded-md border" role="group" aria-label="Period">
+          {PERIODS.map(([k, l]) => {
+            const on = !custom && period === k;
+            return (
+              <button key={k} type="button" aria-pressed={on} onClick={() => onChange({ period: k, from: '', to: '' })}
+                className={cn('px-4 py-1.5 text-sm', on ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50')}>{l}</button>
+            );
+          })}
+        </div>
+      </div>
+      <Field label="From date"><Input type="date" value={from} onChange={e => onChange({ period, from: e.target.value, to })} className="w-40" /></Field>
+      <Field label="To date"><Input type="date" value={to} onChange={e => onChange({ period, from, to: e.target.value })} className="w-40" /></Field>
+      {custom && <Button type="button" size="sm" variant="ghost" className="mb-0.5 h-8 px-2 text-xs text-indigo-600" onClick={() => onChange({ period: 'month', from: '', to: '' })}>Clear dates</Button>}
     </div>
   );
 }

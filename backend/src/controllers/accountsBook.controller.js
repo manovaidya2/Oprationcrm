@@ -731,7 +731,7 @@ exports.editFeePayment = asyncHandler(async (req, res) => {
   const payment = await Payment.findById(req.params.parentId).populate('student', 'name');
   const tx = payment?.transactions.id(req.params.txId);
   if (!tx || (tx.type || 'Fee') !== 'Fee') throw fail('Payment not found', 404);
-  if (tx.source === 'Centre Advance' && !tx.centerSettlement) throw fail('This was paid from the centre advance. Reverse it from the Centre Advance tab.');
+  if (tx.source === 'Centre Advance') throw fail(`This was adjusted from the centre advance. ${tx.centerSettlement ? 'To undo it, reverse the whole settlement from its row.' : 'Reverse it from the Centre Advance tab.'}`);
   if (tx.source === 'Center Monthly Settlement') throw fail('This is a settlement (payment adjustment). Edit or reverse the whole settlement from its row.');
   await applyEdit(req, tx, payment.student?.name || 'student', { paymentId: payment._id, txId: tx._id }, () => payment.save(), 'Payment', payment._id);
   res.json(await summaryFor(payment.student._id));

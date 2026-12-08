@@ -519,6 +519,7 @@ exports.updateCenterSettlement = asyncHandler(async (req, res) => {
   const settlement = await CenterSettlement.findOne({ _id: req.params.settlementId, center: req.params.centerId });
   if (!settlement) { const e = new Error('Settlement not found'); e.status = 404; throw e; }
   if (settlement.status === 'Reversed') { const e = new Error('Reversed settlement cannot be edited'); e.status = 400; throw e; }
+  if (settlement.fundedFromAdvance) { const e = new Error('This was adjusted from the centre advance, so it has no payment details to edit. Reverse it to give the balance back.'); e.status = 400; throw e; }
 
   const mode = req.body.mode === 'Bank Transfer' ? 'Bank Transfer' : 'UPI';
   const paidAt = req.body.paidAt ? new Date(req.body.paidAt) : settlement.paidAt;

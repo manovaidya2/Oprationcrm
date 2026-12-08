@@ -16,7 +16,7 @@ const CenterSettlement = require('../models/CenterSettlement');
 const User             = require('../models/User');
 const CentreAdvance    = require('../models/CentreAdvance');
 const { audit, notify } = require('../utils/helpers');
-const { EPS, COUNTED, PENDING, isUniRejected, fail, r2, num, isId, esc } = require('../utils/accountsUtil');
+const { EPS, ADV_MODE, COUNTED, PENDING, isUniRejected, fail, r2, num, isId, esc } = require('../utils/accountsUtil');
 
 const EXCLUDED = ['Draft', 'Cancelled', 'Rejected'];
 const SOURCE = 'Center Monthly Settlement';
@@ -105,10 +105,10 @@ exports.create = asyncHandler(async (req, res) => {
   if (typeof sources === 'string') { try { sources = JSON.parse(sources); } catch { throw fail('Rejected students could not be read'); } }
   sources = [...new Set((Array.isArray(sources) ? sources : []).filter(isId).map(String))];
   const fromAdvance = b.fundSource === 'advance';          // the money comes out of the centre's advance balance instead of a new payment
-  const mode = fromAdvance ? 'Bank Transfer' : b.mode === 'Bank Transfer' ? 'Bank Transfer' : b.mode === 'UPI' ? 'UPI' : null;
+  const mode = fromAdvance ? ADV_MODE : b.mode === 'Bank Transfer' ? 'Bank Transfer' : b.mode === 'UPI' ? 'UPI' : null;
   if (!mode) throw fail('Select a payment mode');
-  const utrRef = fromAdvance ? 'ADVANCE' : String(b.utrRef || '').trim();
-  if (!utrRef) throw fail('UTR / reference number is required');
+  const utrRef = fromAdvance ? '' : String(b.utrRef || '').trim();
+  if (!fromAdvance && !utrRef) throw fail('UTR / reference number is required');
   const paidAt = b.paidAt ? new Date(b.paidAt) : null;
   if (!paidAt || Number.isNaN(paidAt.getTime())) throw fail('Enter a valid payment date');
   const acc = fromAdvance ? null : await accountFor(b.accountId);
@@ -144,9 +144,9 @@ exports.create = asyncHandler(async (req, res) => {
         if (w.amount > due + EPS) throw fail(`${student.name}: ₹${w.amount} is more than the balance due of ₹${due}${waiting > EPS ? ` (₹${waiting} already paid is waiting to be verified)` : ''}`);
         payment.transactions.push({
           amount: w.amount, mode, utrRef, upiId: settlement.upiId, bankName: settlement.bankName, accountHolder: settlement.accountHolder,
-          accountNumber: settlement.accountNumber, ifscCode: settlement.ifscCode, note: fromAdvance ? `Paid from centre advance${note ? ` - ${note}` : ''}` : labelNote(note), paidAt,
+          accountNumber: settlement.accountNumber, ifscCode: settlement.ifscCode, note: fromAdvance ? note : labelNote(note), paidAt,
           recordedBy: req.user._id, verifiedBy: req.user._id, verifiedAt: new Date(), type: 'Fee', verificationStatus: 'verified',
-          paidToAccount: acc?._id, paidToAccountLabel: fromAdvance ? 'Centre advance' : (acc?.label || ''), paymentScreenshot: shot,
+          paidToAccount: acc?._id, paidToAccountLabel: acc?.label || '', paymentScreenshot: shot,
           source: fromAdvance ? ADV_SOURCE : SOURCE, centerSettlement: settlement._id, settlementMonth: settlement.billingMonth,
         });
         payment.lastUpdatedBy = req.user._id;
@@ -166,7 +166,7 @@ exports.create = asyncHandler(async (req, res) => {
         let amt = 0;
         for (const t of txs) {
           t.statusBeforeAdjust = t.verificationStatus; t.verificationStatus = 'adjusted'; t.adjustedIn = settlement._id;
-          t.verificationNote = `Adjusted in settlement ${utrRef}${note ? ` - ${note}` : ''}`; t.verifiedBy = req.user._id; t.verifiedAt = new Date();
+          t.verificationNote = `Adjusted ${fromAdvance ? 'from advance' : `in settlement ${utrRef}`}${note ? ` - ${note}` : ''}`; t.verifiedBy = req.user._id; t.verifiedAt = new Date();
           amt = r2(amt + (t.amount || 0));
         }
         pay.lastUpdatedBy = req.user._id; pay.lastUpdatedAt = new Date();
@@ -188,9 +188,9 @@ exports.create = asyncHandler(async (req, res) => {
   const saved = await CenterSettlement.findById(savedId).lean();
   await audit('payment_desk_settlement_created', 'CenterSettlement', saved._id, req.user,
     { centerId: center._id, utrRef, amount: saved.amount, students: saved.studentCount, rejectedAdjusted: sources.length, screenshot: !!shot },
-    `${centerName(center)}: payment adjustment ₹${saved.amount} (${utrRef}) applied to ${saved.studentCount} student${saved.studentCount === 1 ? '' : 's'}`);
+    `${centerName(center)}: payment adjustment ₹${saved.amount} (${utrRef || 'from advance'}) applied to ${saved.studentCount} student${saved.studentCount === 1 ? '' : 's'}`);
   const centreUsers = await User.find({ role: 'Center', centerId: center._id, isActive: true }).select('_id').lean();
-  await notify(centreUsers.map(u => u._id), { message: `Your payment of ₹${saved.amount} (${utrRef}) was applied to ${saved.studentCount} student fee record${saved.studentCount === 1 ? '' : 's'}.`, type: 'payment_verified', role: 'Center' });
+  await notify(centreUsers.map(u => u._id), { message: `${fromAdvance ? `₹${saved.amount} from your advance balance` : `Your payment of ₹${saved.amount} (${utrRef})`} was applied to ${saved.studentCount} student fee record${saved.studentCount === 1 ? '' : 's'}.`, type: 'payment_verified', role: 'Center' });
   res.status(201).json(saved);
 });
 

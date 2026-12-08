@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { paymentsApi } from '@/lib/api';
+import { fromAdvance } from '@/lib/payMode';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { usePanelDismissals } from '@/lib/usePanelDismissals';
@@ -77,7 +78,7 @@ function PaymentProofList({ payments }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="font-semibold text-emerald-700">{fmt(tx.amount)}</span>
-              <span className="ml-2 text-muted-foreground">{tx.mode || 'Payment'}{tx.utrRef ? ` - ${tx.utrRef}` : ' - No ref'}</span>
+              <span className="ml-2 text-muted-foreground">{tx.mode || 'Payment'}{tx.utrRef ? ` - ${tx.utrRef}` : fromAdvance(tx) ? '' : ' - No ref'}</span>
             </div>
             <div className="text-xs text-muted-foreground">{fmtDt(tx.paidAt || tx.createdAt)}</div>
           </div>

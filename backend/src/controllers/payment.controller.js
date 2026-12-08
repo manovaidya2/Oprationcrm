@@ -749,7 +749,10 @@ exports.updateTransaction = asyncHandler(async (req, res) => {
   assertTxEditable(tx, req.user, 'edited');
 
   const fields = ['amount','mode','upiId','utrRef','bankName','accountHolder','accountNumber','ifscCode','note','paidAt','paidToAccount','paidToAccountLabel'];
-  fields.forEach(f => {
+  // paid out of the centre's advance: it stays "Adjusted from advance", with no UTR or account
+  const fromAdvance = tx.source === 'Centre Advance';
+  const paymentDetail = ['mode', 'upiId', 'utrRef', 'bankName', 'accountHolder', 'accountNumber', 'ifscCode', 'paidToAccount', 'paidToAccountLabel'];
+  fields.filter(f => !(fromAdvance && paymentDetail.includes(f))).forEach(f => {
     if (req.body[f] !== undefined) {
       tx[f] = f === 'amount' ? Number(req.body[f]) : f === 'paidAt' ? new Date(req.body[f]) : req.body[f];
     }

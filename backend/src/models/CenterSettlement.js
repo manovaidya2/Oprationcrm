@@ -14,7 +14,7 @@ const centerSettlementSchema = new mongoose.Schema({
   dateBasis: { type: String, enum: ['createdAt', 'submittedAt'], required: true },
   amount: { type: Number, required: true, min: 0 },
   studentCount: { type: Number, required: true, min: 1 },
-  mode: { type: String, enum: ['UPI', 'Bank Transfer'], required: true },
+  mode: { type: String, enum: ['UPI', 'Bank Transfer', 'Adjusted from advance'], required: true },
   utrRef: { type: String, trim: true },
   upiId: { type: String, trim: true },
   bankName: { type: String, trim: true },

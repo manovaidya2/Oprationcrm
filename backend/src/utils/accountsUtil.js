@@ -2,6 +2,8 @@
 const mongoose = require('mongoose');
 
 const EPS = 0.005;
+// how a fee paid out of a centre's advance is saved: not a UPI or bank payment, so it carries no UTR or account
+const ADV_MODE = 'Adjusted from advance';
 const COUNTED = ['verified', 'not_required'];            // fee payments that count as "paid"
 const PENDING = ['pending_counselor', 'pending_accountant'];
 
@@ -59,5 +61,5 @@ const stamp = () => ist(new Date());
 const isUniRejected = s => !!s && (['University_Rejected', 'Rejected'].includes(s.applicationStatus) || (['Accountant_Rejected', 'Cancelled'].includes(s.applicationStatus) && s.rejectedVia === 'university'));
 
 module.exports = {
-  EPS, COUNTED, PENDING, isUniRejected, fail, r2, num, isId, esc, parseYmd, parseRange, ist, sendCsv, stamp,
+  EPS, ADV_MODE, COUNTED, PENDING, isUniRejected, fail, r2, num, isId, esc, parseYmd, parseRange, ist, sendCsv, stamp,
 };

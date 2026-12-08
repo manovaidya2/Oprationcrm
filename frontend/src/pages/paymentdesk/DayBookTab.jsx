@@ -572,9 +572,9 @@ export default function DayBookTab() {
                       </>)}
                       {l.status === 'rejected' && <Pill tone={VERIFY_TONE.rejected}>rejected</Pill>}
                       {l.status === 'adjusted' && (
-                        <span className="flex flex-col leading-tight" title={l.adjustedIn ? `Adjusted in settlement ${l.adjustedIn.utrRef} · ${l.adjustedIn.centre} · ${fmt(l.adjustedIn.amount)} for ${(l.adjustedIn.students || []).join(', ')}` : 'Adjusted'}>
+                        <span className="flex flex-col leading-tight" title={l.adjustedIn ? `Adjusted in settlement ${l.adjustedIn.utrRef || 'from advance'} · ${l.adjustedIn.centre} · ${fmt(l.adjustedIn.amount)} for ${(l.adjustedIn.students || []).join(', ')}` : 'Adjusted'}>
                           <Pill tone="bg-red-100 text-red-700 border-red-300">adjusted</Pill>
-                          {l.adjustedIn && <span className="mt-0.5 text-[10px] text-red-700">in {l.adjustedIn.utrRef}{l.adjustedIn.students?.length ? ` → ${l.adjustedIn.students.slice(0, 2).join(', ')}${l.adjustedIn.students.length > 2 ? ` +${l.adjustedIn.students.length - 2}` : ''}` : ''}</span>}
+                          {l.adjustedIn && <span className="mt-0.5 text-[10px] text-red-700">in {l.adjustedIn.utrRef || 'advance adjustment'}{l.adjustedIn.students?.length ? ` → ${l.adjustedIn.students.slice(0, 2).join(', ')}${l.adjustedIn.students.length > 2 ? ` +${l.adjustedIn.students.length - 2}` : ''}` : ''}</span>}
                         </span>
                       )}
                       {l.isAdjustment && l.settlement && <span className="text-[11px] text-amber-700">settlement · {l.settlement.studentCount} student{l.settlement.studentCount === 1 ? '' : 's'}</span>}

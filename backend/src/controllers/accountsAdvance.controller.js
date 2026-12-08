@@ -14,7 +14,7 @@ const CentreAdvance    = require('../models/CentreAdvance');
 const CenterSettlement = require('../models/CenterSettlement');
 const User             = require('../models/User');
 const { audit, notify } = require('../utils/helpers');
-const { EPS, COUNTED, fail, r2, num, isId, esc, ist } = require('../utils/accountsUtil');
+const { EPS, ADV_MODE, COUNTED, fail, r2, num, isId, esc, ist } = require('../utils/accountsUtil');
 
 const ADV_SOURCE = 'Centre Advance';
 const centreName = c => c?.name || c?.organisationName || '';
@@ -64,7 +64,8 @@ exports.history = asyncHandler(async (req, res) => {
   if (!center) throw fail('Centre not found', 404);
   const entries = await CentreAdvance.find({ center: center._id })
     .populate('student', 'name enrollmentNumber').populate('recordedBy', 'name').populate('reversedBy', 'name')
-    .populate('settlement', 'utrRef amount studentCount').sort('date createdAt').lean();
+    .populate({ path: 'settlement', select: 'utrRef amount studentCount allocations', populate: { path: 'allocations.student', select: 'name enrollmentNumber' } })
+    .sort('date createdAt').lean();
   let running = 0;
   const out = entries.map(e => {
     if (e.status === 'Active') running = r2(running + (e.kind === 'Deposit' ? e.amount : -e.amount));
@@ -72,7 +73,11 @@ exports.history = asyncHandler(async (req, res) => {
       _id: e._id, kind: e.kind, status: e.status, amount: e.amount, date: e.date, createdAt: e.createdAt, balanceAfter: e.status === 'Active' ? running : null,
       mode: e.mode || '', utrRef: e.utrRef || '', accountName: e.accountLabel || '', screenshot: e.paymentScreenshot || '', note: e.note || '',
       student: e.student ? { _id: e.student._id, name: e.student.name, enrollmentNumber: e.student.enrollmentNumber || '' } : null,
-      settlement: e.settlement ? { _id: e.settlement._id, utrRef: e.settlement.utrRef, amount: e.settlement.amount, studentCount: e.settlement.studentCount } : null,
+      settlement: e.settlement ? {
+        _id: e.settlement._id, utrRef: e.settlement.utrRef, amount: e.settlement.amount, studentCount: e.settlement.studentCount,
+        // who the money went to, and how much each got
+        students: (e.settlement.allocations || []).map(a => ({ studentId: a.student?._id || null, name: a.student?.name || 'Deleted student', enrollmentNumber: a.student?.enrollmentNumber || '', amount: a.amount })),
+      } : null,
       recordedBy: e.recordedBy?.name || '', reversedBy: e.reversedBy?.name || '', reversedAt: e.reversedAt || null, reversalReason: e.reversalReason || '',
     };
   });
@@ -131,9 +136,9 @@ exports.payStudent = asyncHandler(async (req, res) => {
       const balance = await CentreAdvance.balanceOf(student.center, session);
       if (amount > balance + EPS) throw fail(`The centre's advance balance is only ₹${balance}`);
       payment.transactions.push({
-        amount, mode: 'Bank Transfer', utrRef: 'ADVANCE', note: note ? `Paid from centre advance - ${note}` : 'Paid from centre advance', paidAt: date,
+        amount, mode: ADV_MODE, note, paidAt: date,
         type: 'Fee', verificationStatus: 'verified', verificationNote: 'Paid from centre advance', recordedBy: req.user._id, verifiedBy: req.user._id, verifiedAt: new Date(),
-        source: ADV_SOURCE, paidToAccountLabel: 'Centre advance',
+        source: ADV_SOURCE,
       });
       payment.lastUpdatedBy = req.user._id; payment.lastUpdatedAt = new Date();
       await payment.save({ session });

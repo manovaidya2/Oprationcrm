@@ -5,6 +5,7 @@ import { usePagedFetch } from '@/lib/usePagedFetch';
 import { PagerBar } from '@/components/PagerBar';
 import { DocRequestCard } from '@/components/DocRequestCard';
 import { accountantQueueApi, universityCancelApi } from '@/lib/api';
+import { fromAdvance, viaMode } from '@/lib/payMode';
 import { CentreCorrectionsTab } from '@/components/CentreCorrectionsTab';
 import { PanelTabsList } from '@/components/PanelTabs';
 import { UniversityCancelTab } from '@/components/UniversityCancelTab';
@@ -121,7 +122,7 @@ function PaymentInfo({ tx, className = '' }) {
     <div className={`min-w-0 space-y-0.5 ${className}`}>
       <div className="text-sm leading-6">
         <span className="font-semibold text-emerald-700">{fmt(tx.amount)}</span>
-        <span className="text-muted-foreground"> paid{tx.mode ? ` by ${tx.mode}` : ''}</span>
+        <span className="text-muted-foreground">{fromAdvance(tx) ? ` · ${tx.mode}` : ` paid${tx.mode ? ` by ${tx.mode}` : ''}`}</span>
         {tx.paidToAccountLabel && <><span className="text-muted-foreground"> to </span><span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-xs font-semibold text-indigo-700">{tx.paidToAccountLabel}</span></>}
         {tx.paidAt && <span className="text-muted-foreground"> on {fmtD(tx.paidAt)}</span>}
       </div>
@@ -1053,7 +1054,7 @@ export default function AccountantPage() {
                                 {/* Amount + mode + date */}
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-bold text-emerald-700 text-sm">{fmt(p.amount)}</span>
-                                  {p.mode && <span className="text-xs bg-muted border border-border px-1.5 py-0.5 rounded font-medium">via {p.mode}</span>}
+                                  {p.mode && <span className="text-xs bg-muted border border-border px-1.5 py-0.5 rounded font-medium">{viaMode(p.mode)}</span>}
                                   {p.paidAt && <span className="text-xs text-muted-foreground">📅 {fmtD(p.paidAt)}</span>}
                                 </div>
                                 {/* UPI details */}

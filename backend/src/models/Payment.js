@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 // Individual transaction entry
 const transactionSchema = new mongoose.Schema({
   amount:      { type: Number, required: true, min: 0 },
-  mode:        { type: String, enum: ['UPI', 'Bank Transfer'], default: 'UPI' },
+  mode:        { type: String, enum: ['UPI', 'Bank Transfer', 'Adjusted from advance'], default: 'UPI' },
   // UPI fields
   upiId:       { type: String, trim: true },
   utrRef:      { type: String, trim: true },   // UTR for both UPI and Bank Transfer

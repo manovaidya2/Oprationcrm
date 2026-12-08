@@ -38,6 +38,7 @@ const CentreBillingPage    = lazy(() => import('@/pages/CentreBillingPage'));
 const AccountLedgerPage    = lazy(() => import('@/pages/AccountLedgerPage'));
 const InvoicePage          = lazy(() => import('@/pages/InvoicePage'));
 const PaymentDeskPage       = lazy(() => import('@/pages/PaymentDeskPage'));
+const PaymentAdjustPage     = lazy(() => import('@/pages/PaymentAdjustPage'));
 const AdmissionMarkerPage   = lazy(() => import('@/pages/AdmissionMarkerPage'));
 const AdmissionTimelinePage = lazy(() => import('@/pages/AdmissionTimelinePage'));
 const NotFoundPage        = lazy(() => import('@/pages/NotFoundPage'));
@@ -70,12 +71,12 @@ const ROLE_HOME = {
 // Routes each role can access
 const ROLE_ALLOWED = {
   Center:     ['/center', '/students/', '/help'],
-  Accountant: ['/admission-timeline', '/accountant', '/admissions-sent', '/payment-record', '/bank-reconciliation', '/expenses', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
+  Accountant: ['/admission-timeline', '/accountant', '/admissions-sent', '/payment-record', '/bank-reconciliation', '/expenses', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/payment-adjust', '/chat'],
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
   Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
   PaymentCoordinator: ['/payment-coordinator', '/payment-due-timeline', '/center', '/students', '/students/', '/new-inventory', '/chat'],
-  Payment:    ['/payment-desk', '/chat'],
+  Payment:    ['/payment-desk', '/payment-adjust', '/chat'],
   // a senior watching the Inventory and Dispatch teams: their pending work and performance (view only) + reminders
   Monitoring: ['/monitoring', '/chat'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
@@ -157,6 +158,7 @@ export default function App() {
           <Route path="invoice"                  element={<W><InvoicePage /></W>} />
           <Route path="invoice/:centerId"        element={<W><InvoicePage /></W>} />
           <Route path="payment-desk"        element={<W><PaymentDeskPage /></W>} />
+          <Route path="payment-adjust"      element={<W><PaymentAdjustPage /></W>} />
           <Route path="admissions"          element={<W><AdmissionMarkerPage /></W>} />
           <Route path="admission-timeline"  element={<W><AdmissionTimelinePage /></W>} />
           <Route path="help"               element={<W><ChatPage /></W>} />

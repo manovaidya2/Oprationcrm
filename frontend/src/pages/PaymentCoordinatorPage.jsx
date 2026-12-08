@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { centersApi, docsApi, paymentsApi } from '@/lib/api';
+import { fromAdvance } from '@/lib/payMode';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { usePanelDismissals } from '@/lib/usePanelDismissals';
@@ -82,7 +83,7 @@ function PaymentProofList({ payments, emptyText = 'No payment recorded yet' }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="font-semibold text-emerald-700">{fmt(tx.amount)}</span>
-              <span className="ml-2 text-muted-foreground">{tx.mode || 'Payment'}{tx.utrRef ? ` - ${tx.utrRef}` : ' - No ref'}</span>
+              <span className="ml-2 text-muted-foreground">{tx.mode || 'Payment'}{tx.utrRef ? ` - ${tx.utrRef}` : fromAdvance(tx) ? '' : ' - No ref'}</span>
             </div>
             <div className="text-xs text-muted-foreground">{fmtDt(tx.paidAt || tx.createdAt)}</div>
           </div>
@@ -590,7 +591,7 @@ export default function PaymentCoordinatorPage() {
                           <div className="space-y-2">
                             {[...student.transactions].reverse().map(tx => (
                               <div key={tx._id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2 text-sm">
-                                <div><span className="font-semibold text-emerald-700">{fmt(tx.amount)}</span><span className="ml-2 text-muted-foreground">{tx.mode || 'Payment'} · {tx.utrRef || 'No ref'}</span>{tx.note && <div className="text-xs text-muted-foreground">{tx.note}</div>}</div>
+                                <div><span className="font-semibold text-emerald-700">{fmt(tx.amount)}</span><span className="ml-2 text-muted-foreground">{tx.mode || 'Payment'}{!fromAdvance(tx) && ` · ${tx.utrRef || 'No ref'}`}</span>{tx.note && <div className="text-xs text-muted-foreground">{tx.note}</div>}</div>
                                 <div className="text-xs text-muted-foreground">{fmtDt(tx.paidAt || tx.createdAt)}</div>
                               </div>
                             ))}

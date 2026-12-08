@@ -10,6 +10,7 @@ import { dayLabel } from '@/lib/dayFilter';
 import { usePagedFetch } from '@/lib/usePagedFetch';
 import { useLiveRefresh } from '@/lib/realtime';
 import { accountantQueueApi, MEDIA } from '@/lib/api';
+import { viaMode } from '@/lib/payMode';
 
 // Accountant: the fee payments they verified, and the ones they rejected — by the day they did it (today by default,
 // All, or any chosen day). This list used to sit under the Fee Payments tab.
@@ -45,7 +46,7 @@ function PaymentRow({ entry: { student, tx }, n, onOpen }) {
       <div className="px-4 pb-3">
         <div className="space-y-1.5 rounded-lg border border-white bg-white/70 px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            {tx.mode && <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium">via {tx.mode}</span>}
+            {tx.mode && <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium">{viaMode(tx.mode)}</span>}
             {tx.paidAt && <span className="text-xs text-muted-foreground">📅 Paid {fmtD(tx.paidAt)}</span>}
             {tx.paidToAccountLabel && <span className="flex items-center gap-1 text-xs text-muted-foreground"><Landmark className="h-3 w-3"/>{tx.paidToAccountLabel}</span>}
           </div>

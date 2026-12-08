@@ -17,6 +17,7 @@ const PAGE_CODE = {
   '/centre-billing': () => import('@/pages/CentreBillingPage'),
   '/account-ledger': () => import('@/pages/AccountLedgerPage'),
   '/payment-desk': () => import('@/pages/PaymentDeskPage'),
+  '/payment-adjust': () => import('@/pages/PaymentAdjustPage'),
   '/invoice': () => import('@/pages/InvoicePage'),
   '/chat': () => import('@/pages/ChatPage'),
   '/help': () => import('@/pages/ChatPage'),

@@ -1,4 +1,4 @@
-import { Field, Pill, Stat, RangeBar, DownloadBtn, Spinner } from './shared';
+import { Field, Pill, Stat, PeriodBar, DownloadBtn, Spinner } from './shared';
 import {
   useMemo, useState } from 'react';
 import { ArrowLeft, Scale } from 'lucide-react';
@@ -8,11 +8,14 @@ import { Button } from '@/components/ui/button';
 import { deskApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  selectCls, fmt, todayYmd, monthStartYmd, statusText, useMeta, useDeskData, TABLE_WRAP, TH, TD, ROW, ROW_CLICK, SUMMARY,
+  selectCls, fmt, periodRange, statusText, useMeta, useDeskData, TABLE_WRAP, TH, TD, ROW, ROW_CLICK, SUMMARY,
 } from './helpers';
 
 const docText = r => (r.docsTotal ? `${r.docsDelivered} of ${r.docsTotal} delivered` : '—');
 const DOC = 'bg-violet-50/40';   // document columns: kept apart from the course fee, like the Account Ledger
+// the Adjust column stays in view at the right while the wide table is scrolled
+const ACT_TH = 'sticky right-0 border-l';
+const ACT_TD = 'sticky right-0 border-l bg-white text-center';
 
 // Document charge / paid (verified) / balance cells; "not verified" money is shown under Paid
 function DocMoney({ r }) {
@@ -31,18 +34,19 @@ function DocMoney({ r }) {
 
 export default function LedgerTab() {
   const meta = useMeta();
-  const [f, setF] = useState({ from: monthStartYmd(), to: todayYmd(), centerId: '', view: 'center' });
-  const params = useMemo(() => f, [f]);
+  const [f, setF] = useState({ period: 'month', from: '', to: '', centerId: '', view: 'center' });
+  const params = useMemo(() => ({ ...periodRange(f), centerId: f.centerId, view: f.view }), [f]);
   const { data, loading, reload } = useDeskData(() => deskApi.ledger(params), [params]);
   const [adjusting, setAdjusting] = useState(null);
   const set = patch => setF(p => ({ ...p, ...patch }));
   const openCenter = id => set({ centerId: String(id), view: 'student' });
+  const openedCentre = f.view === 'student' && f.centerId ? (meta?.centers || []).find(c => String(c._id) === f.centerId) : null;
 
   return (
     <div className="space-y-4">
       <Card><CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <RangeBar from={f.from} to={f.to} onChange={(from, to) => set({ from, to })} />
+          <PeriodBar period={f.period} from={f.from} to={f.to} onChange={set} />
           <DownloadBtn path="/payment-desk/export/ledger.csv" params={params} />
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -80,14 +84,21 @@ export default function LedgerTab() {
         )}
       </CardContent></Card>
 
+      {f.view === 'student' && f.centerId && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button className="bg-gradient-to-r from-indigo-600 to-violet-600 font-semibold" onClick={() => setAdjusting({ centerId: f.centerId, studentId: '' })}><Scale className="mr-1.5 h-4 w-4" />Adjust payment</Button>
+          <span className="text-sm text-slate-500">Students of <b className="text-slate-800">{openedCentre?.name || openedCentre?.organisationName || 'this centre'}</b></span>
+        </div>
+      )}
+
       <div className={TABLE_WRAP}>
         {loading && !data ? <Spinner /> : data?.view === 'center' ? (
-          <table className="w-full min-w-[1300px] text-sm">
+          <table className="w-full min-w-[1400px] text-sm">
             <thead className="bg-slate-50"><tr>
-              {['Name of centre', 'Total students', 'Enrolled', 'Rejected / cancelled', 'Total amount', 'Paid', 'Balance', 'Doc charges', 'Doc paid', 'Doc balance', 'Status of document'].map((h, i) => <th key={h} className={cn(TH, i >= 1 && i <= 9 && 'text-right', i >= 7 && i <= 9 && 'bg-violet-50 text-violet-700')}>{h}</th>)}
+              {['Name of centre', 'Total students', 'Enrolled', 'Rejected / cancelled', 'Total amount', 'Paid', 'Balance', 'Doc charges', 'Doc paid', 'Doc balance', 'Status of document', 'Adjust'].map((h, i) => <th key={h} className={cn(TH, i >= 1 && i <= 9 && 'text-right', i >= 7 && i <= 9 && 'bg-violet-50 text-violet-700', h === 'Adjust' && ACT_TH)}>{h}</th>)}
             </tr></thead>
             <tbody>
-              {data.rows.length === 0 && <tr><td colSpan={11} className="p-10 text-center text-slate-400">No students in this period</td></tr>}
+              {data.rows.length === 0 && <tr><td colSpan={12} className="p-10 text-center text-slate-400">No students in this period</td></tr>}
               {data.rows.map(r => (
                 <tr key={r.centerId} className={ROW_CLICK} onClick={() => openCenter(r.centerId)} title="Open student-wise ledger">
                   <td className={cn(TD, 'font-medium')}>{r.center}</td>
@@ -97,6 +108,9 @@ export default function LedgerTab() {
                   <td className={cn(TD, 'text-right font-semibold tabular-nums', r.balance > 0 && 'text-red-600')}>{fmt(r.balance)}</td>
                   <DocMoney r={r} />
                   <td className={TD}>{docText(r)}</td>
+                  <td className={cn(TD, ACT_TD)} onClick={e => e.stopPropagation()}>
+                    {r.centerId && <Button size="sm" variant="outline" className="h-8 px-2 text-xs" title={`Adjust a payment of ${r.center}`} onClick={() => setAdjusting({ centerId: String(r.centerId), studentId: '' })}><Scale className="mr-1 h-3.5 w-3.5" />Adjust</Button>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -104,7 +118,7 @@ export default function LedgerTab() {
         ) : (
           <table className="w-full min-w-[1500px] text-sm">
             <thead className="bg-slate-50"><tr>
-              {['Centre', 'Student', 'Enrollment', 'Course', 'Status', 'Total amount', 'Paid', 'Balance', 'Doc charges', 'Doc paid', 'Doc balance', 'Documents', 'Adjust'].map((h, i) => <th key={h} className={cn(TH, i >= 5 && i <= 10 && 'text-right', i >= 8 && i <= 10 && 'bg-violet-50 text-violet-700')}>{h}</th>)}
+              {['Centre', 'Student', 'Enrollment', 'Course', 'Status', 'Total amount', 'Paid', 'Balance', 'Doc charges', 'Doc paid', 'Doc balance', 'Documents', 'Adjust'].map((h, i) => <th key={h} className={cn(TH, i >= 5 && i <= 10 && 'text-right', i >= 8 && i <= 10 && 'bg-violet-50 text-violet-700', h === 'Adjust' && ACT_TH)}>{h}</th>)}
             </tr></thead>
             <tbody>
               {data?.rows.length === 0 && <tr><td colSpan={13} className="p-10 text-center text-slate-400">No students in this period</td></tr>}
@@ -124,7 +138,7 @@ export default function LedgerTab() {
                       </div>
                     ))}
                   </td>
-                  <td className={cn(TD, 'text-center')}>{r.balance > 0 && <Button size="sm" variant="outline" className="h-8 px-2 text-xs" onClick={() => setAdjusting({ centerId: String(r.centerId || ''), studentId: String(r.studentId) })}><Scale className="mr-1 h-3.5 w-3.5" />Adjust</Button>}</td>
+                  <td className={cn(TD, ACT_TD)}>{r.balance > 0 && <Button size="sm" variant="outline" className="h-8 px-2 text-xs" onClick={() => setAdjusting({ centerId: String(r.centerId || ''), studentId: String(r.studentId) })}><Scale className="mr-1 h-3.5 w-3.5" />Adjust</Button>}</td>
                 </tr>
               ))}
             </tbody>
