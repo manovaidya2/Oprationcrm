@@ -5,7 +5,7 @@ import {
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
   CalendarClock, Check, FileSpreadsheet, FileText, Landmark, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck,
+  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck, Banknote,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -38,6 +38,7 @@ const NAV_CONFIG = {
     { to: '/centre-billing', label: 'Centre Billing', icon: FileSpreadsheet },
     { to: '/account-ledger', label: 'Account Ledger', icon: FileSpreadsheet },
     { to: '/payment-desk', label: 'Payment Desk', icon: Landmark },
+    { to: '/bank-reconciliation', label: 'Bank Reconciliation', icon: Banknote },
     { to: '/invoice', label: 'Invoice', icon: FileText },
     { to: '/chat',         label: 'Team Chat',    icon: MessageSquare },
     { to: '/universities', label: 'Universities', icon: University },
@@ -79,6 +80,7 @@ const NAV_CONFIG = {
     { to: '/accountant', label: 'Fee Verification', icon: IndianRupee },
     { to: '/admissions-sent', label: 'Admissions Sent to University', icon: Send },
     { to: '/payment-record', label: 'Verified & Rejected Payments', icon: BadgeCheck },
+    { to: '/bank-reconciliation', label: 'Bank Reconciliation', icon: Banknote },
     { to: '/students',   label: 'Students',         icon: GraduationCap },
     { to: '/centers',    label: 'Centers',          icon: Building2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },

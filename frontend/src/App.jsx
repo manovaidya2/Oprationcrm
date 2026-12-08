@@ -13,6 +13,8 @@ const CounselorPage        = lazy(() => import('@/pages/CounselorPage'));
 const AccountantPage       = lazy(() => import('@/pages/AccountantPage'));
 const AdmissionsSentPage   = lazy(() => import('@/pages/AdmissionsSentPage'));
 const PaymentRecordPage    = lazy(() => import('@/pages/PaymentRecordPage'));
+const BankReconciliationPage = lazy(() => import('@/pages/BankReconciliationPage'));
+const BankAccountPage      = lazy(() => import('@/pages/BankAccountPage'));
 const UniversityPage       = lazy(() => import('@/pages/UniversityPage'));
 const UniversityManagePage = lazy(() => import('@/pages/UniversityManagePage'));
 const DispatchPage         = lazy(() => import('@/pages/DispatchPage'));
@@ -67,7 +69,7 @@ const ROLE_HOME = {
 // Routes each role can access
 const ROLE_ALLOWED = {
   Center:     ['/center', '/students/', '/help'],
-  Accountant: ['/admission-timeline', '/accountant', '/admissions-sent', '/payment-record', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
+  Accountant: ['/admission-timeline', '/accountant', '/admissions-sent', '/payment-record', '/bank-reconciliation', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
   Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
@@ -117,6 +119,8 @@ export default function App() {
           {/* the accountant's record: admissions sent / sent back, payments verified / rejected — by day */}
           <Route path="admissions-sent"     element={<W><AdmissionsSentPage /></W>} />
           <Route path="payment-record"      element={<W><PaymentRecordPage /></W>} />
+          <Route path="bank-reconciliation" element={<W><BankReconciliationPage /></W>} />
+          <Route path="bank-reconciliation/:accountId" element={<W><BankAccountPage /></W>} />
           {/* University portal (for University role) */}
           <Route path="university"          element={<W><UniversityPage /></W>} />
           {/* University management (Admin only) */}

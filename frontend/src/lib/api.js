@@ -327,6 +327,14 @@ export const chatApi = {
 };
 
 
+// Bank Reconciliation: the banks with their totals, and one bank's payments (tab = 'verified' | 'pending')
+export const bankRecApi = {
+  accounts: (params = {}) => request(`/bank-reconciliation/accounts?${new URLSearchParams(params)}`),
+  payments: (params = {}) => request(`/bank-reconciliation/payments?${new URLSearchParams(params)}`),
+  // verify one waiting payment ({ kind: 'Fee' | 'Document', parentId, txId }) — the same record the other pages use
+  verify:   (body)        => request('/bank-reconciliation/verify', { method: 'POST', body: JSON.stringify(body) }),
+};
+
 export const accountantQueueApi = {
   history:       (params = {}) => request(`/accountant/history?${new URLSearchParams(params)}`),
   studentsQueue: (queue, params = {}) => request(`/accountant/students-queue?${new URLSearchParams({ queue, ...params })}`),

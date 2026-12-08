@@ -29,6 +29,7 @@ const PAGE_CODE = {
   '/accountant': () => import('@/pages/AccountantPage'),
   '/admissions-sent': () => import('@/pages/AdmissionsSentPage'),
   '/payment-record': () => import('@/pages/PaymentRecordPage'),
+  '/bank-reconciliation': () => Promise.all([import('@/pages/BankReconciliationPage'), import('@/pages/BankAccountPage')]),
   '/university': () => import('@/pages/UniversityPage'),
   '/payment-coordinator': () => import('@/pages/PaymentCoordinatorPage'),
   '/payment-due-timeline': () => import('@/pages/OldPaymentTimelinePage'),
