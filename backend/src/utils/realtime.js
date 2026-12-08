@@ -12,7 +12,7 @@ let io = null;
 // which pages show what: the topic of a changed API path, and the roles whose pages listen for it
 const TOPICS = [
   // a payment query raised / updated / closed, or a centre bill made on Centre Billing
-  { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries') || /^\/api\/centre-billing\/[^/]+\/bills$/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor'] },
+  { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries') || /^\/api\/centre-billing\/[^/]+\/bills$/.test(p), roles: ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'] },
   { topic: 'payments', test: p => /^\/api\/(payments|payment-installments|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
   // an admission changed: submitted, approved, changes requested, edited… (centre panel, counselor pages)
   { topic: 'students', test: p => /^\/api\/(students|admission-cancel-list|admission-university-cancel)(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant', 'University'] },

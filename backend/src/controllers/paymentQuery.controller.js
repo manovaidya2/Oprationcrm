@@ -47,9 +47,11 @@ async function centreBillFor(billId, centerId) {
   return bill;
 }
 
-// which queries a login sees: Admin all; a Viewer Counselor its centres'; a counselor its own and its centres'
+// which queries a login sees: Admin all; an Accountant the centre queries (Centre Billing) of every centre; a Viewer
+// Counselor its centres'; a counselor its own and its centres'
 async function scopeFilter(user) {   // (also used for the sidebar badge)
   if (user.role === 'Admin') return {};
+  if (user.role === 'Accountant') return { kind: 'centre' };
   const centres = await myCentres(user);
   if (user.role === 'ViewerCounselor') return { center: { $in: centres } };
   return { $or: [{ raisedBy: user._id }, { center: { $in: centres } }] };
@@ -225,7 +227,7 @@ async function createCentreQuery(req, res) {
   if (!isId(req.body.centreBillId)) throw fail(400, 'Bill not found');
   const bill = await CentreBill.findById(req.body.centreBillId);
   if (!bill) throw fail(400, 'Bill not found');
-  if (req.user.role !== 'Admin' && !(await myCentres(req.user)).includes(String(bill.center))) throw fail(403, 'This centre is not one of yours');
+  if (!['Admin', 'Accountant'].includes(req.user.role) && !(await myCentres(req.user)).includes(String(bill.center))) throw fail(403, 'This centre is not one of yours');
   const centre = await Center.findById(bill.center).select('name city').lean();
   if (!centre) throw fail(400, 'The centre is not found');
   const open = await PaymentQuery.findOne({ center: centre._id, kind: 'centre', status: 'Open' }).select('_id').lean();
@@ -253,6 +255,7 @@ async function createCentreQuery(req, res) {
 // Timeline attached or without one. { centreBillId, message } — a query about a centre, with a centre bill.
 exports.create = asyncHandler(async (req, res) => {
   if (req.body.centreBillId) return createCentreQuery(req, res);
+  if (req.user.role === 'Accountant') throw fail(403, 'Raise the query from Centre Billing, with a centre bill');
   if (!isId(req.body.studentId)) throw fail(400, 'Choose the student');
   const student = await Student.findById(req.body.studentId).select('name enrollmentNumber courseName courseYear center counselor').populate('center', 'name');
   await assertStudentInScope(req.user, student);

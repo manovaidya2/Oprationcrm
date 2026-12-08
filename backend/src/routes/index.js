@@ -270,12 +270,12 @@ router.post ('/marksheet-record/request',    protect, requireRole('Admin','Inven
 router.post ('/marksheet-requests',          protect, requireRole('Admin','Counselor'), marksheetReqC.create);
 
 // ── Payment queries: counselor -> the centre's Viewer Counselors (course fee not in) ──
-router.get  ('/payment-queries',            protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.list);
-router.post ('/payment-queries',            protect, requireRole('Admin','Counselor'), payQueryC.create);
-router.post ('/payment-queries/:id/updates', protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.addUpdate);
-router.post ('/payment-queries/:id/close',  protect, requireRole('Admin','Counselor','ViewerCounselor'), payQueryC.close);
-router.post ('/payment-queries/:id/bill',   protect, requireRole('Admin','Counselor'), payQueryC.attachBill);
-router.post ('/payment-queries/:id/requery', protect, requireRole('Admin','Counselor'), payQueryC.requery);
+router.get  ('/payment-queries',            protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), payQueryC.list);
+router.post ('/payment-queries',            protect, requireRole('Admin','Accountant','Counselor'), payQueryC.create);
+router.post ('/payment-queries/:id/updates', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), payQueryC.addUpdate);
+router.post ('/payment-queries/:id/close',  protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), payQueryC.close);
+router.post ('/payment-queries/:id/bill',   protect, requireRole('Admin','Accountant','Counselor'), payQueryC.attachBill);
+router.post ('/payment-queries/:id/requery', protect, requireRole('Admin','Accountant','Counselor'), payQueryC.requery);
 router.post ('/payment-queries/:id/eta',     protect, requireRole('Admin','ViewerCounselor'), payQueryC.setEta);   // the Viewer Counselor's expected settle date   // ask again: the Viewer Counselor's Re-query tab
 // a student's billing from the Admission Timeline: what is due, bills (sent with payment queries)
 router.get  ('/student-billing/:studentId',       protect, requireRole('Admin','Counselor'), studentBillC.statement);
@@ -283,8 +283,8 @@ router.post ('/student-billing/:studentId/bills', protect, requireRole('Admin','
 router.get  ('/student-bills/:id',                protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), studentBillC.getBill);
 // Centre Billing: a bill to a centre for many of its students (sent with a centre payment query)
 router.get  ('/centre-billing/:centerId/bills',   protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), centreBillC.list);
-router.post ('/centre-billing/:centerId/preview', protect, requireRole('Admin','Counselor'), centreBillC.preview);
-router.post ('/centre-billing/:centerId/bills',   protect, requireRole('Admin','Counselor'), centreBillC.createBill);
+router.post ('/centre-billing/:centerId/preview', protect, requireRole('Admin','Accountant','Counselor'), centreBillC.preview);
+router.post ('/centre-billing/:centerId/bills',   protect, requireRole('Admin','Accountant','Counselor'), centreBillC.createBill);
 router.get  ('/centre-bills/:id',                 protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), centreBillC.getBill);
 
 // what is open on each work page of this login (sidebar badges)

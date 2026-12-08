@@ -231,7 +231,7 @@ function CenterBilling() {
   );
   const canSettle = ['Admin', 'Accountant'].includes(user?.role);
   // a bill to the centre for the ticked students (or all shown), sent to its Viewer Counselor with a payment query
-  const canBill = ['Admin', 'Counselor'].includes(user?.role);
+  const canBill = ['Admin', 'Accountant', 'Counselor'].includes(user?.role);
   const [selected, setSelected] = useState(() => new Set());
   const [billFor, setBillFor] = useState(null);         // { ids, period } while the Generate bill dialog is open
   const [billsState, setBillsState] = useState(null);   // the centre's bills and open query (from the panel)
@@ -673,7 +673,7 @@ function CenterBilling() {
         )}
       </div>
 
-      <CentreBillsPanel centerId={centerId} canBill={canBill} showQueriesLink={['Admin', 'Counselor', 'ViewerCounselor'].includes(user?.role)}
+      <CentreBillsPanel centerId={centerId} canBill={canBill} showQueriesLink={['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'].includes(user?.role)}
         reloadKey={billsKey} onState={setBillsState} />
 
       <div className="rounded-xl border bg-white p-4 shadow-sm">

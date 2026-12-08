@@ -11,7 +11,7 @@ const FROM_UNIVERSITY = ['With_Inventory', 'Sent_To_University', 'University_Dis
 exports.counts = asyncHandler(async (req, res) => {
   const role = req.user.role;
   const jobs = {};
-  if (['Admin', 'Counselor', 'ViewerCounselor'].includes(role)) {
+  if (['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'].includes(role)) {
     jobs['/payment-queries'] = (async () => PaymentQuery.countDocuments({ ...(await scopeFilter(req.user)), status: 'Open' }))();
   }
   if (['Admin', 'Inventory'].includes(role)) {

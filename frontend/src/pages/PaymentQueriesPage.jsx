@@ -398,7 +398,9 @@ export default function PaymentQueriesPage() {
           <p className="text-sm text-slate-500">
             {isViewer
               ? 'Fee not received — talk to the centre, write what happened, and close the query once the fee is confirmed. Re-query: the counselor asked again — do these first.'
-              : 'Fee queries (one student, or a whole centre with a centre bill) sent to the Viewer Counselors of your centres.'}
+              : user?.role === 'Accountant'
+                ? 'Centre fee queries (with a centre bill from Centre Billing) sent to the Viewer Counselors.'
+                : 'Fee queries (one student, or a whole centre with a centre bill) sent to the Viewer Counselors of your centres.'}
           </p>
         </div>
         <div role="tablist" aria-label="Status" className="inline-flex rounded-xl bg-slate-100 p-1">
@@ -452,7 +454,7 @@ export default function PaymentQueriesPage() {
           <div className={showDetail ? '' : 'hidden lg:block'}>
             {selected ? (
               <Detail key={selected._id} x={selected} me={me} isViewer={isViewer}
-                canRequery={['Admin', 'Counselor'].includes(user?.role)}
+                canRequery={['Admin', 'Accountant', 'Counselor'].includes(user?.role)}
                 canSetEta={['Admin', 'ViewerCounselor'].includes(user?.role)} onEtaSaved={load} onRequeried={() => { setTabChosen(true); setSelectedId(selected._id); if (status === 'Requery') load(); else { setLoading(true); setStatus('Requery'); } }}
                 draft={drafts[selected._id] || ''} setDraft={v => setDrafts(d => ({ ...d, [selected._id]: v }))}
                 busy={busy} onSend={send} onBack={() => setShowDetail(false)}

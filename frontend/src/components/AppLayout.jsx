@@ -80,6 +80,7 @@ const NAV_CONFIG = {
   Accountant: [
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },
     { to: '/accountant', label: 'Fee Verification', icon: IndianRupee },
+    { to: '/payment-queries', label: 'Payment Queries', icon: MessageSquareWarning },
     { to: '/admissions-sent', label: 'Admissions Sent to University', icon: Send },
     { to: '/payment-record', label: 'Verified & Rejected Payments', icon: BadgeCheck },
     { to: '/bank-reconciliation', label: 'Bank Reconciliation', icon: Banknote },
