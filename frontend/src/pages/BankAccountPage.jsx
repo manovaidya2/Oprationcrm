@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
-import { Loader2, Landmark, Smartphone, CircleHelp, CheckCircle2, Clock, Search, X, Download, ArrowLeft, CalendarDays, BadgeCheck } from 'lucide-react';
+import { Loader2, Landmark, Smartphone, CircleHelp, CheckCircle2, Clock, Search, X, Download, ArrowLeft, CalendarDays, BadgeCheck, Wallet, Scale, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,7 +12,7 @@ import { BankDateRange } from '@/components/BankDateRange';
 import { BankStatementButton } from '@/components/BankStatementButton';
 import { usePagedFetch } from '@/lib/usePagedFetch';
 import { useLiveRefresh } from '@/lib/realtime';
-import { bankRecApi, MEDIA } from '@/lib/api';
+import { bankRecApi, expenseApi, MEDIA } from '@/lib/api';
 import { fmtMoney, fmtDay, fmtDayTime, rangeText, dateParams } from '@/lib/bankRec';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 // verified (the one verified last on top) and paid but not verified yet (the newest on top).
 const KIND_TONE = { Fee: 'bg-sky-50 text-sky-800 border-sky-200', Document: 'bg-violet-50 text-violet-800 border-violet-200', 'Centre advance': 'bg-teal-50 text-teal-800 border-teal-200' };
 const PAGE = 25;
+const todayIst = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 // who has a waiting payment now (the "Paid, not verified" tab)
 const WITH = {
   Accountant: { chip: 'With Accountant', row: 'Waiting with Accountant', tone: 'text-amber-700' },
@@ -112,7 +113,8 @@ export default function BankAccountPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const from = params.get('from') || '', to = params.get('to') || '';
-  const tab = params.get('tab') === 'pending' ? 'pending' : 'verified';
+  const isBank = accountId !== 'none';   // "No bank chosen" has no balance and no expenses
+  const tab = params.get('tab') === 'pending' ? 'pending' : params.get('tab') === 'expenses' && isBank ? 'expenses' : 'verified';
   const [bank, setBank] = useState(null);
   const [error, setError] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -120,6 +122,9 @@ export default function BankAccountPage() {
   const [toVerify, setToVerify] = useState(null);   // the payment being verified (confirm box)
   const [withF, setWithF] = useState('');            // Paid, not verified: one group only ('' = all)
   const [verifying, setVerifying] = useState(false);
+  const [balance, setBalance] = useState(null);      // opening + received − withdrawn − expenses = balance (the Bank Book's numbers)
+  const [expenses, setExpenses] = useState(null);    // { key, data } — this bank's expenses (the Expenses page)
+  const [tick, setTick] = useState(0);
 
   const loadBank = useCallback(() => {
     bankRecApi.accounts(dateParams(from, to))
@@ -131,12 +136,23 @@ export default function BankAccountPage() {
       .catch(e => setError(e.message || 'Could not load the bank'));
   }, [accountId, from, to]);
   useEffect(() => { loadBank(); }, [loadBank]);
+  const today = todayIst();
+  useEffect(() => {
+    if (!isBank) return undefined;
+    let gone = false;
+    bankRecApi.balance({ accountId, ...dateParams(from, to) }).then(d => { if (!gone) setBalance(d.rows?.[0] || { opening: 0, received: 0, withdrawn: 0, expenses: 0, balance: 0, asOn: d.asOn }); }).catch(() => {});
+    expenseApi.list({ accountId, from: from || '2000-01-01', to: to || today })
+      .then(d => { if (!gone) setExpenses({ key: `${accountId}|${from}|${to}`, data: d }); })
+      .catch(e => { if (!gone) toast.error(e.message || 'Could not load the expenses'); });
+    return () => { gone = true; };
+  }, [isBank, accountId, from, to, today, tick]);
+  const expData = expenses?.key === `${accountId}|${from}|${to}` ? expenses.data : null;
 
   const list = usePagedFetch(
     useCallback((page, limit) => bankRecApi.payments({ accountId, tab, page, limit, ...dateParams(from, to), ...(search ? { search } : {}), ...(tab === 'pending' && withF ? { with: withF } : {}) }), [accountId, tab, from, to, search, withF]),
-    { limit: PAGE, deps: [accountId, tab, from, to, search, withF] }
+    { limit: PAGE, enabled: tab !== 'expenses', deps: [accountId, tab, from, to, search, withF] }
   );
-  useLiveRefresh(['payments', 'students', 'documents'], () => { loadBank(); list.reload(); });
+  useLiveRefresh(['payments', 'students', 'documents'], () => { loadBank(); list.reload(); setTick(t => t + 1); });
 
   // verify one waiting payment: the same record the Fee Payments tab / the document's tab use, so it leaves them too
   const verifyNow = async () => {
@@ -146,13 +162,13 @@ export default function BankAccountPage() {
       const out = await bankRecApi.verify({ kind: r.kind, parentId: r.parentId, txId: r.txId });
       toast.success(`${fmtMoney(r.amount)} verified${r.student ? ` — ${r.student.name}` : ''}`, { description: out.advanced ? 'All payments of this document are verified: it went on to Dispatch.' : 'It is verified everywhere (Fee Payments, the student, the centre).' });
       setToVerify(null);
-      loadBank(); list.reload();
+      loadBank(); list.reload(); setTick(t => t + 1);
     } catch (e) { toast.error(e.message || 'Could not verify'); }
     finally { setVerifying(false); }
   };
 
-  const setTab = v => setParams({ ...dateParams(from, to), ...(v === 'pending' ? { tab: 'pending' } : {}) }, { replace: true });
-  const setDates = (f, t) => setParams({ ...dateParams(f, t), ...(tab === 'pending' ? { tab } : {}) }, { replace: true });
+  const setTab = v => setParams({ ...dateParams(from, to), ...(v !== 'verified' ? { tab: v } : {}) }, { replace: true });
+  const setDates = (f, t) => setParams({ ...dateParams(f, t), ...(tab !== 'verified' ? { tab } : {}) }, { replace: true });
   const back = `/bank-reconciliation${from || to ? `?${new URLSearchParams(dateParams(from, to))}` : ''}`;
   const Icon = bank?.noAccount ? CircleHelp : bank?.mode === 'UPI' ? Smartphone : Landmark;
   const when = rangeText(from, to);
@@ -187,6 +203,42 @@ export default function BankAccountPage() {
           </div>
 
           {/* what this bank received: verified, paid but not verified, and the two together */}
+          {isBank && balance ? (
+            <div className="space-y-2" aria-label={`Totals of ${bank.label}`}>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-800"><CheckCircle2 className="h-3.5 w-3.5"/>Received (verified)</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums text-emerald-900">{fmtMoney(bank.verified.amount)}</div>
+                  <div className="text-xs tabular-nums text-emerald-700">{bank.verified.count} payment{bank.verified.count === 1 ? '' : 's'}</div>
+                </div>
+                <div className={cn('rounded-xl border px-4 py-3', bank.pending.count ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white')}>
+                  <div className={cn('flex items-center gap-1.5 text-xs font-medium', bank.pending.count ? 'text-amber-800' : 'text-slate-500')}><Clock className="h-3.5 w-3.5"/>Paid, not verified</div>
+                  <div className={cn('mt-1 text-2xl font-bold tabular-nums', bank.pending.count ? 'text-amber-900' : 'text-slate-500')}>{fmtMoney(bank.pending.amount)}</div>
+                  <div className={cn('text-xs tabular-nums', bank.pending.count ? 'text-amber-700' : 'text-slate-400')}>{bank.pending.count} payment{bank.pending.count === 1 ? '' : 's'} · not in the balance yet</div>
+                </div>
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-red-800"><Wallet className="h-3.5 w-3.5"/>Expenses</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums text-red-900">{fmtMoney(balance.expenses)}</div>
+                  <div className="text-xs tabular-nums text-red-700">{expData ? `${expData.totals.count} expense${expData.totals.count === 1 ? '' : 's'}` : '…'}{balance.withdrawn ? ` · withdrawn ${fmtMoney(balance.withdrawn)}` : ''}</div>
+                </div>
+                <div className="rounded-xl border-2 border-indigo-300 bg-indigo-50 px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-800"><Scale className="h-3.5 w-3.5"/>Balance should be</div>
+                  <div className={cn('mt-1 text-2xl font-bold tabular-nums', balance.balance < 0 ? 'text-red-700' : 'text-indigo-900')}>{fmtMoney(balance.balance)}</div>
+                  <div className="text-xs text-indigo-700">on {fmtDay(`${to || today}T00:00:00+05:30`)}</div>
+                </div>
+              </div>
+              <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                <b className="text-slate-700">How it adds up{from || to ? ` (${when})` : ''}:</b>{' '}
+                {balance.opening ? <>{from ? 'Balance at the start' : 'Opening balance'} <b className="tabular-nums">{fmtMoney(balance.opening)}</b> + </> : ''}
+                received (verified) <b className="tabular-nums text-emerald-700">{fmtMoney(balance.received)}</b>
+                {balance.withdrawn ? <> − withdrawn <b className="tabular-nums text-red-700">{fmtMoney(balance.withdrawn)}</b></> : ''}
+                {' '}− expenses <b className="tabular-nums text-red-700">{fmtMoney(balance.expenses)}</b>
+                {' '}= <b className="tabular-nums text-indigo-800">{fmtMoney(balance.balance)}</b>
+                {!balance.hasOpening && <span className="text-slate-400"> · no opening balance entered (Payment Desk → Bank Book)</span>}
+                {bank.pending.amount > 0 && <span className="text-slate-500"> · {fmtMoney(bank.pending.amount)} more once the waiting payments are verified</span>}
+              </p>
+            </div>
+          ) : (
           <div className="grid gap-3 sm:grid-cols-3" aria-label={`Totals of ${bank.label}`}>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
               <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-800"><CheckCircle2 className="h-3.5 w-3.5"/>Verified</div>
@@ -204,6 +256,7 @@ export default function BankAccountPage() {
               <div className="text-xs tabular-nums text-slate-500">{bank.verified.count + bank.pending.count} payments · {when}</div>
             </div>
           </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="flex items-center gap-1.5 text-sm text-slate-600"><CalendarDays className="h-4 w-4 text-slate-400"/>Payment dates: {when}</p>
@@ -222,7 +275,51 @@ export default function BankAccountPage() {
             <PanelTabsList label="Payments in this bank" tabs={[
               { val: 'verified', label: `Verified payments · ${fmtMoney(bank.verified.amount)}`, icon: CheckCircle2, count: bank.verified.count, dot: 'bg-emerald-500' },
               { val: 'pending', label: `Paid, not verified · ${fmtMoney(bank.pending.amount)}`, icon: Clock, count: bank.pending.count, dot: 'bg-amber-500' },
+              ...(isBank ? [{ val: 'expenses', label: `Expenses · ${fmtMoney(expData?.totals.amount)}`, icon: Wallet, count: expData?.totals.count || 0, dot: 'bg-red-500' }] : []),
             ]}/>
+            {isBank && (
+              <TabsContent value="expenses" className="mt-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">{expData ? `${expData.totals.count} expense${expData.totals.count === 1 ? '' : 's'} paid from ${bank.label} · ${fmtMoney(expData.totals.amount)} · ${when} · newest first` : 'Loading…'}</p>
+                  <Link to="/expenses" className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-700 hover:underline">Add or edit on the Expenses page<ExternalLink className="h-3.5 w-3.5"/></Link>
+                </div>
+                {!expData ? (
+                  <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground"/></div>
+                ) : expData.rows.length === 0 ? (
+                  <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">No expense paid from this bank — {when}</div>
+                ) : (
+                  <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                    <table className="w-full min-w-[760px] text-sm">
+                      <thead>
+                        <tr>
+                          {['#', 'Date', 'Expense head', 'Paid to', 'Note', 'Added by'].map(h => <th key={h} className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-600 whitespace-nowrap">{h}</th>)}
+                          <th className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-right text-xs font-semibold text-slate-600">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {expData.rows.map((x, i) => (
+                          <tr key={x._id} className="hover:bg-slate-50/70">
+                            <td className="border-b border-slate-100 px-3 py-2.5 tabular-nums text-slate-400">{i + 1}</td>
+                            <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2.5 tabular-nums">{fmtDay(`${x.day}T00:00:00+05:30`)}</td>
+                            <td className="border-b border-slate-100 px-3 py-2.5 font-medium text-slate-900">{x.head}</td>
+                            <td className="border-b border-slate-100 px-3 py-2.5 text-slate-700">{x.paidTo}</td>
+                            <td className="max-w-[240px] border-b border-slate-100 px-3 py-2.5 text-xs text-slate-600">{x.note}</td>
+                            <td className="border-b border-slate-100 px-3 py-2.5 text-xs text-slate-500">{x.createdBy}</td>
+                            <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2.5 text-right font-semibold tabular-nums text-red-700">{fmtMoney(x.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-50 font-semibold">
+                          <td colSpan={6} className="px-3 py-2.5">Total</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-red-800">{fmtMoney(expData.totals.amount)}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </TabsContent>
+            )}
             {['verified', 'pending'].map(t => (
               <TabsContent key={t} value={t} className="mt-3 space-y-2">
                 {t === 'pending' && list.meta?.groups && (

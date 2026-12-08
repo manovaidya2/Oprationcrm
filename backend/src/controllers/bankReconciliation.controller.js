@@ -293,3 +293,23 @@ exports.verify = asyncHandler(async (req, res) => {
 
   throw bad('This kind of payment cannot be verified here');
 });
+
+// ── Balance (the Bank Book's way, so both pages agree) ───────
+// GET /bank-reconciliation/balance?accountId=&from=&to=   (no dates = all dates up to today)
+// For each bank: the balance on the first day (an opening entered on the Payment Desk, else what came before),
+// + verified money received − withdrawals − expenses (the Expenses page) = the balance it should have.
+exports.balance = asyncHandler(async (req, res) => {
+  const { buildBankBook } = require('./accountsMoney.controller')._internals;
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const from = req.query.from || '2000-01-01';
+  const to = req.query.to || today;
+  for (const [v, label] of [[from, 'From'], [to, 'To']]) if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw bad(`${label} must be a date`);
+  const accountId = String(req.query.accountId || '');
+  if (accountId && !mongoose.isValidObjectId(accountId)) throw bad('Choose a bank');
+  const book = await buildBankBook({ from, to, ...(accountId ? { accountId } : {}) });
+  const rows = book.rows.filter(r => r.key !== 'cash').map(r => ({
+    accountId: r.key, label: r.label, hasOpening: r.hasOpening, openingAsOn: r.openingAsOn,
+    opening: r.opening, received: r.collection, withdrawn: r.withdrawn, expenses: r.expenses, balance: r.balance,
+  }));
+  res.json({ from: req.query.from || '', to: req.query.to || '', asOn: to, rows });
+});

@@ -1,5 +1,5 @@
 // Shared bits of the Bank Reconciliation pages (the list of banks, and one bank's page)
-export const fmtMoney = n => `₹${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+export const fmtMoney = n => { const v = Number(n) || 0; return `${v < 0 ? '−' : ''}₹${Math.abs(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`; };
 export const fmtDay = d => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 export const fmtDayTime = d => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const last4 = s => (s ? `••${String(s).slice(-4)}` : '');

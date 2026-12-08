@@ -333,6 +333,8 @@ export const bankRecApi = {
   payments: (params = {}) => request(`/bank-reconciliation/payments?${new URLSearchParams(params)}`),
   // verify one waiting payment ({ kind: 'Fee' | 'Document', parentId, txId }) — the same record the other pages use
   verify:   (body)        => request('/bank-reconciliation/verify', { method: 'POST', body: JSON.stringify(body) }),
+  // opening + received − withdrawn − expenses = the balance a bank should have (the Bank Book's numbers)
+  balance:  (params = {}) => request(`/bank-reconciliation/balance?${new URLSearchParams(params)}`),
 };
 
 export const accountantQueueApi = {

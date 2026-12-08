@@ -304,6 +304,7 @@ router.get   ('/accountant/payment-record',  protect, requireRole('Admin','Accou
 router.get   ('/bank-reconciliation/accounts', protect, requireRole('Admin','Accountant'), bankRecC.accounts);
 router.get   ('/bank-reconciliation/payments', protect, requireRole('Admin','Accountant'), bankRecC.payments);
 router.post  ('/bank-reconciliation/verify',   protect, requireRole('Admin','Accountant'), bankRecC.verify);
+router.get   ('/bank-reconciliation/balance',  protect, requireRole('Admin','Accountant'), bankRecC.balance);
 // Expenses page: money paid out, entered by hand (Admin and Accountant only)
 router.get   ('/expenses/meta', protect, requireRole('Admin','Accountant'), expenseC.meta);
 // the expense heads, made by the accountant (not a list in the code)
