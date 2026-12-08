@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { PagerBar } from '@/components/PagerBar';
 import { deskApi, MEDIA } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Field, DownloadBtn, Pill, ScreenshotField, Spinner, Stat } from './shared';
@@ -178,8 +179,11 @@ function History({ centerId, name, version, onAdd, onChanged }) {
   );
 }
 
+const PER_PAGE = 20;
+
 export default function AdvanceTab() {
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
   const dq = useDebounced(q, 300);
   const [panel, setPanel] = useState({ id: '', open: false });   // centre whose history is in the side panel
   const [version, setVersion] = useState(0);                      // bumped when an advance is added, to re-read the panel
@@ -188,6 +192,10 @@ export default function AdvanceTab() {
   const { data, loading, reload } = useDeskData(() => deskApi.advanceSummary({ search: dq }), [dq]);
   const centres = useMemo(() => data?.centres || [], [data]);
   const picked = centres.find(c => String(c.centerId) === panel.id);
+  // the whole list comes at once (highest balance first); the table shows one page of it, the totals and CSV all of it
+  const pages = Math.max(1, Math.ceil(centres.length / PER_PAGE));
+  const at = Math.min(page, pages);
+  const shown = centres.slice((at - 1) * PER_PAGE, at * PER_PAGE);
 
   return (
     <div className="space-y-4">
@@ -211,7 +219,7 @@ export default function AdvanceTab() {
         )}
         <div className="relative max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input className="pl-9" placeholder="Search centre…" value={q} onChange={e => setQ(e.target.value)} />
+          <Input className="pl-9" placeholder="Search centre…" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} />
         </div>
       </CardContent></Card>
 
@@ -223,7 +231,7 @@ export default function AdvanceTab() {
           <tbody>
             {loading && !data && <tr><td colSpan={6}><Spinner /></td></tr>}
             {data && centres.length === 0 && <tr><td colSpan={6} className="p-10 text-center text-slate-400">No centres found</td></tr>}
-            {centres.map(c => (
+            {shown.map(c => (
               <tr key={c.centerId} className={cn(ROW, 'cursor-pointer', panel.open && panel.id === String(c.centerId) && 'bg-indigo-50/60')} onClick={() => showHistory(c.centerId)} title={`History of ${c.name}`}>
                 <td className={TD}><div className="font-medium">{c.name}</div><div className="text-xs text-slate-500">{c.city}</div></td>
                 <td className={cn(TD, 'text-right tabular-nums text-emerald-700')}>{fmt(c.deposited)}</td>
@@ -242,6 +250,7 @@ export default function AdvanceTab() {
           </tbody>
         </table>
       </div>
+      <PagerBar page={at} pages={pages} total={centres.length} onPage={setPage} />
 
       <Sheet open={panel.open} onOpenChange={o => setPanel(p => ({ ...p, open: o }))}>
         <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
