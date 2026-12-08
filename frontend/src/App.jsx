@@ -65,7 +65,7 @@ const ROLE_HOME = {
 // Routes each role can access
 const ROLE_ALLOWED = {
   Center:     ['/center', '/students/', '/help'],
-  Accountant: ['/admission-timeline', '/accountant','/students', '/students/', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
+  Accountant: ['/admission-timeline', '/accountant','/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-desk', '/chat'],
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
   Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],

@@ -215,7 +215,7 @@ function CenterStudentsModal({ center, onClose }) {
 }
 
 // ── Center detail card expand ────────────────────────────────
-function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false, viewerCounselor, showMarker = true, loginUsers = [], selectedForExport = false, onToggleExport, onEdit, onDelete, onCreateLogin, onResetLogin, onAssignCounselor, onViewStudents, onRefresh }) {
+function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false, viewerCounselor, showMarker = true, showLogins = true, loginUsers = [], selectedForExport = false, onToggleExport, onEdit, onDelete, onCreateLogin, onResetLogin, onAssignCounselor, onViewStudents, onRefresh }) {
   const [expanded,    setExpanded]    = useState(false);
   const [uploadOpen,  setUploadOpen]  = useState(false);
   const [uploadName,  setUploadName]  = useState('');
@@ -562,7 +562,7 @@ function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false
               </div>
             </div>
 
-            <div className="border rounded-lg p-3">
+            {showLogins && <div className="border rounded-lg p-3">
               <div className="flex items-center justify-between mb-2">
                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1">
                   <Key className="h-3.5 w-3.5"/> Center Logins ({loginUsers.length})
@@ -596,7 +596,7 @@ function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Verification Documents — always shown */}
             <div className="border rounded-lg p-3">
@@ -817,11 +817,14 @@ function CenterCard({ center, isAdmin, isViewer = false, canViewerManage = false
 // ── Main Page ─────────────────────────────────────────────────
 export default function CentersPage() {
   const { user } = useAuth();
-  const isAdmin = user?.role === 'Admin';
+  // the Accountant manages centres exactly like Admin here: add, edit, delete, counselors, viewer, marker, logins, access lists
+  const isAdmin = ['Admin', 'Accountant'].includes(user?.role);
   // Admission Marker sees centres read-only (no assign / edit / login / university / payment-account actions)
   const isViewer = ['ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
   const canViewerManage = user?.role === 'ViewerCounselor';
-  const canCreateCenters = ['Admin', 'Counselor', 'ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
+  // only these roles may list the centre logins (/auth/users); the others don't see the logins box at all
+  const canSeeLogins = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'].includes(user?.role);
+  const canCreateCenters = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor', 'AdmissionMarker'].includes(user?.role);
   // an Admission Marker who adds a centre may name a counselor for it (the main counselor gets every centre anyway)
   const choosesCounselor = user?.role === 'AdmissionMarker';
   const [pickedCounselorId, setPickedCounselorId] = useState('');
@@ -876,7 +879,7 @@ export default function CentersPage() {
       const [c, co, users, viewers, markerUsers, groups] = await Promise.all([
         centersApi.getAll(),
         counselorsApi.getAll(),
-        authApi.listUsers('Center').catch(()=>[]),
+        canSeeLogins ? authApi.listUsers('Center').catch(()=>[]) : Promise.resolve([]),
         isAdmin ? authApi.listUsers('ViewerCounselor').catch(()=>[]) : Promise.resolve([]),
         isAdmin ? authApi.listUsers('AdmissionMarker').catch(()=>[]) : Promise.resolve([]),
         isAdmin ? teamGroupsApi.list().catch(()=>[]) : Promise.resolve([]),
@@ -884,7 +887,7 @@ export default function CentersPage() {
       setCenters(c); setCounselors(co); setCenterUsers(users); setViewerCounselors(viewers);
       setMarkers(markerUsers.filter(m => m.isActive !== false)); setTeamGroups(groups);
     } catch { toast.error('Failed to load'); } finally { setLoading(false); }
-  }, [isAdmin]);
+  }, [isAdmin, canSeeLogins]);
   useEffect(() => { load(); }, [load]);
 
   function openAdd() {
@@ -1235,7 +1238,7 @@ export default function CentersPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold">Centers ({centerQuery ? `${filteredCenters.length}/${centers.length}` : centers.length})</h1>
-          <p className="text-sm text-muted-foreground">Manage admission centers and their details</p>
+          <p className="text-sm text-muted-foreground">{isViewer && !canViewerManage ? 'View admission centers and their details' : 'Manage admission centers and their details'}</p>
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => setExportOpen(true)} disabled={centers.length === 0}>
@@ -1315,6 +1318,7 @@ export default function CentersPage() {
             <CenterCard key={c._id} center={c} isAdmin={isAdmin} isViewer={isViewer} canViewerManage={canViewerManage}
               viewerCounselor={getViewerCounselorForCenter(c._id)}
               showMarker={user?.role !== 'AdmissionMarker'}
+              showLogins={canSeeLogins}
               loginUsers={centerUsers.filter(u => String(u.centerId?._id || u.centerId) === String(c._id))}
               selectedForExport={selectedCenters.has(c._id)}
               onToggleExport={toggleCenterSelection}

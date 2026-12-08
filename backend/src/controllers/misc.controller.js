@@ -25,7 +25,8 @@ async function activeCounselorIds() {
 }
 
 async function assertCenterAccess(req, centerId) {
-  if (req.user.role === 'Admin') return;
+  // the Accountant manages every centre like Admin (add, edit, delete, counselors, logins, documents, access lists)
+  if (['Admin', 'Accountant'].includes(req.user.role)) return;
   if (req.user.role === 'Center') {
     if (String(req.user.centerId) === String(centerId)) return;
     const e = new Error('Forbidden'); e.status = 403; throw e;
@@ -333,7 +334,10 @@ exports.deleteCenterDoc = asyncHandler(async (req, res) => {
 });
 
 exports.deleteCenter = asyncHandler(async (req, res) => {
-  await Center.findByIdAndDelete(req.params.id);
+  const center = await Center.findByIdAndDelete(req.params.id);
+  // Admin and the Accountant can delete a centre: keep a record of who did it
+  if (center) await audit('center_deleted', 'Center', center._id, req.user, { name: center.name, city: center.city || '' },
+    `Centre "${center.name}"${center.city ? ` (${center.city})` : ''} deleted by ${req.user.name || req.user.role}`);
   res.status(204).end();
 });
 

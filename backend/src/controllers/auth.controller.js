@@ -47,6 +47,10 @@ exports.createUser = asyncHandler(async (req, res) => {
   if (['Counselor', 'ViewerCounselor'].includes(req.user.role) && role !== 'Center') {
     const e = new Error('Counselors can only create Center accounts'); e.status = 403; throw e;
   }
+  // the Accountant manages centres (any centre) but makes only centre logins
+  if (req.user.role === 'Accountant' && role !== 'Center') {
+    const e = new Error('The Accountant can only create Center logins'); e.status = 403; throw e;
+  }
 
   const exists = await User.findOne({ email });
   if (exists) { const e = new Error('Email already in use'); e.status = 409; throw e; }
@@ -108,11 +112,19 @@ exports.listUsers = asyncHandler(async (req, res) => {
     filter.role = 'Center';
     filter.isActive = true;
     filter.centerId = { $in: counselor?.centers || [] };
+  } else if (req.user.role === 'Accountant') {
+    // the Centres page: centre logins (with their saved password), viewer counselors, admission markers — nothing else
+    const role = req.query.role || 'Center';
+    if (!['Center', 'ViewerCounselor', 'AdmissionMarker'].includes(role)) {
+      const e = new Error('Forbidden'); e.status = 403; throw e;
+    }
+    filter.role = role;
   } else if (req.query.role) {
     filter.role = req.query.role;
   }
 
-  const users = await User.find(filter).select('-password +createdPassword')
+  const showPasswords = req.user.role !== 'Accountant' || filter.role === 'Center';
+  const users = await User.find(filter).select(showPasswords ? '-password +createdPassword' : '-password')
     .populate({ path: 'counselorId', populate: { path: 'centers', select: 'name city' } })
     .populate('centerId universityId')
     .populate('teamGroup', 'name')
@@ -126,6 +138,9 @@ exports.resetPassword = asyncHandler(async (req, res) => {
   if (!password || password.length < 6) { const e = new Error('Password min 6 chars'); e.status = 400; throw e; }
   const user = await User.findById(req.params.id);
   if (!user) { const e = new Error('User not found'); e.status = 404; throw e; }
+  if (req.user.role === 'Accountant' && user.role !== 'Center') {
+    const e = new Error('The Accountant can reset only Center logins'); e.status = 403; throw e;
+  }
   if (['Counselor', 'ViewerCounselor'].includes(req.user.role)) {
     if (user.role !== 'Center') {
       const e = new Error('Counselors can reset only Center logins'); e.status = 403; throw e;

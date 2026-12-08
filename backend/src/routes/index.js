@@ -59,9 +59,9 @@ const avatarSchema        = z.object({ avatarSeed: z.string().min(2).max(40) });
 // ── AUTH ─────────────────────────────────────────────────────
 router.post('/auth/login',               val(loginSchema), authC.login);
 router.get ('/auth/me',                  protect, authC.me);
-router.get ('/auth/users',               protect, requireRole('Admin','Counselor','ViewerCounselor'), authC.listUsers);
-router.post('/auth/users',               protect, requireRole('Admin','Counselor','ViewerCounselor'), val(userCreateSchema), authC.createUser);
-router.patch('/auth/users/:id/password', protect, requireRole('Admin','Counselor','ViewerCounselor'), val(pwdSchema), authC.resetPassword);
+router.get ('/auth/users',               protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), authC.listUsers);
+router.post('/auth/users',               protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), val(userCreateSchema), authC.createUser);
+router.patch('/auth/users/:id/password', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), val(pwdSchema), authC.resetPassword);
 router.patch('/auth/me/password',        protect, val(changePwdSchema), authC.changeOwnPassword);
 router.patch('/auth/me/avatar',          protect, val(avatarSchema), authC.updateAvatar);
 router.patch('/auth/users/:id/toggle',   protect, requireRole('Admin'), authC.toggleUser);
@@ -70,7 +70,7 @@ router.put  ('/auth/users/:id/team-group', protect, requireRole('Admin'), teamGr
 router.put  ('/auth/users/:id/main-counselor', protect, requireRole('Admin'), misc.makeMainCounselor);
 
 // ── TEAM GROUPS (Admin → Settings): a new centre goes to the creator's whole team ──
-router.get   ('/team-groups',     protect, requireRole('Admin'), teamGroupC.list);
+router.get   ('/team-groups',     protect, requireRole('Admin','Accountant'), teamGroupC.list);
 router.post  ('/team-groups',     protect, requireRole('Admin'), teamGroupC.create);
 router.patch ('/team-groups/:id', protect, requireRole('Admin'), teamGroupC.rename);
 router.delete('/team-groups/:id', protect, requireRole('Admin'), teamGroupC.remove);
@@ -97,23 +97,23 @@ router.delete('/universities/:id',      protect, requireRole('Admin'), uniC.remo
 // ── CENTERS ──────────────────────────────────────────────────
 router.get   ('/centers',          protect, misc.listCenters);
 router.get   ('/centers/:id',      protect, misc.getCenter);
-router.post  ('/centers',          protect, requireRole('Admin','Counselor','ViewerCounselor','AdmissionMarker'), upload.array('verificationDocs', 10), misc.createCenter);
-router.put   ('/centers/:id',      protect, requireRole('Admin','Counselor'), misc.updateCenter);
-router.delete('/centers/:id',      protect, requireRole('Admin'), misc.deleteCenter);
+router.post  ('/centers',          protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','AdmissionMarker'), upload.array('verificationDocs', 10), misc.createCenter);
+router.put   ('/centers/:id',      protect, requireRole('Admin','Accountant','Counselor'), misc.updateCenter);
+router.delete('/centers/:id',      protect, requireRole('Admin','Accountant'), misc.deleteCenter);
 router.get   ('/centers/:id/students',     protect, misc.getCenterStudents);
-router.post  ('/centers/:id/viewer-counselor', protect, requireRole('Admin'), misc.assignViewerCounselor);
-router.put   ('/centers/:id/admission-marker', protect, requireRole('Admin'), misc.assignAdmissionMarker);
+router.post  ('/centers/:id/viewer-counselor', protect, requireRole('Admin','Accountant'), misc.assignViewerCounselor);
+router.put   ('/centers/:id/admission-marker', protect, requireRole('Admin','Accountant'), misc.assignAdmissionMarker);
 // Several counselors per centre (main counselor = Center.assignedCounselor)
-router.get   ('/centers/:id/counselors',              protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.getCenterCounselors);
-router.post  ('/centers/:id/counselors',              protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.addCenterCounselor);
-router.delete('/centers/:id/counselors/:counselorId', protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.removeCenterCounselor);
-router.post  ('/centers/:id/docs',         protect, requireRole('Admin','Counselor','ViewerCounselor'), upload.single('file'), misc.uploadCenterDoc);
-router.delete('/centers/:id/docs/:docId',  protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.deleteCenterDoc);
+router.get   ('/centers/:id/counselors',              protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.getCenterCounselors);
+router.post  ('/centers/:id/counselors',              protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.addCenterCounselor);
+router.delete('/centers/:id/counselors/:counselorId', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.removeCenterCounselor);
+router.post  ('/centers/:id/docs',         protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), upload.single('file'), misc.uploadCenterDoc);
+router.delete('/centers/:id/docs/:docId',  protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.deleteCenterDoc);
 // Allowed universities per center
 router.get   ('/centers/:id/universities', protect, misc.getCenterUniversities);
-router.put   ('/centers/:id/universities', protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.setCenterUniversities);
+router.put   ('/centers/:id/universities', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.setCenterUniversities);
 router.get   ('/centers/:id/payment-accounts', protect, misc.getCenterPaymentAccounts);
-router.put   ('/centers/:id/payment-accounts', protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.setCenterPaymentAccounts);
+router.put   ('/centers/:id/payment-accounts', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.setCenterPaymentAccounts);
 
 // ── COUNSELORS ───────────────────────────────────────────────
 router.get   ('/counselors',             protect, misc.listCounselors);
@@ -121,7 +121,7 @@ router.get   ('/counselors/:id',         protect, misc.getCounselor);
 router.post  ('/counselors',             protect, requireRole('Admin'), misc.createCounselor);
 router.put   ('/counselors/:id',         protect, requireRole('Admin'), misc.updateCounselor);
 router.delete('/counselors/:id',         protect, requireRole('Admin'), misc.deleteCounselor);
-router.post  ('/counselors/:id/centers', protect, requireRole('Admin','Counselor','ViewerCounselor'), misc.addCenterToCounselor);
+router.post  ('/counselors/:id/centers', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), misc.addCenterToCounselor);
 
 // ── STUDENTS ─────────────────────────────────────────────────
 router.get   ('/students',     protect, studentC.list);

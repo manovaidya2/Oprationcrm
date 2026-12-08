@@ -78,6 +78,7 @@ const NAV_CONFIG = {
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },
     { to: '/accountant', label: 'Fee Verification', icon: IndianRupee },
     { to: '/students',   label: 'Students',         icon: GraduationCap },
+    { to: '/centers',    label: 'Centers',          icon: Building2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/centre-billing', label: 'Centre Billing', icon: FileSpreadsheet },
     { to: '/account-ledger', label: 'Account Ledger', icon: FileSpreadsheet },
