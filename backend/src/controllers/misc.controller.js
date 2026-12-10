@@ -72,6 +72,21 @@ exports.listCenters = asyncHandler(async (req, res) => {
   // the Admission Marker sees only the centres assigned to them
   if (role === 'AdmissionMarker') filter = { admissionMarker: req.user._id };
 
+  // slim=1: just what a list of centres to pick from shows — name, place and the counselors working on each
+  if (req.query.slim === '1') {
+    const rows = await Center.find(filter).select('name organisationName city state isActive').sort('-createdAt').lean();
+    const [linked, main] = await Promise.all([
+      Counselor.find({ centers: { $in: rows.map(c => c._id) }, _id: { $in: await activeCounselorIds() } }).select('name centers').lean(),
+      currentMain(),
+    ]);
+    const mainId = String(main?.counselorId || '');
+    const byCentre = new Map();
+    linked.filter(co => String(co._id) !== mainId).forEach(co => (co.centers || []).forEach(id => {
+      const k = String(id); if (!byCentre.has(k)) byCentre.set(k, []); byCentre.get(k).push({ _id: co._id, name: co.name });
+    }));
+    return res.json(rows.map(c => ({ ...c, coCounselors: byCentre.get(String(c._id)) || [] })));
+  }
+
   const centers = await Center.find(filter)
     .populate('assignedCounselor', 'name')
     .populate('admissionMarker', 'name isActive')
@@ -806,6 +821,7 @@ exports.listAudit = asyncHandler(async (req, res) => {
 // (no repeated full-collection scan per page request).
 let _acctHistoryCache = { data: null, at: 0 };
 const ACCT_HISTORY_TTL_MS = 60 * 1000; // 1 minute
+let _acctHistoryBuilding = false;
 
 exports.accountantHistory = asyncHandler(async (req, res) => {
   const page  = Math.max(1, parseInt(req.query.page, 10)  || 1);
@@ -813,7 +829,9 @@ exports.accountantHistory = asyncHandler(async (req, res) => {
   const force = req.query.refresh === '1';
 
   const now = Date.now();
-  if (force || !_acctHistoryCache.data || (now - _acctHistoryCache.at) > ACCT_HISTORY_TTL_MS) {
+  // The history is built from every student and document (seconds of work on real data). Nobody waits for that any
+  // more: the list the server has is sent at once, and when it is over a minute old a fresh one is built behind it.
+  const rebuild = async () => {
     const ACTION_CONFIG = {
       Sent_To_University:  { label: 'Sent to University',        badge: 'bg-purple-100 text-purple-700',  icon: '🎓' },
       University_Rejected: { label: 'Rejected by University',    badge: 'bg-orange-100 text-orange-700',  icon: '🏫' },
@@ -904,7 +922,12 @@ exports.accountantHistory = asyncHandler(async (req, res) => {
     });
 
     hist.sort((a, b) => b._sortKey - a._sortKey);
-    _acctHistoryCache = { data: hist, at: now };
+    _acctHistoryCache = { data: hist, at: Date.now() };
+  };
+  if (force || !_acctHistoryCache.data) await rebuild();
+  else if ((now - _acctHistoryCache.at) > ACCT_HISTORY_TTL_MS && !_acctHistoryBuilding) {
+    _acctHistoryBuilding = true;
+    rebuild().catch(e => console.warn('accountant history rebuild failed:', e.message)).finally(() => { _acctHistoryBuilding = false; });
   }
 
   let all = _acctHistoryCache.data;

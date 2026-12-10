@@ -192,11 +192,13 @@ export default function StudentsPage() {
     usePagedFetch(fetchStudentsPage, { cacheKey: 'students', limit: PAGE_SIZE, deps: [search, statusF, centerF, submittedFrom, submittedTo] });
 
   useEffect(() => {
+    // the centre filter needs names only; the full centre records, the counselors and the payment accounts are for
+    // Admin's dialogs (add an old admission, shift students)
     Promise.all([
-      centersApi.getAll(),
-      counselorsApi.getAll(),
+      isAdmin ? centersApi.getAll() : centersApi.getNames(),
+      isAdmin ? counselorsApi.getAll() : Promise.resolve([]),
       universitiesApi.getAll(),
-      paymentAccountsApi.listAll().catch(() => []),
+      isAdmin ? paymentAccountsApi.listAll().catch(() => []) : Promise.resolve([]),
     ])
       .then(([c, co, u, accounts]) => {
         setCenters(c);
@@ -205,7 +207,7 @@ export default function StudentsPage() {
         setPaymentAccounts(accounts);
       })
       .catch(() => toast.error('Failed to load setup data'));
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => { setSelected(new Set()); }, [students]);
 

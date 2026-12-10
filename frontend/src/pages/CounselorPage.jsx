@@ -1,5 +1,5 @@
 import { MEDIA } from '../lib/api';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, RotateCcw, Loader2, Send, Eye, Search,
@@ -866,6 +866,10 @@ export default function CounselorPage() {
   const [centerSwitchSearch, setCenterSwitchSearch] = useState('');
 
   const ownList = ['Counselor', 'ViewerCounselor'].includes(user?.role);   // a counselor's own list (not Admin looking at it)
+  // The enrolled students (most of the list, nothing to do on them) are fetched after the page is up, slim, and then
+  // only their changes: rows by id, the newest change seen, and when the whole list was last read.
+  const restRef = useRef({ rows: new Map(), mark: '', fullAt: 0, work: [] });
+  const [restLoading, setRestLoading] = useState(false);
   const load = useCallback(async () => {
     // Stale-while-revalidate: show cached data instantly, then refresh in background
     const cacheKey = `counselor-dashboard-${user?.role || 'role'}-${user?.counselorId || user?.id || user?._id || 'user'}`;
@@ -875,18 +879,26 @@ export default function CounselorPage() {
       setUniversities(cached.universities); setPayAccounts(cached.payAccounts);
       setSettlementQueue(cached.settlementQueue); setDocPayments(cached.docPayments);
       setFeePayments(cached.feePayments);
+      if (!restRef.current.rows.size) (cached.allStudents || []).forEach(st => { if (st.applicationStatus === 'Enrolled') restRef.current.rows.set(String(st._id), st); });
       setLoading(false);
     } else {
       setLoading(true);
     }
     try {
-      const [ss, d, c, unis, accs] = await Promise.all([
-        studentsApi.getAll(),
+      const [work, d, c, unis, accs] = await Promise.all([
+        studentsApi.getAll({ queue: 'counselor' }),   // everyone with work on them — the enrolled rest comes below
         docsApi.list(),
         centersApi.getAll(),
         universitiesApi.getAll(),
         paymentAccountsApi.list().catch(()=>[]),
       ]);
+      const rest = restRef.current;
+      rest.work = work;
+      const joined = () => {
+        const mine = new Set(rest.work.map(s => String(s._id)));
+        return [...rest.work, ...[...rest.rows.values()].filter(s => !mine.has(String(s._id)))].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      };
+      const ss = joined();
       setAllStudents(ss); setDocs(d); setCenters(c); setUniversities(unis);
       // Settlement queue: Cancelled students where center has requested settlement but counselor hasn't forwarded yet
       // Check both the settlementRequested field AND statusHistory as a fallback
@@ -947,11 +959,24 @@ export default function CounselorPage() {
         if (s.settlementRequested) return true;
         return (s.statusHistory || []).some(h => h.status === 'Settlement_Requested');
       });
-      pageCache.set(cacheKey, {
-        allStudents: ss, docs: d, centers: c, universities: unis,
+      const keep = list => pageCache.set(cacheKey, {
+        allStudents: list, docs: d, centers: c, universities: unis,
         payAccounts: accMap, settlementQueue: settlementQ,
         docPayments: payMap, feePayments: pending,
       });
+      keep(ss);
+      setLoading(false);   // the page is usable now
+
+      // the enrolled students: the whole list the first time (and every 10 minutes), otherwise only what changed
+      const whole = !rest.mark || Date.now() - rest.fullAt > 10 * 60 * 1000;
+      if (whole) setRestLoading(true);
+      try {
+        const rows = await studentsApi.getAll({ status: 'Enrolled', slim: 1, ...(whole ? {} : { updatedSince: rest.mark }) });
+        if (whole) { rest.rows = new Map(); rest.fullAt = Date.now(); }
+        rows.forEach(s => { rest.rows.set(String(s._id), s); if (s.updatedAt && s.updatedAt > rest.mark) rest.mark = s.updatedAt; });
+        if (rest.work === work) { const all = joined(); setAllStudents(all); keep(all); }
+      } catch { /* the page works without them; tried again on the next refresh */ }
+      finally { setRestLoading(false); }
     } catch (e) { if (!cached) toast.error('Failed to load: ' + e.message); }
     finally { setLoading(false); }
   }, [user?.role, user?.counselorId, user?.id, user?._id, ownList]);
@@ -1565,6 +1590,7 @@ export default function CounselorPage() {
 
         {/* ── All Students Tab ───────────────────────────── */}
         <TabsContent value="students" className="space-y-3 mt-4">
+          {restLoading && <p className="flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Loading the enrolled students…</p>}
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"/>
             <Input className="pl-10 border-slate-200 bg-white h-10 text-sm placeholder:text-slate-400"

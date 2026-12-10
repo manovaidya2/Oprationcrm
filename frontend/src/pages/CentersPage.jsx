@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CenterCounselorsPanel } from '@/components/CenterCounselorsPanel';
 import { toast } from 'sonner';
 import { centersApi, counselorsApi, authApi, studentsApi, universitiesApi, paymentAccountsApi, teamGroupsApi } from '@/lib/api';
+import { PagerBar } from '@/components/PagerBar';
 import { useAuth } from '@/context/AuthContext';
 
 // ── Options matching WhatsApp Flow ──────────────────────────
@@ -839,6 +840,7 @@ export default function CentersPage() {
   const [teamGroups, setTeamGroups] = useState([]);   // Admin → Settings team groups
   const [centerUsers,setCenterUsers]= useState([]);
   const [centerSearch,setCenterSearch]= useState('');
+  const [centerPage, setCenterPage] = useState(1);   // 20 centres to a page
   const [loading,    setLoading]    = useState(true);
   const [selectedCenters, setSelectedCenters] = useState(() => new Set());
   const [exportOpen, setExportOpen] = useState(false);
@@ -1253,6 +1255,10 @@ export default function CentersPage() {
     ].some(v => String(v || '').toLowerCase().includes(centerQuery));
   });
   const filteredIds = filteredCenters.map(c => c._id);
+  const CENTRES_PER_PAGE = 20;
+  const centerPages = Math.max(1, Math.ceil(filteredCenters.length / CENTRES_PER_PAGE));
+  const centerPageNow = Math.min(centerPage, centerPages);
+  const shownCenters = filteredCenters.slice((centerPageNow - 1) * CENTRES_PER_PAGE, centerPageNow * CENTRES_PER_PAGE);
   const selectedInFiltered = filteredIds.filter(id => selectedCenters.has(id)).length;
 
   if (loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground"/></div>;
@@ -1278,14 +1284,14 @@ export default function CentersPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"/>
         <Input
           value={centerSearch}
-          onChange={e => setCenterSearch(e.target.value)}
+          onChange={e => { setCenterSearch(e.target.value); setCenterPage(1); }}
           placeholder="Search centers by name, city, email, phone, counselor..."
           className="pl-9 pr-9"
         />
         {centerSearch && (
           <button
             type="button"
-            onClick={() => setCenterSearch('')}
+            onClick={() => { setCenterSearch(''); setCenterPage(1); }}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             aria-label="Clear search"
           >
@@ -1338,7 +1344,7 @@ export default function CentersPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredCenters.map(c => (
+          {shownCenters.map(c => (
             <CenterCard key={c._id} center={c} isAdmin={isAdmin} isViewer={isViewer} canViewerManage={canViewerManage}
               viewerCounselor={getViewerCounselorForCenter(c._id)}
               showMarker={user?.role !== 'AdmissionMarker'}
@@ -1355,6 +1361,7 @@ export default function CentersPage() {
               onRefresh={load}
             />
           ))}
+          <PagerBar page={centerPageNow} pages={centerPages} total={filteredCenters.length} onPage={p => { setCenterPage(p); window.scrollTo({ top: 0 }); }} />
         </div>
       )}
 

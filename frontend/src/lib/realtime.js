@@ -39,7 +39,8 @@ const LIVE_GAP_MS = 4000;   // a page refreshes itself at most this often for ot
 
 // A page refreshes itself (quietly) when data it shows changes anywhere — another login, another tab.
 // accept(msg) (optional): skip changes the page does not show, e.g. msg.studentId of another student.
-export function useLiveRefresh(topics, refresh, accept) {
+// gap (ms): the least time between two refreshes of this page (a page that reloads a big list passes a longer one)
+export function useLiveRefresh(topics, refresh, accept, gap = LIVE_GAP_MS) {
   const ref = useRef(refresh);
   const acceptRef = useRef(accept);
   useEffect(() => { ref.current = refresh; acceptRef.current = accept; });
@@ -60,10 +61,10 @@ export function useLiveRefresh(topics, refresh, accept) {
       if (acceptRef.current && !acceptRef.current(msg)) return;
       clearTimeout(timer);
       // several changes at once: one refresh; a busy office (changes every second): one refresh every few seconds
-      timer = setTimeout(refreshNow, Math.max(400, LIVE_GAP_MS - (Date.now() - last)));
+      timer = setTimeout(refreshNow, Math.max(400, gap - (Date.now() - last)));
     });
     const onShow = () => { if (!document.hidden && waiting) { clearTimeout(timer); timer = setTimeout(refreshNow, 200); } };
     document.addEventListener('visibilitychange', onShow);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); off(); };
-  }, [key]);
+  }, [key, gap]);
 }

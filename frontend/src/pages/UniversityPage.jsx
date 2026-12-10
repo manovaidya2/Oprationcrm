@@ -287,7 +287,7 @@ export default function UniversityPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
   // live: an admission sent to the university, a document requested / marked received / urgent… shows at once
-  useLiveRefresh(['students', 'documents'], () => load(true));
+  useLiveRefresh(['students', 'documents'], () => load(true), undefined, 30000);
 
   async function assignEnrollment() {
     if (!enrNum.trim()) return toast.error('Enrollment number required');

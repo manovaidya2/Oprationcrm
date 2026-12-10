@@ -115,6 +115,8 @@ export const universitiesApi = {
 
 // ── CENTERS ─────────────────────────────────────────────────
 export const centersApi = {
+  // name, place and counselors of each centre only (a list to pick from): a fraction of the full records
+  getNames:        ()            => request('/centers?slim=1'),
   uploadDoc:  (id, fd)       => request(`/centers/${id}/docs`, { method: 'POST', body: fd }),
   deleteDoc:  (id, docId)    => request(`/centers/${id}/docs/${docId}`, { method: 'DELETE' }),
   getAll:  (params = {}) => request(`/centers?${new URLSearchParams(params)}`),

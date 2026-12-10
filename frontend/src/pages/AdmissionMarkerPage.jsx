@@ -16,7 +16,7 @@ export default function AdmissionMarkerPage() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    centersApi.getAll()
+    centersApi.getNames()
       .then(list => setCenters((list || []).filter(c => c.isActive !== false)))
       .catch(e => toast.error(e.message || 'Failed to load centres'))
       .finally(() => setLoading(false));

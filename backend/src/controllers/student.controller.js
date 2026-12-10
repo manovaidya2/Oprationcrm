@@ -231,6 +231,18 @@ exports.list = asyncHandler(async (req, res) => {
   const andConditions = await studentScopeConditions(req);
 
   if (req.query.status)       andConditions.push({ applicationStatus: req.query.status });
+  // queue=counselor: the students a counselor has work on — everyone not yet enrolled, and enrolled students with a
+  // fee payment waiting for the counselor. (The enrolled rest, most of the list, is asked for separately, slim.)
+  if (req.query.queue === 'counselor') {
+    const waiting = await Payment.find({ 'transactions.verificationStatus': 'pending_counselor' }).distinct('student');
+    andConditions.push({ $or: [{ applicationStatus: { $ne: 'Enrolled' } }, { _id: { $in: waiting } }] });
+  }
+  // updatedSince: only what changed from then on (a page that already has the list asks for the changes)
+  if (req.query.updatedSince) {
+    const since = new Date(req.query.updatedSince);
+    if (Number.isNaN(since.getTime())) { const e = new Error('Invalid updatedSince'); e.status = 400; throw e; }
+    andConditions.push({ updatedAt: { $gte: since } });
+  }
   if (req.query.centerId)     andConditions.push({ center: req.query.centerId });
   if (req.query.counselorId)  andConditions.push({ counselor: req.query.counselorId });
   if (req.query.universityId) andConditions.push({ university: req.query.universityId });
@@ -309,6 +321,16 @@ exports.list = asyncHandler(async (req, res) => {
         .lean(),
     ]);
     return res.json({ students: students.map(listShape), total, page, pages: Math.ceil(total / limit) || 1 });
+  }
+
+  // slim=1: just what a list row shows (name, centre, course, status, enrollment number) — a tenth of the full record
+  if (req.query.slim === '1') {
+    const rows = await Student.find(filter)
+      .select('name phone enrollmentNumber courseName courseYear applicationStatus center createdAt updatedAt')
+      .populate('center', 'name city')
+      .sort('-createdAt')
+      .lean();
+    return res.json(rows.map(listShape));
   }
 
   const students = await Student.find(filter)
