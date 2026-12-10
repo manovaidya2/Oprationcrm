@@ -92,16 +92,18 @@ exports.listCenters = asyncHandler(async (req, res) => {
       }
     }
     // Inject into centers and also fix the DB for future calls
+    const fixes = [];
     for (const c of centers) {
       if (!c.assignedCounselor) {
         const found = centerToCounselor[String(c._id)];
         if (found) {
           c.assignedCounselor = found;
           // Persist the fix so next call won't need reverse-lookup
-          await Center.findByIdAndUpdate(c._id, { assignedCounselor: found._id });
+          fixes.push({ updateOne: { filter: { _id: c._id }, update: { $set: { assignedCounselor: found._id } } } });
         }
       }
     }
+    if (fixes.length) await Center.bulkWrite(fixes, { ordered: false });
   }
 
   // Extra counselors (besides the main one) who also work on each centre — active logins only

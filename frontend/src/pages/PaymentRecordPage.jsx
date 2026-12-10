@@ -84,7 +84,7 @@ export default function PaymentRecordPage() {
 
   const list = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.paymentRecord({ tab, date: day, page, limit, ...(search ? { search } : {}) }), [tab, day, search]),
-    { limit: 20, deps: [tab, day, search] }
+    { cacheKey: 'payment-record', limit: 20, deps: [tab, day, search] }
   );
   useLiveRefresh(['payments', 'students'], list.reload);
   const s = list.meta || {};

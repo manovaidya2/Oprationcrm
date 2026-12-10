@@ -5,42 +5,38 @@ function normalizeUtr(value) {
   return String(value || '').trim().toUpperCase();
 }
 
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function sameUtr(a, b) {
-  return normalizeUtr(a) === normalizeUtr(b);
-}
-
 function sourceLabel(type) {
   return type === 'Document' ? 'Document Payment' : 'Fee Payment';
 }
 
-async function findDuplicateUtrMatches(utrRef, exclude = {}) {
-  const normalized = normalizeUtr(utrRef);
-  if (!normalized) return [];
+// the same UTR in any letter case (the models have an index with this collation)
+const ANY_CASE = { locale: 'en', strength: 2 };
 
-  const exact = new RegExp(`^${escapeRegex(normalized)}$`, 'i');
+// Every payment (fee or document) carrying one of these UTRs: Map(UTR in capitals -> its payments).
+// Two queries whatever the number of UTRs — a queue of 20 payments is checked at once, not one by one.
+async function utrUseMap(utrRefs) {
+  const wanted = [...new Set((utrRefs || []).map(normalizeUtr).filter(Boolean))];
+  const map = new Map(wanted.map(u => [u, []]));
+  if (!wanted.length) return map;
+
   const [payments, docs] = await Promise.all([
-    Payment.find({ 'transactions.utrRef': exact })
+    Payment.find({ 'transactions.utrRef': { $in: wanted } }).collation(ANY_CASE)
+      .select('student center transactions._id transactions.utrRef transactions.type transactions.amount transactions.paidAt transactions.verificationStatus')
       .populate('student', 'name courseName enrollmentNumber')
       .populate('center', 'name organisationName')
       .lean(),
-    StudentDocument.find({ 'payments.utrRef': exact })
+    StudentDocument.find({ 'payments.utrRef': { $in: wanted } }).collation(ANY_CASE)
+      .select('student center name status payments._id payments.utrRef payments.amount payments.paidAt payments.verified')
       .populate('student', 'name courseName enrollmentNumber')
       .populate('center', 'name organisationName')
       .lean(),
   ]);
 
-  const matches = [];
-
   for (const payment of payments) {
     for (const tx of payment.transactions || []) {
-      if (!sameUtr(tx.utrRef, normalized)) continue;
-      if (exclude.paymentId && String(payment._id) === String(exclude.paymentId)
-        && exclude.txId && String(tx._id) === String(exclude.txId)) continue;
-      matches.push({
+      const list = map.get(normalizeUtr(tx.utrRef));
+      if (!list) continue;
+      list.push({
         source: sourceLabel(tx.type),
         studentId: payment.student?._id,
         studentName: payment.student?.name || 'Unknown student',
@@ -55,13 +51,11 @@ async function findDuplicateUtrMatches(utrRef, exclude = {}) {
       });
     }
   }
-
   for (const doc of docs) {
     for (const pay of doc.payments || []) {
-      if (!sameUtr(pay.utrRef, normalized)) continue;
-      if (exclude.documentId && String(doc._id) === String(exclude.documentId)
-        && exclude.docPaymentId && String(pay._id) === String(exclude.docPaymentId)) continue;
-      matches.push({
+      const list = map.get(normalizeUtr(pay.utrRef));
+      if (!list) continue;
+      list.push({
         source: 'Document Payment',
         studentId: doc.student?._id,
         studentName: doc.student?.name || 'Unknown student',
@@ -77,53 +71,54 @@ async function findDuplicateUtrMatches(utrRef, exclude = {}) {
       });
     }
   }
+  return map;
+}
 
-  return matches;
+// the other payments with this UTR: everything in the map but the payment itself
+function othersWith(map, utrRef, exclude = {}) {
+  const same = (a, b) => a && b && String(a) === String(b);
+  return (map.get(normalizeUtr(utrRef)) || []).filter(m => {
+    if (m.paymentId && same(m.paymentId, exclude.paymentId) && same(m.transactionId, exclude.txId)) return false;
+    if (m.documentId && same(m.documentId, exclude.documentId) && same(m.transactionId, exclude.docPaymentId)) return false;
+    return true;
+  });
+}
+
+async function findDuplicateUtrMatches(utrRef, exclude = {}) {
+  if (!normalizeUtr(utrRef)) return [];
+  return othersWith(await utrUseMap([utrRef]), utrRef, exclude);
+}
+
+// Marks many payments at once: items = [{ target (a transaction / document payment), exclude }]
+async function markDuplicateUtrs(items) {
+  if (!items.length) return;
+  const map = await utrUseMap(items.map(i => i.target.utrRef));
+  for (const { target, exclude } of items) {
+    const matches = othersWith(map, target.utrRef, exclude);
+    target.duplicateUtrMatches = matches;
+    target.utrDuplicate = matches.length > 0;
+  }
 }
 
 async function enrichPaymentDuplicateUtrs(payment) {
   if (!payment) return null;
   const obj = typeof payment.toObject === 'function' ? payment.toObject() : { ...payment };
-  const txs = obj.transactions || [];
   // Only check duplicates for transactions still under review — verified/old ones don't need re-checking on every fetch
-  const checkable = txs.filter(tx => ['pending_counselor','pending_accountant','rejected'].includes(tx.verificationStatus) && tx.utrRef);
-  await Promise.all(checkable.map(async tx => {
-    const matches = await findDuplicateUtrMatches(tx.utrRef, { paymentId: obj._id, txId: tx._id });
-    tx.duplicateUtrMatches = matches;
-    tx.utrDuplicate = matches.length > 0;
-  }));
+  const checkable = (obj.transactions || []).filter(tx => ['pending_counselor', 'pending_accountant', 'rejected'].includes(tx.verificationStatus) && tx.utrRef);
+  await markDuplicateUtrs(checkable.map(tx => ({ target: tx, exclude: { paymentId: obj._id, txId: tx._id } })));
   return obj;
 }
 
 async function enrichDocumentDuplicateUtrs(doc) {
   if (!doc) return null;
   const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
-  const pays = obj.payments || [];
-  const checkable = pays.filter(pay => !pay.verified && pay.utrRef);
-  await Promise.all(checkable.map(async pay => {
-    const matches = await findDuplicateUtrMatches(pay.utrRef, { documentId: obj._id, docPaymentId: pay._id });
-    pay.duplicateUtrMatches = matches;
-    pay.utrDuplicate = matches.length > 0;
-  }));
-  return obj;
-}
-
-async function enrichDocumentDuplicateUtrs(doc) {
-  if (!doc) return null;
-  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
-  for (const pay of obj.payments || []) {
-    const matches = await findDuplicateUtrMatches(pay.utrRef, {
-      documentId: obj._id,
-      docPaymentId: pay._id,
-    });
-    pay.duplicateUtrMatches = matches;
-    pay.utrDuplicate = matches.length > 0;
-  }
+  await markDuplicateUtrs((obj.payments || []).map(pay => ({ target: pay, exclude: { documentId: obj._id, docPaymentId: pay._id } })));
   return obj;
 }
 
 module.exports = {
   findDuplicateUtrMatches,
+  markDuplicateUtrs,
   enrichPaymentDuplicateUtrs,
   enrichDocumentDuplicateUtrs,
   normalizeUtr,

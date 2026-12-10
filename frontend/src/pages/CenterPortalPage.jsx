@@ -2911,14 +2911,8 @@ export default function CenterPortalPage() {
       const linked=counselors.find(c=>c.centers?.some(cx=>String(cx._id||cx)===String(centerId)));
       setDef(linked?._id||counselors[0]?._id);
       // Check which students have payments
-      const paidIds = new Set();
-      await Promise.all(studs.map(async s => {
-        try {
-          const pay = await paymentsApi.get(s._id);
-          if (pay && pay.paidAmount > 0) paidIds.add(s._id);
-        } catch {}
-      }));
-      setPaidStudentIds(paidIds);
+      const paid = mine.length ? await paymentsApi.bulkGet(mine.map(s => s._id), { only: 'paid' }).catch(() => []) : [];
+      setPaidStudentIds(new Set(paid.filter(p => p.paidAmount > 0).map(p => String(p.student))));
     } catch{toast.error('Problem loading data');} finally{setLoading(false);}
   },[centerId]);
   useEffect(()=>{loadAll();},[loadAll]);

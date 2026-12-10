@@ -189,4 +189,10 @@ studentDocSchema.pre('save', function (next) {
   next();
 });
 
+studentDocSchema.index({ student: 1 });
+studentDocSchema.index({ center: 1, createdAt: -1 });
+studentDocSchema.index({ status: 1, createdAt: -1 });
+// "is this UTR already used?" — the same UTR in any letter case
+studentDocSchema.index({ 'payments.utrRef': 1 }, { collation: { locale: 'en', strength: 2 } });
+
 module.exports = mongoose.model('StudentDocument', studentDocSchema);

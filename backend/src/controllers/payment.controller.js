@@ -1,10 +1,11 @@
 const asyncHandler = require('express-async-handler');
 const Payment = require('../models/Payment');
+const mongoose = require('mongoose');
 const Student = require('../models/Student');
 const User    = require('../models/User');
 const Counselor = require('../models/Counselor');
 const { audit, notify, notifyRole, notifyCounselors } = require('../utils/helpers');
-const { enrichPaymentDuplicateUtrs, findDuplicateUtrMatches } = require('../utils/utrDuplicate');
+const { enrichPaymentDuplicateUtrs, markDuplicateUtrs } = require('../utils/utrDuplicate');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 
 const CENTER_FEE_EDITABLE_STATUSES = ['Draft', 'Changes_Requested', 'Accountant_Rejected', 'University_Rejected'];
@@ -66,8 +67,41 @@ async function canActForStudentCenter(req, student) {
 
 // POST /api/payments-bulk — fetch payments for many students in ONE query (no duplicate-check, fast)
 exports.bulkGet = asyncHandler(async (req, res) => {
-  const { studentIds } = req.body;
+  let { studentIds } = req.body;
+  // mine: every student this login works on (a counselor's page), instead of sending thousands of ids
+  if (req.body.mine === true && ['Counselor', 'ViewerCounselor'].includes(req.user.role)) {
+    const scope = await require('./student.controller').studentScopeConditions(req);
+    const own = await Student.find(scope.length ? { $and: scope } : {}).distinct('_id');
+    studentIds = [...own, ...(Array.isArray(studentIds) ? studentIds.filter(id => mongoose.isValidObjectId(id)) : [])];
+  }
   if (!Array.isArray(studentIds) || studentIds.length === 0) return res.json([]);
+  // only: 'paid' — what each student has paid so far (worked out from the payments, as on the student's own page)
+  if (req.body.only === 'paid') {
+    const ids = studentIds.filter(id => mongoose.isValidObjectId(id)).map(id => new mongoose.Types.ObjectId(String(id)));
+    const counted = { $filter: { input: { $ifNull: ['$transactions', []] }, cond: { $and: [
+      { $eq: ['$$this.type', 'Fee'] },
+      { $in: [{ $ifNull: ['$$this.verificationStatus', 'not_required'] }, ['verified', 'not_required']] },
+    ] } } };
+    return res.json(await Payment.aggregate([
+      { $match: { student: { $in: ids } } },
+      { $project: { _id: 0, student: 1, paidAmount: { $sum: { $map: { input: counted, in: { $ifNull: ['$$this.amount', 0] } } } } } },
+    ]));
+  }
+  // only: 'totals' — the fee figures alone; 'pending_counselor' — the figures and the payments waiting for the counselor
+  if (['totals', 'pending_counselor'].includes(req.body.only)) {
+    const totals = 'student totalFee discount netFee paidAmount dueAmount';
+    if (req.body.only === 'totals') return res.json(await Payment.find({ student: { $in: studentIds } }).select(totals).lean());
+    const [all, waiting] = await Promise.all([
+      Payment.find({ student: { $in: studentIds } }).select(totals).lean(),
+      Payment.find({ student: { $in: studentIds }, 'transactions.verificationStatus': 'pending_counselor' })
+        .select('student transactions')
+        .populate('transactions.recordedBy', 'name role')
+        .populate('transactions.lastUpdatedBy', 'name role')
+        .lean(),
+    ]);
+    const txBy = new Map(waiting.map(p => [String(p._id), p.transactions.filter(t => t.verificationStatus === 'pending_counselor')]));
+    return res.json(all.map(p => ({ ...p, transactions: txBy.get(String(p._id)) || [] })));
+  }
   const payments = await Payment.find({ student: { $in: studentIds } })
     .select('student totalFee discount netFee paidAmount dueAmount transactions lastUpdatedBy lastUpdatedAt')
     .populate('transactions.recordedBy', 'name role')
@@ -137,17 +171,10 @@ exports.accountantFeePayments = asyncHandler(async (req, res) => {
     );
   }
 
-  // Duplicate-UTR check only matters for the pending (actionable) queue
-  if (status === 'pending') {
-    await Promise.all(entries.map(async entry => {
-      const matches = await findDuplicateUtrMatches(entry.tx.utrRef, {
-        paymentId: entry.payment._id,
-        txId: entry.tx._id,
-      });
-      entry.tx.duplicateUtrMatches = matches;
-      entry.tx.utrDuplicate = matches.length > 0;
-    }));
-  }
+  // Duplicate-UTR check only matters for the pending (actionable) queue — and only for the payments being sent
+  const markDuplicates = list => (status === 'pending'
+    ? markDuplicateUtrs(list.map(entry => ({ target: entry.tx, exclude: { paymentId: entry.payment._id, txId: entry.tx._id } })))
+    : null);
 
   entries.sort((a, b) => new Date(b.tx.paidAt || b.tx.createdAt || 0) - new Date(a.tx.paidAt || a.tx.createdAt || 0));
 
@@ -158,8 +185,11 @@ exports.accountantFeePayments = asyncHandler(async (req, res) => {
 
   // Opt-in pagination — no page param means old callers get the full array (unchanged behavior)
   if (req.query.page) {
-    return res.json({ entries: entries.slice(start, start + limit), total, page, pages: Math.ceil(total / limit) || 1 });
+    const shown = entries.slice(start, start + limit);
+    await markDuplicates(shown);
+    return res.json({ entries: shown, total, page, pages: Math.ceil(total / limit) || 1 });
   }
+  await markDuplicates(entries);
   res.json(entries);
 });
 

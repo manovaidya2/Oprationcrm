@@ -150,7 +150,7 @@ export default function BankAccountPage() {
 
   const list = usePagedFetch(
     useCallback((page, limit) => bankRecApi.payments({ accountId, tab, page, limit, ...dateParams(from, to), ...(search ? { search } : {}), ...(tab === 'pending' && withF ? { with: withF } : {}) }), [accountId, tab, from, to, search, withF]),
-    { limit: PAGE, enabled: tab !== 'expenses', deps: [accountId, tab, from, to, search, withF] }
+    { cacheKey: 'bank-account', limit: PAGE, enabled: tab !== 'expenses', deps: [accountId, tab, from, to, search, withF] }
   );
   useLiveRefresh(['payments', 'students', 'documents'], () => { loadBank(); list.reload(); setTick(t => t + 1); });
 

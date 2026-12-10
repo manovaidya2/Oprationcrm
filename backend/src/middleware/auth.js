@@ -2,21 +2,41 @@ const jwt  = require('jsonwebtoken');
 const User = require('../models/User');
 const University = require('../models/University');
 
-async function protect(req, _res, next) {
+// A login's record is kept for a few seconds (a page sends many requests at once). Any change made through the
+// logins / counselors / universities / centres routes empties it, so a switched-off login stops at once on this server.
+const KEEP_MS = 10 * 1000;
+const known = new Map();   // user id -> { user, universityOff, at }
+const CHANGES_LOGINS = /^\/api\/(auth|counselors|universities|centers|team-groups)(\/|$)/;
+function forgetLogins() { known.clear(); }
+
+async function whoIs(id) {
+  const hit = known.get(id);
+  if (hit && Date.now() - hit.at < KEEP_MS) return hit;
+  const user = await User.findById(id).lean();
+  let universityOff = false;
+  // Inactive university => all of its logins stop working immediately (existing sessions too)
+  if (user && user.role === 'University' && user.universityId) {
+    const uni = await University.findById(user.universityId).select('isActive').lean();
+    universityOff = !!uni && uni.isActive === false;
+  }
+  const entry = { user, universityOff, at: Date.now() };
+  if (user) { if (known.size > 5000) known.clear(); known.set(id, entry); }
+  return entry;
+}
+
+async function protect(req, res, next) {
   try {
     const header = req.headers.authorization || '';
     const token  = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) { const e = new Error('Not authenticated'); e.status = 401; throw e; }
 
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const user    = await User.findById(payload.sub).lean();
-    if (!user || !user.isActive) { const e = new Error('User not found or inactive'); e.status = 401; throw e; }
-    // Inactive university => all of its logins stop working immediately (existing sessions too)
-    if (user.role === 'University' && user.universityId) {
-      const uni = await University.findById(user.universityId).select('isActive').lean();
-      if (uni && uni.isActive === false) { const e = new Error('University is inactive'); e.status = 401; throw e; }
-    }
-    req.user = user;
+    // before the change (this request reads fresh) and once it is saved (the next ones do)
+    if (req.method !== 'GET' && CHANGES_LOGINS.test(req.originalUrl || '')) { forgetLogins(); res.on('finish', forgetLogins); }
+    const { user: found, universityOff } = await whoIs(String(payload.sub));
+    if (!found || !found.isActive) { const e = new Error('User not found or inactive'); e.status = 401; throw e; }
+    if (universityOff) { const e = new Error('University is inactive'); e.status = 401; throw e; }
+    req.user = { ...found };   // a copy: a request may not change what the next one reads
     next();
   } catch (e) {
     if (!e.status) e.status = 401;
@@ -32,4 +52,4 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { protect, requireRole };
+module.exports = { protect, requireRole, forgetLogins };

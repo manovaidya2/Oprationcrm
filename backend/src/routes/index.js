@@ -188,7 +188,7 @@ router.get   ('/document-payment-followups',                    protect, require
 router.use('/documents', docC.hideScanFromCentre);   // a centre login never gets the scanned file
 router.post  ('/documents/:id/payment-followup',                protect, requireRole('Admin','PaymentCoordinator'), docC.documentPaymentFollowup);
 router.get   ('/payments/:studentId',                          protect, payC.get);
-router.post  ('/payments-bulk',                                protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator'), payC.bulkGet);
+router.post  ('/payments-bulk',                                protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), payC.bulkGet);
 router.put   ('/payments/:studentId',                          protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Center','PaymentCoordinator','AdmissionMarker'), payC.upsertFee);
 router.post  ('/payments/:studentId/transactions',             protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), upload.single('paymentScreenshot'), payC.addTransaction);
 router.patch ('/payments/:studentId/transactions/:txId',       protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), upload.single('paymentScreenshot'), payC.updateTransaction);

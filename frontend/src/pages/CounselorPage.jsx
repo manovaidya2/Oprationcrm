@@ -865,6 +865,7 @@ export default function CounselorPage() {
   const [centerSwitchOpen, setCenterSwitchOpen] = useState(false);
   const [centerSwitchSearch, setCenterSwitchSearch] = useState('');
 
+  const ownList = ['Counselor', 'ViewerCounselor'].includes(user?.role);   // a counselor's own list (not Admin looking at it)
   const load = useCallback(async () => {
     // Stale-while-revalidate: show cached data instantly, then refresh in background
     const cacheKey = `counselor-dashboard-${user?.role || 'role'}-${user?.counselorId || user?.id || user?._id || 'user'}`;
@@ -907,7 +908,9 @@ export default function CounselorPage() {
       const allStudentIds = [...new Set([...ss.map(s => s._id), ...uniqueStudentIds])];
 
       // ONE bulk request instead of N individual requests — fixes the timeout/slowness
-      const allPayments = await paymentsApi.bulkGet(allStudentIds).catch(() => []);
+      // a counselor login: the server knows its students — only the few a document brought in from outside are named
+      const listed = new Set(ss.map(s => String(s._id)));
+      const allPayments = await paymentsApi.bulkGet(ownList ? uniqueStudentIds.filter(id => !listed.has(String(id))) : allStudentIds, { mine: ownList, only: 'pending_counselor' }).catch(() => []);
       const paymentByStudent = {};
       allPayments.forEach(p => { paymentByStudent[String(p.student)] = p; });
 
@@ -951,7 +954,7 @@ export default function CounselorPage() {
       });
     } catch (e) { if (!cached) toast.error('Failed to load: ' + e.message); }
     finally { setLoading(false); }
-  }, [user?.role, user?.counselorId, user?.id, user?._id]);
+  }, [user?.role, user?.counselorId, user?.id, user?._id, ownList]);
 
   useEffect(() => { load(); }, [load]);
   useLiveRefresh(['students', 'payments'], load);   // a centre submitted / resubmitted, a payment came in… (shown at once)

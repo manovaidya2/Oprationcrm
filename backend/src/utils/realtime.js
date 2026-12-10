@@ -13,7 +13,9 @@ let io = null;
 const TOPICS = [
   // a payment query raised / updated / closed, or a centre bill made on Centre Billing
   { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries') || /^\/api\/centre-billing\/[^/]+\/bills$/.test(p), roles: ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'] },
-  { topic: 'payments', test: p => /^\/api\/(payments|payment-installments|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
+  // (/api/payments/… only: /api/payments-bulk is a POST that just reads — announcing it made every open page reload,
+  //  ask for it again, and so on without end)
+  { topic: 'payments', test: p => /^\/api\/(payments(\/|$)|payment-installments|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
   // an admission changed: submitted, approved, changes requested, edited… (centre panel, counselor pages)
   { topic: 'students', test: p => /^\/api\/(students|admission-cancel-list|admission-university-cancel)(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant', 'University'] },
   { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor', 'University', 'Monitoring', 'Accountant'] },
@@ -59,8 +61,9 @@ function announceChange(path) {
 }
 
 // Express middleware: every successful POST / PUT / PATCH / DELETE under /api announces its change when it finishes
+const ONLY_READS = /^\/api\/(payments-bulk|centre-billing\/[^/]+\/preview)(\/|$)/;   // POSTs that change nothing
 function announceChanges(req, res, next) {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || ONLY_READS.test(req.originalUrl.split('?')[0])) return next();
   res.on('finish', () => {
     if (res.statusCode < 400) announceChange(req.originalUrl.split('?')[0]);
   });

@@ -189,7 +189,7 @@ export default function StudentsPage() {
 
   const PAGE_SIZE = 40;
   const { items: students, total: studentsTotal, page, setPage, pages, loading, reload: load } =
-    usePagedFetch(fetchStudentsPage, { limit: PAGE_SIZE, prefetch: false, deps: [search, statusF, centerF, submittedFrom, submittedTo] });
+    usePagedFetch(fetchStudentsPage, { cacheKey: 'students', limit: PAGE_SIZE, deps: [search, statusF, centerF, submittedFrom, submittedTo] });
 
   useEffect(() => {
     Promise.all([

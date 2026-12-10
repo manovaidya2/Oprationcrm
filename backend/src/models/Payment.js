@@ -148,4 +148,10 @@ paymentSchema.pre('save', function (next) {
   next();
 });
 
+paymentSchema.index({ center: 1 });
+// the accountant's and counselor's queues: payments still waiting
+paymentSchema.index({ 'transactions.verificationStatus': 1 });
+// "is this UTR already used?" — the same UTR in any letter case
+paymentSchema.index({ 'transactions.utrRef': 1 }, { collation: { locale: 'en', strength: 2 } });
+
 module.exports = mongoose.model('Payment', paymentSchema);

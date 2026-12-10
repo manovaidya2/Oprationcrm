@@ -32,4 +32,6 @@ const notificationSchema = new mongoose.Schema({
   read: { type: Boolean, default: false },
 }, { timestamps: { createdAt: 'at', updatedAt: false } });
 
+notificationSchema.index({ userId: 1, at: -1 });   // a login's newest notifications
+
 module.exports = mongoose.model('Notification', notificationSchema);

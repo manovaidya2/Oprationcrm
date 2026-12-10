@@ -7,6 +7,7 @@ const path    = require('path');
 const errorHandler = require('./middleware/error');
 const routes       = require('./routes/index');
 const { announceChanges } = require('./utils/realtime');
+const compressJson = require('./utils/compressJson');
 
 const app = express();
 
@@ -33,7 +34,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.get('/api/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
 
 // All API routes (a successful change is announced live to the pages that show it)
-app.use('/api', announceChanges, routes);
+app.use('/api', compressJson, announceChanges, routes);
 
 // 404
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));

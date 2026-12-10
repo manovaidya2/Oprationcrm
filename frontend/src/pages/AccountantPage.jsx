@@ -543,45 +543,45 @@ export default function AccountantPage() {
   // triggers any other tab's fetch, and each request only asks for one page. ──
   const feePayPending = usePagedFetch(
     useCallback((page, limit) => paymentsApi.accountantFeePayments({ status: 'pending', page, limit, ...searchParam }), [search]),
-   { limit: 20, enabled: readyTabs.has('feepay'), deps: [search] }
+   { cacheKey: 'acct:feepay', limit: 20, enabled: readyTabs.has('feepay'), deps: [search] }
   );
   const admissionsList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.studentsQueue('admissions', { page, limit, ...searchParam }), [search]),
-    { limit: 20, enabled: readyTabs.has('admissions'), deps: [search] }
+    { cacheKey: 'acct:admissions', limit: 20, enabled: readyTabs.has('admissions'), deps: [search] }
   );
   const uniRejectedList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.studentsQueue('unirejected', { page, limit, ...searchParam }), [search]),
-    { limit: 20, enabled: readyTabs.has('unireject'), deps: [search] }
+    { cacheKey: 'acct:unireject', limit: 20, enabled: readyTabs.has('unireject'), deps: [search] }
   );
   const amountSettleList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.studentsQueue('amountsettle', { page, limit, ...searchParam }), [search]),
-    { limit: 20, enabled: readyTabs.has('amountsettle'), deps: [search] }
+    { cacheKey: 'acct:amountsettle', limit: 20, enabled: readyTabs.has('amountsettle'), deps: [search] }
   );
   const scanReviewList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.docsQueue('scanreview', { page, limit, ...searchParam }), [search]),
-    { limit: 20, enabled: true, deps: [search] }   // always: the tab shows only while older scans are left
+    { cacheKey: 'acct:scanreview', limit: 20, enabled: true, deps: [search] }   // always: the tab shows only while older scans are left
   );
   // Marksheet Requests / Other Doc Requests: what the counselor approved, each request with its payments
   const marksheetReqList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.docsQueue('requests', { section: 'Marksheet', page, limit, ...(search ? { search } : {}) }), [search]),
-    { limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [search] }
+    { cacheKey: 'acct:msreq', limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [search] }
   );
   const otherReqList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.docsQueue('requests', { section: 'Other', page, limit, ...(search ? { search } : {}), ...(urgentOnly ? { urgent: '1' } : {}) }), [search, urgentOnly]),
-    { limit: 20, enabled: readyTabs.has('docreq'), deps: [search, urgentOnly] }
+    { cacheKey: 'acct:otherreq', limit: 20, enabled: readyTabs.has('docreq'), deps: [search, urgentOnly] }
   );
   // the payment records under each tab (every request of that tab with a payment, in any state)
   const marksheetPayRecords = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.docsQueue('docpayments_all', { section: 'Marksheet', page, limit, ...(search ? { search } : {}) }), [search]),
-    { limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [search] }
+    { cacheKey: 'acct:mspay', limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [search] }
   );
   const otherPayRecords = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.docsQueue('docpayments_all', { section: 'Other', page, limit, ...(search ? { search } : {}) }), [search]),
-    { limit: 20, enabled: readyTabs.has('docreq'), deps: [search] }
+    { cacheKey: 'acct:otherpay', limit: 20, enabled: readyTabs.has('docreq'), deps: [search] }
   );
   const historyList = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.history({ page, limit, ...searchParam }), [search]),
-    { limit: 30, enabled: readyTabs.has('history'), deps: [search] }
+    { cacheKey: 'acct:history', limit: 30, enabled: readyTabs.has('history'), deps: [search] }
   );
 
   // Aliases so the existing JSX below (which already reads these names) keeps working

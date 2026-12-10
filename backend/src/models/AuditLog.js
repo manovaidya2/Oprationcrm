@@ -12,5 +12,7 @@ const auditSchema = new mongoose.Schema({
 
 auditSchema.index({ entityId: 1 });
 auditSchema.index({ performedBy: 1 });
+auditSchema.index({ at: -1 });               // the newest first: Activity Log, the accountant's history
+auditSchema.index({ action: 1, at: -1 });
 
 module.exports = mongoose.model('AuditLog', auditSchema);

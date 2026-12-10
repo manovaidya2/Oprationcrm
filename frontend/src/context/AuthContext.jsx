@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { pageCache } from '@/lib/pageCache';
+import { clearApiCache } from '@/lib/api';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const AuthContext = createContext(null);
@@ -37,6 +39,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const data = await apiLogin(email, password);
+    pageCache.clear(); clearApiCache();
     localStorage.setItem('crm_token', data.token);
     sessionStorage.removeItem('crm_switched_center');
     setSwitchedCenter(null);
@@ -45,6 +48,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(() => {
+    pageCache.clear(); clearApiCache();
     localStorage.removeItem('crm_token');
     sessionStorage.removeItem('crm_switched_center');
     setSwitchedCenter(null);

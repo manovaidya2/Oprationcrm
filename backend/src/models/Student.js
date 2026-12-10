@@ -125,4 +125,10 @@ const studentSchema = new mongoose.Schema({
   }],
 }, { timestamps: true });
 
+// the lists: a centre's / counselor's students newest first, the queues by status
+studentSchema.index({ center: 1, createdAt: -1 });
+studentSchema.index({ counselor: 1, createdAt: -1 });
+studentSchema.index({ applicationStatus: 1, createdAt: -1 });
+studentSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('Student', studentSchema);

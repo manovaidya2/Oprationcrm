@@ -221,6 +221,11 @@ async function studentScopeConditions(req) {
   return andConditions;
 }
 
+// a student read as a plain object: the lists it always has (an old record may have none saved)
+const listShape = s => { if (!s.statusHistory) s.statusHistory = []; if (!s.submissionDocs) s.submissionDocs = []; return s; };
+
+exports.studentScopeConditions = studentScopeConditions;
+
 exports.list = asyncHandler(async (req, res) => {
   const filter = {};
   const andConditions = await studentScopeConditions(req);
@@ -300,9 +305,10 @@ exports.list = asyncHandler(async (req, res) => {
         .populate('statusHistory.changedBy', 'name role')
         .sort('-createdAt')
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
     ]);
-    return res.json({ students, total, page, pages: Math.ceil(total / limit) || 1 });
+    return res.json({ students: students.map(listShape), total, page, pages: Math.ceil(total / limit) || 1 });
   }
 
   const students = await Student.find(filter)
@@ -312,8 +318,9 @@ exports.list = asyncHandler(async (req, res) => {
     .populate('createdBy', 'name role')
     .populate('lastUpdatedBy', 'name role')
     .populate('statusHistory.changedBy', 'name role')
-    .sort('-createdAt');
-  res.json(students);
+    .sort('-createdAt')
+    .lean();
+  res.json(students.map(listShape));
 });
 
 // ── Admission payment timeline ───────────────────────────────

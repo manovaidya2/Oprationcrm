@@ -1,50 +1,61 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { pageCache } from '@/lib/pageCache';
+
+// a page fetched less than this long ago is shown as it is; an older one is shown at once and refreshed quietly
+const FRESH_MS = 20 * 1000;
 
 /**
  * usePagedFetch — click-through pagination (page 1, 2, 3 with Prev/Next/jump)
  * matching the app's existing {items, total, page, pages} convention.
  *
  * Behavior:
- * - Page 1 loads immediately (fast, blocking spinner only for this first fetch).
- * - Every page ever fetched is cached in-memory for this hook instance's
- *   lifetime — clicking back to a page you've already seen (or already
- *   silently prefetched) is instant, never refetches.
- * - Once page 1 arrives, the REST of this tab's pages are fetched
- *   automatically in the background, ONE AT A TIME (not in parallel), and
- *   quietly cached — so within a few seconds the whole tab is preloaded and
- *   clicking any page number shows data with no spinner at all.
- * - Background prefetching only ever updates the CACHE; it only updates the
- *   visible items/total/pages if the user happens to already be sitting on
- *   the page that just finished prefetching.
- * - Switching tabs (enabled=false) does not cancel a tab's own prefetch
- *   already in flight, but a tab that has never been enabled never starts one.
+ * - A page is fetched when it is opened; the NEXT page is then fetched quietly, so "Next" is instant. (It used to
+ *   fetch every page of the list in the background — hundreds of requests for a long list.)
+ * - Pages already fetched are kept: going back to one shows it at once. With a `cacheKey` they are kept for the
+ *   whole session, so opening the screen again shows the last data immediately while a fresh copy loads quietly.
+ * - reload() fetches the current page again without blanking the list, and forgets the other pages (they may
+ *   have shifted).
  *
  * @param {(page:number, limit:number) => Promise<any>} fetchFn
  *        Must return { <arrayKey>: [...], total, pages, summary? } (array key auto-detected; summary comes back as meta).
  * @param {object} opts
  * @param {number}  [opts.limit=20]
  * @param {boolean} [opts.enabled=true]
- * @param {boolean} [opts.prefetch=true] — when false, only the visited page is fetched
- *                                          (no background sweep of every page). Use for
- *                                          very large lists where preloading all pages
- *                                          would flood the server.
- * @param {any[]}   [opts.deps=[]]  — changing these clears the cache, cancels any in-flight
- *                                    background prefetch, and restarts from page 1.
+ * @param {boolean} [opts.prefetch=true] — when false, the next page is not fetched ahead
+ * @param {any[]}   [opts.deps=[]]  — filters: changing these starts again from page 1
+ * @param {string}  [opts.cacheKey] — a name for this list (unique per screen and login) to keep its pages for the session
  */
-export function usePagedFetch(fetchFn, { limit = 20, enabled = true, prefetch = true, deps = [] } = {}) {
+export function usePagedFetch(fetchFn, { limit = 20, enabled = true, prefetch = true, deps = [], cacheKey = '' } = {}) {
+  const depsKey = JSON.stringify(deps);
+  const storeKey = cacheKey ? `paged:${cacheKey}:${limit}:${depsKey}` : '';
+  const localRef = useRef(new Map());     // page number -> { items, total, pages, meta, at }
+  const storeFor = useCallback(() => {
+    if (!storeKey) return localRef.current;
+    const key = storeKey;
+    let map = pageCache.get(key);
+    if (!map) { map = new Map(); pageCache.set(key, map); }
+    return map;
+  }, [storeKey]);
+
+  // kept from an earlier visit: shown (and counted) at once, even for a tab that is fetched a moment later
+  const [first] = useState(() => (storeKey ? pageCache.get(storeKey)?.get(1) : null) || null);
   const [page, setPage]         = useState(1);
-  const [items, setItems]       = useState([]);
-  const [total, setTotal]       = useState(0);
-  const [pages, setPages]       = useState(1);
-  const [meta, setMeta]         = useState(null);   // anything else the endpoint returns, e.g. a summary
-  const [loading, setLoading]   = useState(true);
+  // the filters changed: back to page 1 (decided while rendering, so the old page is never asked for with the new filters)
+  const [seenDeps, setSeenDeps] = useState(depsKey);
+  if (seenDeps !== depsKey) { setSeenDeps(depsKey); setPage(1); }
+  const [items, setItems]       = useState(() => first?.items || []);
+  const [total, setTotal]       = useState(() => first?.total || 0);
+  const [pages, setPages]       = useState(() => first?.pages || 1);
+  const [meta, setMeta]         = useState(() => first?.meta ?? null);   // anything else the endpoint returns, e.g. a summary
+  const [loading, setLoading]   = useState(() => !first);
   const [bgLoading, setBgLoading] = useState(false);
 
-  const cacheRef   = useRef(new Map());   // page number -> { items, total, pages }
-  const pageRef    = useRef(1);           // always mirrors current `page`, readable inside background loop
-  const genRef     = useRef(0);           // bumped whenever deps change, cancels stale background loops
-
-  useEffect(() => { pageRef.current = page; }, [page]);
+  const pageRef  = useRef(1);           // the page on screen, readable while a request is out
+  const genRef   = useRef(0);           // bumped when the filters change: answers of the old filters are dropped
+  const depsRef  = useRef(depsKey);
+  const fnRef    = useRef(fetchFn);
+  const mineRef  = useRef(new Set());   // "store|page" fetched by this screen (not kept from an earlier visit)
+  useEffect(() => { fnRef.current = fetchFn; });
 
   const extractArray = (res) => {
     if (Array.isArray(res)) return res;
@@ -54,74 +65,76 @@ export function usePagedFetch(fetchFn, { limit = 20, enabled = true, prefetch = 
   };
 
   const fetchOnePage = useCallback(async (targetPage) => {
-    const res = await fetchFn(targetPage, limit);
-    return { items: extractArray(res), total: res?.total ?? 0, pages: res?.pages ?? 1, meta: res?.summary ?? null };
-  }, [fetchFn, limit]); // eslint-disable-line react-hooks/exhaustive-deps
+    const res = await fnRef.current(targetPage, limit);
+    return { items: extractArray(res), total: res?.total ?? 0, pages: res?.pages ?? 1, meta: res?.summary ?? null, at: Date.now() };
+  }, [limit]);
 
-  // Filters changed → old cached pages belong to a different result set
-  useEffect(() => {
-    cacheRef.current.clear();
-    genRef.current += 1;
-    setPage(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  const show = useCallback((result) => {
+    setItems(result.items); setTotal(result.total); setPages(result.pages); setMeta(result.meta);
+    setLoading(false);
+  }, []);
 
   const loadPage = useCallback(async (targetPage, { force = false } = {}) => {
-    if (!enabled) return;
-    const cached = cacheRef.current.get(targetPage);
-    if (cached && !force) {
-      setItems(cached.items); setTotal(cached.total); setPages(cached.pages); setMeta(cached.meta);
-      setLoading(false);
-      return;
+    const store = storeFor();
+    const myGen = genRef.current;
+    const cached = store.get(targetPage);
+    if (cached) {
+      show(cached);
+      if (!force && mineRef.current.has(`${storeKey}|${targetPage}`) && Date.now() - cached.at < FRESH_MS) return cached;
+      setBgLoading(true);                 // something is on screen: refresh it without a spinner
+    } else {
+      setLoading(true);
     }
-    setLoading(true);
     try {
       const result = await fetchOnePage(targetPage);
-      cacheRef.current.set(targetPage, result);
-      setItems(result.items); setTotal(result.total); setPages(result.pages); setMeta(result.meta);
+      if (myGen !== genRef.current) return null;           // the filters changed meanwhile
+      store.set(targetPage, result);
+      mineRef.current.add(`${storeKey}|${targetPage}`);
+      if (pageRef.current === targetPage) show(result);
+      return result;
     } catch {
-      setItems([]);
+      if (!cached && myGen === genRef.current && pageRef.current === targetPage) setItems([]);
+      return null;
     } finally {
-      setLoading(false);
+      if (myGen === genRef.current) { setBgLoading(false); if (pageRef.current === targetPage) setLoading(false); }
     }
-  }, [enabled, fetchOnePage]);
+  }, [storeFor, storeKey, fetchOnePage, show]);
 
-  // Background: after page 1 lands, silently prefetch every other page one at a time
-  const prefetchRest = useCallback(async (totalPages, myGen) => {
-    if (totalPages <= 1) return;
-    setBgLoading(true);
-    for (let p = 2; p <= totalPages; p++) {
-      if (myGen !== genRef.current) break;          // deps changed mid-flight — abandon
-      if (cacheRef.current.has(p)) continue;         // already cached (e.g. user clicked ahead)
-      try {
-        const result = await fetchOnePage(p);
-        if (myGen !== genRef.current) break;
-        cacheRef.current.set(p, result);
-        if (pageRef.current === p) {                  // user is currently sitting on this page
-          setItems(result.items); setTotal(result.total); setPages(result.pages); setMeta(result.meta);
-          setLoading(false);
-        }
-      } catch { /* skip this page, keep going */ }
-      await new Promise(r => setTimeout(r, 250));      // small gap between requests
-    }
-    if (myGen === genRef.current) setBgLoading(false);
-  }, [fetchOnePage]);
+  // the next page, fetched ahead (quietly) so that "Next" does not wait
+  const fetchAhead = useCallback(async (nextPage) => {
+    const store = storeFor();
+    const myGen = genRef.current;
+    if (store.has(nextPage)) return;
+    try {
+      const result = await fetchOnePage(nextPage);
+      if (myGen !== genRef.current) return;
+      if (!store.has(nextPage)) { store.set(nextPage, result); mineRef.current.add(`${storeKey}|${nextPage}`); }
+      if (pageRef.current === nextPage) show(result);
+    } catch { /* fetched when the page is opened */ }
+  }, [storeFor, storeKey, fetchOnePage, show]);
 
   useEffect(() => {
+    if (depsRef.current !== depsKey) {          // filters changed: answers of the old filters are dropped
+      depsRef.current = depsKey;
+      genRef.current += 1;
+      if (!storeKey) localRef.current.clear();
+    }
+    pageRef.current = page;
     if (!enabled) return;
-    const myGen = genRef.current;
+    let cancelled = false;
     (async () => {
-      await loadPage(page);
-      // Only kick off the background sweep once, right after page 1's own load
-      if (prefetch && page === 1) {
-        const cached = cacheRef.current.get(1);
-        if (cached) prefetchRest(cached.pages, myGen);
-      }
+      const result = await loadPage(page);
+      if (!cancelled && prefetch && result && result.pages > page) fetchAhead(page + 1);
     })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, page, ...deps]);
+  }, [enabled, page, depsKey]);
 
-  const reload = useCallback(() => loadPage(page, { force: true }), [loadPage, page]);
+  const reload = useCallback(() => {
+    const store = storeFor();
+    [...store.keys()].forEach(k => { if (k !== pageRef.current) store.delete(k); });
+    return loadPage(pageRef.current, { force: true });
+  }, [storeFor, loadPage]);
 
   return { items, setItems, total, page, setPage, pages, meta, loading, bgLoading, reload };
 }

@@ -35,6 +35,8 @@ export function onRealtime(event, handler) {
   return () => s.off(event, handler);
 }
 
+const LIVE_GAP_MS = 4000;   // a page refreshes itself at most this often for other logins' changes
+
 // A page refreshes itself (quietly) when data it shows changes anywhere — another login, another tab.
 // accept(msg) (optional): skip changes the page does not show, e.g. msg.studentId of another student.
 export function useLiveRefresh(topics, refresh, accept) {
@@ -45,12 +47,23 @@ export function useLiveRefresh(topics, refresh, accept) {
   useEffect(() => {
     const wanted = key.split(',');
     let timer = null;
+    let last = 0;          // when this page last refreshed itself
+    let waiting = false;   // something changed while the tab was in the background
+    const refreshNow = () => {
+      if (document.hidden) { waiting = true; return; }   // refreshed when the tab is looked at again
+      waiting = false;
+      last = Date.now();
+      ref.current();
+    };
     const off = onRealtime('changed', (msg = {}) => {
       if (!wanted.includes(msg.topic)) return;
       if (acceptRef.current && !acceptRef.current(msg)) return;
       clearTimeout(timer);
-      timer = setTimeout(() => ref.current(), 400);   // several changes at once: one refresh
+      // several changes at once: one refresh; a busy office (changes every second): one refresh every few seconds
+      timer = setTimeout(refreshNow, Math.max(400, LIVE_GAP_MS - (Date.now() - last)));
     });
-    return () => { clearTimeout(timer); off(); };
+    const onShow = () => { if (!document.hidden && waiting) { clearTimeout(timer); timer = setTimeout(refreshNow, 200); } };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); off(); };
   }, [key]);
 }

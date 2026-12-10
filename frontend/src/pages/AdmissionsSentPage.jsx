@@ -74,7 +74,7 @@ export default function AdmissionsSentPage() {
 
   const list = usePagedFetch(
     useCallback((page, limit) => accountantQueueApi.sentAdmissions({ tab, date: day, page, limit, ...(search ? { search } : {}) }), [tab, day, search]),
-    { limit: 20, deps: [tab, day, search] }
+    { cacheKey: 'admissions-sent', limit: 20, deps: [tab, day, search] }
   );
   useLiveRefresh(['students'], list.reload);
   const summary = list.meta || {};

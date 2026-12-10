@@ -3,7 +3,47 @@ export const MEDIA = BASE.replace(/\/api\/?$/, '');
 
 function token() { return localStorage.getItem('crm_token'); }
 
+// ── Fewer requests ───────────────────────────────────────────
+// 1. The same GET asked twice at the same moment (two parts of a page) is sent once; both get the answer.
+// 2. Small lists every page needs (payment accounts, universities, counselors, centres) are kept for half a minute.
+//    Anything this login saves empties them, so a change made here shows at once.
+const inflight = new Map();   // "token|path" -> promise of the answer's text
+const lookups  = new Map();   // "token|path" -> { text, at }
+const LOOKUP_MS = 30 * 1000;
+const LOOKUP = /^\/(payment-accounts|universities|counselors|centers)(\?|$)/;
+const READ_ONLY_POST = /^\/(payments-bulk|centre-billing\/[^/]+\/preview)/;   // a POST that only reads
+export function clearApiCache() { lookups.clear(); inflight.clear(); }
+const savedSomething = path => { if (!READ_ONLY_POST.test(path)) lookups.clear(); };
+
+async function failure(res) {
+  const err = await res.json().catch(() => ({ error: res.statusText }));
+  const error = new Error(err.error || err.message || 'Request failed');
+  error.status = res.status;
+  error.details = err.details;
+  return error;
+}
+
+async function getOnce(path) {
+  const key = `${token()}|${path}`;
+  const kept = LOOKUP.test(path) ? lookups.get(key) : null;
+  if (kept && Date.now() - kept.at < LOOKUP_MS) return JSON.parse(kept.text);
+  let asked = inflight.get(key);
+  if (!asked) {
+    asked = (async () => {
+      const res = await fetch(`${BASE}${path}`, { headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) } });
+      if (!res.ok) throw await failure(res);
+      return res.status === 204 ? '' : res.text();
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, asked);
+  }
+  const text = await asked;
+  if (text && LOOKUP.test(path)) lookups.set(key, { text, at: Date.now() });
+  return text ? JSON.parse(text) : null;   // each caller gets its own copy
+}
+
 export async function request(path, options = {}) {
+  if ((!options.method || options.method === 'GET') && !options.body && !options.headers && !options.signal) return getOnce(path);
+  savedSomething(path);
   const isFormData = options.body instanceof FormData;
   const headers = {
     // Don't set Content-Type for FormData — browser sets multipart/form-data + boundary automatically
@@ -12,13 +52,8 @@ export async function request(path, options = {}) {
     ...options.headers,
   };
   const res = await fetch(`${BASE}${path}`, { ...options, headers });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    const error = new Error(err.error || err.message || 'Request failed');
-    error.status = res.status;
-    error.details = err.details;
-    throw error;
-  }
+  if (!res.ok) throw await failure(res);
+  savedSomething(path);
   return res.status === 204 ? null : res.json();
 }
 
@@ -33,6 +68,7 @@ export async function uploadRequest(path, method, formData) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || 'Upload failed');
   }
+  savedSomething(path);
   return res.json();
 }
 
@@ -183,7 +219,8 @@ export const paymentsApi = {  get:            (sid, opts = {}) => request(`/paym
   accountantVerifyPayment:(sid, txId, data) => request(`/payments/${sid}/transactions/${txId}/account-verify`, { method: 'PATCH', body: JSON.stringify(data) }),
  deleteTransaction:      (sid, txId)       => request(`/payments/${sid}/transactions/${txId}`, { method: 'DELETE' }),
   getRejectedPayments:    ()                => request('/payments-rejected'),
-  bulkGet:                (studentIds)      => request('/payments-bulk', { method: 'POST', body: JSON.stringify({ studentIds }) }),
+  // extra: { only: 'paid' | 'totals' | 'pending_counselor' } for part of each record; { mine: true } for every student of this counselor
+  bulkGet:                (studentIds, extra = {}) => request('/payments-bulk', { method: 'POST', body: JSON.stringify({ studentIds, ...extra }) }),
 };
 
 // ── DOCUMENTS ────────────────────────────────────────────────
