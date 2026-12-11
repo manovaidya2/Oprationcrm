@@ -933,7 +933,7 @@ async function receiveFromUniversity(doc, user, { receivedAt, packetNo, company,
   await doc.save();
   // the entry takes this arrival's date and packet (a corrected copy that came again: its new date / packet)
   if (itemId) await logInventory(itemId, what, user, [packetNo && `Packet ${packetNo}`, courier && `Courier: ${courier}`].filter(Boolean).join(' · '),
-    { $set: { correctionCheckPending: true, receivedAt, ...(packetNo ? { packetNo } : {}) }, $unset: { correctionSentAt: 1, correctionCheckedAt: 1, correctionCheckedBy: 1 } }, receivedAt);
+    { $set: { correctionCheckPending: true, receivedAt, ...(packetNo ? { packetNo } : {}) }, $unset: { correctionSentAt: 1, correctionNote: 1, correctionCheckedAt: 1, correctionCheckedBy: 1 } }, receivedAt);
 }
 
 // a line in the New Inventory entry's log (plus any other change to the entry)
@@ -1209,6 +1209,14 @@ exports.correctionChecked = asyncHandler(async (req, res) => {
 exports.sendForCorrection = asyncHandler(async (req, res) => {
   const note = String(req.body.note || '').trim().slice(0, 500);
   if (!note) { const e = new Error('Write what needs to be corrected'); e.status = 400; throw e; }
+  const r = await sendBackRequests(req.body.ids, req.user, note);
+  res.json({ sent: r.done, failed: r.failed, alsoSent: r.also });
+});
+
+// Sends requests waiting for their correction check back to the university (and every other request waiting on the
+// same document). Tells each university once. Used by Send back on the requests and on the New Inventory.
+async function sendBackRequests(ids, user, note) {
+  const req = { user };
   const sent = [];
   const handled = new Set();
   const also = [];
@@ -1227,13 +1235,13 @@ exports.sendForCorrection = asyncHandler(async (req, res) => {
     pushHistory(doc, 'Sent_To_University', req.user, 'Waiting for the corrected copy from the university');
     const itemId = await inventoryEntryFor(doc, req.user, receivedAtOf(doc));
     await doc.save();
-    if (itemId && logItem) await logInventory(itemId, 'Sent back to the university for correction', req.user, note, { $set: { correctionSentAt: doc.correctionSentAt }, $unset: { correctionCheckedAt: 1, correctionCheckedBy: 1, correctionCheckPending: 1 } });
+    if (itemId && logItem) await logInventory(itemId, 'Sent back to the university for correction', req.user, note, { $set: { correctionSentAt: doc.correctionSentAt, correctionNote: note }, $unset: { correctionCheckedAt: 1, correctionCheckedBy: 1, correctionCheckPending: 1 } });
     await audit('doc_sent_for_correction', 'StudentDocument', doc._id, req.user, { note, count: doc.correctionCount }, `Sent for correction: ${doc.name}`);
     sent.push(doc);
     handled.add(String(doc._id));
     return itemId;
   };
-  const { done, failed } = await forEachRequest(req.body.ids, async doc => {
+  const { done, failed } = await forEachRequest(ids, async doc => {
     if (handled.has(String(doc._id))) return null;   // sent back together with another one of this batch
     if (!(await awaitsCheck(doc))) return 'Only documents waiting for the correction check can be sent back';
     const heldId = doc.inventoryItem?._id || doc.inventoryItem || doc.receivedIntoInventory;
@@ -1258,7 +1266,54 @@ exports.sendForCorrection = asyncHandler(async (req, res) => {
       type: 'doc_forwarded', role: 'University', ...(docs.length === 1 ? { documentId: docs[0]._id } : {}),
     });
   }
-  res.json({ sent: done, failed, alsoSent: also.filter(id => !done.includes(id)) });
+  return { done, failed, also: also.filter(id => !done.includes(id)) };
+}
+exports.sendBackRequests = sendBackRequests;
+exports.awaitsCheck = awaitsCheck;
+
+// ── University Corrections (Inventory): every document sent back to the university for correction ──
+// tab 'at'       — at the university (sent back, not received yet; the university may have dispatched it)
+// tab 'received' — the corrected copy is back, waiting for the correction check
+// tab 'done'     — corrected and checked (the last 300)
+const CORRECTION_TABS = {
+  at:       { correctionOpen: true, status: { $in: ['Sent_To_University', 'University_Dispatched'] } },
+  received: { correctionOpen: true, status: 'Dispatch_Received' },
+  done:     { correctionOpen: { $ne: true }, correctionCount: { $gt: 0 } },
+};
+exports.universityCorrections = asyncHandler(async (req, res) => {
+  const tab = CORRECTION_TABS[req.query.tab] ? req.query.tab : 'at';
+  const filter = { ...CORRECTION_TABS[tab], origin: { $ne: 'Added' } };
+  const q = String(req.query.search || '').trim();
+  if (q) {
+    const rx = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    const students = await Student.find({ $or: [{ name: rx }, { enrollmentNumber: rx }] }).select('_id').limit(500).lean();
+    filter.$or = [{ name: rx }, { correctionNote: rx }, { student: { $in: students.map(s => s._id) } }];
+  }
+  const [rows, ...counts] = await Promise.all([
+    StudentDoc.find(filter)
+      .select('name section status origin requestType student center university correctionNote correctionCount correctionSentAt correctionSentBy correctionCheckedAt correctionCheckedBy receivedFromUniversityAt courierInfo inventoryCorrection centreCorrectionOpen receivedIntoInventory inventoryItem statusHistory.status statusHistory.at')
+      .populate('student', 'name enrollmentNumber courseName courseYear')
+      .populate('center', 'name city')
+      .populate('university', 'name shortName')
+      .populate('correctionSentBy', 'name role')
+      .populate('correctionCheckedBy', 'name role')
+      .sort(tab === 'done' ? '-correctionCheckedAt' : tab === 'received' ? '-receivedFromUniversityAt' : '-correctionSentAt')
+      .limit(tab === 'done' ? 300 : 1000)
+      .lean(),
+    ...Object.values(CORRECTION_TABS).map(f => StudentDoc.countDocuments({ ...f, origin: { $ne: 'Added' } })),
+  ]);
+  const lastAt = (d, s) => [...(d.statusHistory || [])].reverse().find(h => h.status === s)?.at || null;
+  res.json({
+    tab,
+    counts: Object.fromEntries(Object.keys(CORRECTION_TABS).map((k, i) => [k, counts[i]])),
+    rows: rows.map(({ statusHistory, ...d }) => ({
+      ...d,
+      // who asked for it: the Inventory team's check, or a centre that found the mistake
+      from: d.centreCorrectionOpen ? 'centre' : d.inventoryCorrection ? 'inventory' : 'check',
+      universityDispatchedAt: d.status === 'University_Dispatched' ? lastAt({ statusHistory }, 'University_Dispatched') : null,
+      inventoryId: d.receivedIntoInventory || d.inventoryItem || null,
+    })),
+  });
 });
 
 // ── Inventory: close old requests that are not moving / reopen them ──

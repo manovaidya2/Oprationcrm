@@ -98,6 +98,9 @@ const studentDocSchema = new mongoose.Schema({
   correctionSentAt:    { type: Date },
   correctionSentBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   correctionNote:      { type: String, trim: true },
+  // a request made by the Inventory team to get a New Inventory document corrected (it was not asked for by anyone):
+  // the held copy went back to the university; the corrected copy comes back into the New Inventory
+  inventoryCorrection: { type: Boolean },
   // The centre needs a correction in the couriered document ("Need correction"): counselor -> accountant -> university,
   // then the usual way (Inventory receives and checks the corrected copy, Dispatch couriers it). Open until the centre
   // has the corrected copy (Delivered again).

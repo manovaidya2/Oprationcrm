@@ -217,10 +217,13 @@ router.get  ('/new-inventory/pending',           protect, requireRole('Admin','I
 router.post ('/new-inventory/pending/:id/not-needed', protect, requireRole('Admin','Inventory'), newInvC.setNotNeeded);
 router.get  ('/new-inventory/check-pending',      protect, requireRole('Admin','Inventory'), newInvC.checkPending);
 router.post ('/new-inventory/correction-checked', protect, requireRole('Admin','Inventory'), newInvC.correctionChecked);
+router.post ('/new-inventory/send-for-correction', protect, requireRole('Admin','Inventory'), newInvC.sendForCorrection);
 // ── DOCUMENTS ────────────────────────────────────────────────
 router.get   ('/documents',                       protect, docC.list);
 // the centres' corrections: the counselor's Docs for Correction / the accountant's Corrections (before /documents/:id)
 router.get   ('/documents/centre-corrections',    protect, requireRole('Admin','Counselor','ViewerCounselor','Accountant'), docC.centreCorrections);
+// University Corrections: everything sent back to the university for correction (before /documents/:id)
+router.get   ('/documents/university-corrections', protect, requireRole('Admin','Inventory'), docC.universityCorrections);
 router.get   ('/documents/:id',                   protect, docC.get);
 router.post  ('/documents/other-batch',           protect, requireRole('Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.any(), docC.createOtherBatch);
 router.post  ('/documents',                       protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.fields([{ name: 'file', maxCount: 1 }, { name: 'paymentScreenshot', maxCount: 1 }]), docC.create);

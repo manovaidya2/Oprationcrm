@@ -25,6 +25,7 @@ const RequestMarksheetRecordPage = lazy(() => import('@/pages/RequestMarksheetRe
 const PaymentQueriesPage   = lazy(() => import('@/pages/PaymentQueriesPage'));
 const NewInventoryStudentPage = lazy(() => import('@/pages/NewInventoryStudentPage'));
 const InventoryPendingPage = lazy(() => import('@/pages/InventoryPendingPage'));
+const UniversityCorrectionsPage = lazy(() => import('@/pages/UniversityCorrectionsPage'));
 const MonitoringPage       = lazy(() => import('@/pages/MonitoringPage'));
 const StudentsPage         = lazy(() => import('@/pages/StudentsPage'));
 const CentersPage          = lazy(() => import('@/pages/CentersPage'));
@@ -73,7 +74,7 @@ const ROLE_ALLOWED = {
   Accountant: ['/admission-timeline', '/accountant', '/payment-queries', '/admissions-sent', '/payment-record', '/bank-reconciliation', '/expenses', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-adjust', '/chat'],
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
-  Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
+  Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/university-corrections', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
   PaymentCoordinator: ['/payment-coordinator', '/payment-due-timeline', '/center', '/students', '/students/', '/new-inventory', '/chat'],
   Payment:    ['/payment-adjust', '/chat'],
   // a senior watching the Inventory and Dispatch teams: their pending work and performance (view only) + reminders
@@ -140,6 +141,7 @@ export default function App() {
           <Route path="new-inventory"       element={<W><NewInventoryPage /></W>} />
           <Route path="new-inventory/:studentId" element={<W><NewInventoryStudentPage /></W>} />
           <Route path="inventory-pending"    element={<W><InventoryPendingPage /></W>} />
+          <Route path="university-corrections" element={<W><UniversityCorrectionsPage /></W>} />
           {/* a senior watching the teams: one page per team */}
           <Route path="monitoring"           element={<Navigate to="/monitoring/inventory" replace />} />
           <Route path="monitoring/inventory" element={<W><MonitoringPage key="Inventory" team="Inventory" /></W>} />

@@ -6,7 +6,8 @@ const Student = require('../models/Student');
 const Counselor = require('../models/Counselor');
 const InventoryDocument = require('../models/InventoryDocument');
 const StudentDoc = require('../models/StudentDocument');
-const { audit, notifyCounselors, notifyRole } = require('../utils/helpers');
+const { audit, notify, notifyCounselors, notifyRole } = require('../utils/helpers');
+const User = require('../models/User');
 const { movedToOther } = require('../utils/docSection');   // Duplicate Marksheet / transcripts: Other documents
 const Center = require('../models/Center');
 const University = require('../models/University');
@@ -438,7 +439,9 @@ async function itemsToCheckAlone(populate = false) {
   const items = await q.sort('createdAt').lean();
   if (!items.length) return items;
   const ids = items.map(i => i._id);
-  const linked = await StudentDoc.find({ status: 'Dispatch_Received', correctionCheckedAt: null, $or: [{ inventoryItem: { $in: ids } }, { receivedIntoInventory: { $in: ids } }] })
+  // (a request the Inventory made only to get the document corrected does not count: the item is checked here, and
+  // the request with it)
+  const linked = await StudentDoc.find({ status: 'Dispatch_Received', correctionCheckedAt: null, inventoryCorrection: { $ne: true }, $or: [{ inventoryItem: { $in: ids } }, { receivedIntoInventory: { $in: ids } }] })
     .select('inventoryItem receivedIntoInventory').lean();
   const busy = new Set(linked.flatMap(d => [d.inventoryItem, d.receivedIntoInventory].filter(Boolean).map(String)));
   return items.filter(i => !busy.has(String(i._id)));
@@ -473,6 +476,76 @@ exports.correctionChecked = asyncHandler(async (req, res) => {
     checked.push(id);
   }
   res.json({ checked, failed });
+});
+
+// POST /api/new-inventory/send-for-correction { ids, note } — held documents (in the office) go back to the university for
+// correction. Each becomes a request in the university's Correction Needed tab (and on the University Corrections page);
+// the corrected copy is received like any other, comes back into this entry and is correction checked again.
+// A document that requests are waiting on (their correction check) is sent back with those requests.
+exports.sendForCorrection = asyncHandler(async (req, res) => {
+  const note = String(req.body.note || '').trim().slice(0, 500);
+  if (!note) throw fail(400, 'Write what needs to be corrected');
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(String))].filter(isId);
+  if (!ids.length) throw fail(400, 'Select the documents to send back');
+  if (ids.length > 200) throw fail(400, 'At most 200 at a time');
+  const docC = require('./document.controller');
+  const sent = [];
+  const failed = [];
+  const created = [];   // new correction requests, to tell each university once
+  for (const id of ids) {
+    const item = await InventoryDocument.findById(id).populate('student', 'name enrollmentNumber center counselor university').lean();
+    const no = error => failed.push({ id, name: item?.name, error });
+    if (!item) { no('Not found'); continue; }
+    if (item.correctionSentAt) { no('Already at the university for correction'); continue; }
+    if (item.sentToCentreAt || item.centreReceivedAt) { no('Not in the office (sent to the centre)'); continue; }
+    const student = item.student;
+    if (!student?.university) { no('The student has no university'); continue; }
+    // requests waiting for this document's check: they go back together, the usual way
+    const linked = await StudentDoc.find({ status: 'Dispatch_Received', correctionCheckedAt: null, $or: [{ inventoryItem: item._id }, { receivedIntoInventory: item._id }] });
+    const waiting = [];
+    for (const d of linked) if (await docC.awaitsCheck(d)) waiting.push(d);
+    if (waiting.length) {
+      const r = await docC.sendBackRequests(waiting.map(d => d._id), req.user, note);
+      if (r.done.length) sent.push(id); else no(r.failed[0]?.error || 'Could not send it back');
+      continue;
+    }
+    // any other open request for it at the university already: nothing new to ask
+    const atUni = await StudentDoc.exists({ status: { $in: ['Sent_To_University', 'University_Dispatched'] }, $or: [{ inventoryItem: item._id }, { receivedIntoInventory: item._id }] });
+    if (atUni) { no('A request for it is already with the university'); continue; }
+    const now = new Date();
+    const doc = await StudentDoc.create({
+      student: student._id, center: student.center || item.center, counselor: student.counselor, university: student.university,
+      name: item.name, section: item.section, origin: 'Counselor', requestType: 'Soft Copy', chargeFee: 0,
+      uploadedBy: req.user._id, inventoryCorrection: true, receivedIntoInventory: item._id,
+      correctionOpen: true, correctionCount: 1, correctionSentAt: now, correctionSentBy: req.user._id, correctionNote: note,
+      status: 'Sent_To_University',
+      statusHistory: [
+        { status: 'Requested', changedBy: req.user._id, at: now, note: 'New Inventory document sent back by Inventory for correction' },
+        { status: 'Sent_For_Correction', changedBy: req.user._id, at: now, note: `Sent back to the university for correction: ${note}` },
+        { status: 'Sent_To_University', changedBy: req.user._id, at: now, note: 'Waiting for the corrected copy from the university' },
+      ],
+    });
+    await InventoryDocument.updateOne({ _id: item._id }, {
+      $set: { correctionSentAt: now, correctionNote: note },
+      $unset: { correctionCheckPending: 1, correctionCheckedAt: 1, correctionCheckedBy: 1 },
+      $push: { log: { action: 'Sent back to the university for correction', at: now, by: req.user._id, note } },
+    });
+    await audit('new_inventory_sent_for_correction', 'Student', student._id, req.user, { itemId: item._id, name: item.name, note, docId: doc._id },
+      `${student.name}: ${item.name} sent back to the university for correction - ${note}`);
+    created.push(doc);
+    sent.push(id);
+  }
+  const byUniversity = new Map();
+  created.forEach(d => { const u = String(d.university); if (!byUniversity.has(u)) byUniversity.set(u, []); byUniversity.get(u).push(d); });
+  for (const [uniId, docs] of byUniversity) {
+    const uniUsers = await User.find({ role: 'University', universityId: uniId, isActive: true }).select('_id').lean();
+    if (!uniUsers.length) continue;
+    await notify(uniUsers.map(u => u._id), {
+      message: docs.length === 1 ? `Correction needed: "${docs[0].name}" - ${note}` : `Correction needed for ${docs.length} documents - ${note}`,
+      type: 'doc_forwarded', role: 'University', ...(docs.length === 1 ? { documentId: docs[0]._id } : {}),
+    });
+  }
+  res.json({ sent, failed });
 });
 
 // ── Used by the accountant's approval (document.controller) ──

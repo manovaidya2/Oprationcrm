@@ -273,6 +273,8 @@ export const docsApi = {
   correctionToUniversity: (id, data = {}) => request(`/documents/${id}/correction-to-university`, { method: 'PATCH', body: JSON.stringify(data) }),   // accountant -> university
   // the open corrections: { mode, pending, moving } (mode: counselor | accountant; countOnly: 1 -> { count })
   centreCorrections: (params = {}) => request(`/documents/centre-corrections?${new URLSearchParams(params)}`),
+  // University Corrections page: { tab: 'at' | 'received' | 'done', search }
+  universityCorrections: (params = {}) => request(`/documents/university-corrections?${new URLSearchParams(params)}`),
   paymentFollowups: ()          => request('/document-payment-followups'),
   markPaymentFollowup: (id, data) => request(`/documents/${id}/payment-followup`, { method: 'POST', body: JSON.stringify(data) }),
 };
@@ -289,6 +291,8 @@ export const newInventoryApi = {
   // marksheets added straight to the inventory, waiting for Dispatch's correction check / checked { ids }
   checkPending: () => request('/new-inventory/check-pending'),
   correctionChecked: (data) => request('/new-inventory/correction-checked', { method: 'POST', body: JSON.stringify(data) }),
+  // held documents back to the university for correction { ids, note }
+  sendForCorrection: (data) => request('/new-inventory/send-for-correction', { method: 'POST', body: JSON.stringify(data) }),
   // Inventory Pending List: old students with a marksheet not in the New Inventory yet
   pending: (params = {}) => request(`/new-inventory/pending?${new URLSearchParams(params)}`),
   // a marksheet the student will not have ({ name, notNeeded }) — or { rest: true }: every one still pending

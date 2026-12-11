@@ -921,9 +921,10 @@ export default function UniversityPage() {
         {tab === 'dispatched' && renderHistoryTab()}
       </section>
 
-      {/* ── Selection bar (only while something is selected) ── */}
+      {/* ── Selection bar (only while something is selected): stays at the bottom of the window ── */}
+      {selectedInTab.length > 0 && <div aria-hidden="true" className="h-20"/>}
       {selectedInTab.length > 0 && (
-        <div role="toolbar" aria-label="Selected requests" className="sticky bottom-4 z-20 mx-auto flex w-fit flex-wrap items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pl-5 pr-2.5 text-white shadow-xl">
+        <div role="toolbar" aria-label="Selected requests" className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pl-5 pr-2.5 text-white shadow-xl">
           <span className="text-sm font-semibold">{selectedInTab.length} selected</span>
           <span className="h-5 w-px bg-slate-600"/>
           <Button size="sm" className="h-9 bg-white text-slate-900 hover:bg-slate-100" onClick={() => downloadDocRequestsCSV(requestKind)}>

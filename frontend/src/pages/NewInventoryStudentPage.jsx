@@ -119,6 +119,20 @@ export default function NewInventoryStudentPage() {
     finally { setSaving(false); }
   }
 
+  const [sendBack, setSendBack] = useState(null);   // { id, note } — the send-back form of the open document
+  async function sendItemBack() {
+    if (!sendBack?.note.trim()) return toast.error('Write what needs to be corrected');
+    setMarking(sendBack.id);
+    try {
+      const res = await newInventoryApi.sendForCorrection({ ids: [sendBack.id], note: sendBack.note.trim() });
+      if (res.failed?.length) toast.error(res.failed[0].error);
+      else toast.success('Sent back to the university for correction — it is on the University Corrections page');
+      setSendBack(null);
+      setResult({ key: studentId, data: await newInventoryApi.student(studentId), error: '' });
+    } catch (e) { toast.error(e.message); }
+    finally { setMarking(''); }
+  }
+
   async function markPlace(item, state) {
     setMarking(item._id);
     try {
@@ -213,6 +227,13 @@ export default function NewInventoryStudentPage() {
             {item.fromRequest?.requestType && <> · {item.fromRequest.requestType} request</>}
           </p>
           {item.correctionCheckedAt && <p className="text-xs text-emerald-700">Checked by {byLine(item.correctionCheckedBy) || 'Inventory'} · {fmtDt(item.correctionCheckedAt)}</p>}
+          {placeOf(item) === 'correction' && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <div className="text-xs font-semibold uppercase tracking-wide text-amber-700">At the university for correction</div>
+              <div className="mt-0.5">{item.correctionNote || [...(item.log || [])].reverse().find(l => /for correction/i.test(l.action))?.note || '—'}</div>
+              <div className="mt-1 text-xs text-amber-700">Sent {fmtDt(item.correctionSentAt)} · comes back here when the corrected copy is marked received (University Corrections)</div>
+            </div>
+          )}
           {details?.id === item._id ? (
             <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
               <div className="grid grid-cols-2 gap-2">
@@ -255,7 +276,21 @@ export default function NewInventoryStudentPage() {
             {placeOf(item) !== 'office' && (
               <Button variant="ghost" className="h-10 text-slate-500" disabled={marking === item._id} onClick={() => markPlace(item, 'office')}><Undo2 className="mr-1.5 h-4 w-4"/>Back in office</Button>
             )}
+            {placeOf(item) === 'office' && sendBack?.id !== item._id && (
+              <Button variant="outline" className="h-10 border-amber-300 text-amber-800 hover:bg-amber-50" disabled={marking === item._id} onClick={() => setSendBack({ id: item._id, note: '' })}><Undo2 className="mr-1.5 h-4 w-4"/>Send back to University</Button>
+            )}
           </div>
+        )}
+        {canMark && sendBack?.id === item._id && placeOf(item) === 'office' && (
+          <form onSubmit={e => { e.preventDefault(); sendItemBack(); }} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+            <Label htmlFor="ni-sendback" className="text-xs font-semibold text-amber-900">What needs to be corrected?</Label>
+            <Input id="ni-sendback" autoFocus value={sendBack.note} maxLength={500} onChange={e => setSendBack(s => ({ ...s, note: e.target.value }))} placeholder="e.g. Father's name misspelt" className="h-10 border-amber-200 bg-white"/>
+            <p className="text-xs text-amber-800">It goes to the university's Correction Needed tab. When the corrected copy is marked received, it comes back here for its correction check.</p>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={marking === item._id} className="bg-amber-600 hover:bg-amber-700">{marking === item._id && <Loader2 className="mr-1.5 h-4 w-4 animate-spin"/>}Send back to University</Button>
+              <Button type="button" variant="ghost" onClick={() => setSendBack(null)}>Cancel</Button>
+            </div>
+          </form>
         )}
 
         <div className="space-y-2">

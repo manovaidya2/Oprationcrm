@@ -5,7 +5,7 @@ import {
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
   CalendarClock, Check, FileSpreadsheet, FileText, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck, Banknote, Wallet, Scale,
+  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck, Banknote, Wallet, Scale, Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -31,6 +31,7 @@ const NAV_CONFIG = {
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
     { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
+    { to: '/university-corrections', label: 'University Corrections', icon: Undo2 },
     { to: '/dispatch',     label: 'Dispatch',     icon: Truck },
     { to: '/monitoring/inventory', label: 'Inventory Monitoring', icon: Gauge },
     { to: '/monitoring/dispatch', label: 'Dispatch Monitoring', icon: Radar },
@@ -108,6 +109,7 @@ const NAV_CONFIG = {
     { to: '/inventory-desk', label: 'Inventory Desk', icon: ClipboardCheck },
     { to: '/marksheet-requests', label: 'Marksheet Request from Counselor', icon: ScrollText },
     { to: '/marksheet-record', label: 'Request Marksheet Record', icon: Table2 },
+    { to: '/university-corrections', label: 'University Corrections', icon: Undo2 },
     { to: '/new-inventory', label: 'New Inventory', icon: Archive },
     { to: '/inventory-pending', label: 'Inventory Pending List', icon: ListChecks },
     { to: '/students', label: 'Students', icon: GraduationCap },
@@ -349,7 +351,7 @@ export function AppLayout() {
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setOpen(false)} />}
 
       {/* Main */}
-      <div className={cn('flex-1 min-w-0 overflow-x-hidden flex flex-col min-h-screen transition-[margin] duration-200', collapsed ? 'lg:ml-16' : 'lg:ml-60')}>
+      <div className={cn('flex-1 min-w-0 overflow-x-clip flex flex-col min-h-screen transition-[margin] duration-200', collapsed ? 'lg:ml-16' : 'lg:ml-60')}>
         {/* Top bar */}
         <header className="sticky top-0 z-40 flex h-14 min-w-0 items-center overflow-visible border-b bg-card/95 backdrop-blur px-4 gap-3">
           <button className="lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></button>
@@ -420,7 +422,7 @@ export function AppLayout() {
         </header>
 
         {/* Page content */}
-        <main className={cn('flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 mx-auto w-full',
+        <main className={cn('flex-1 min-w-0 overflow-x-clip p-4 md:p-6 mx-auto w-full',
           ['/centre-billing', '/account-ledger', '/invoice', '/payment-adjust', '/marksheet-record', '/dispatch', '/inventory-desk', '/marksheet-requests'].some(p => location.pathname.startsWith(p))
             ? cn('max-w-[100vw]', collapsed ? 'lg:max-w-[calc(100vw-4rem)]' : 'lg:max-w-[calc(100vw-15rem)]')
             : collapsed ? 'max-w-6xl lg:max-w-[1400px]' : 'max-w-6xl')}>

@@ -721,6 +721,10 @@ export default function DispatchPage({ mode = 'dispatch' }) {
     // the same document was waited on by other requests too (e.g. the counselor's own and the centre's): done with it
     if (res.alsoChecked?.length) toast.info(`${res.alsoChecked.length} other request${res.alsoChecked.length === 1 ? '' : 's'} for the same document checked too`);
   });
+  const sendBackItems = (items, note) => run(async () => {
+    const res = await newInventoryApi.sendForCorrection({ ids: items.map(i => i._id), note });
+    report(items, res.sent || [], res.failed, 'sent back to the university for correction — see University Corrections', 'sent back to the university for correction — see University Corrections');
+  });
   const checkInventory = items => run(async () => {
     const res = await newInventoryApi.correctionChecked({ ids: items.map(i => i._id) });
     report(items, res.checked || [], res.failed, 'checked — kept in the New Inventory', 'checked — kept in the New Inventory');
@@ -824,9 +828,9 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             <Button className="h-10 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => { if (docs.length) checkDocsDone(docs); if (items.length) checkInventory(items); }}>
               <ClipboardCheck className="mr-1.5 h-4 w-4"/>Correction checked ({n})
             </Button>
-            {docs.length > 0 && <SendBackForm key={`s-${key}`} count={docs.length} busy={busy} onSubmit={note => sendBack(docs, note)}/>}
+            <SendBackForm key={`s-${key}`} count={n} busy={busy} onSubmit={note => { if (docs.length) sendBack(docs, note); if (items.length) sendBackItems(items, note); }}/>
             {docs.length > 0 && <CloseForm key={`c-${key}`} count={docs.length} busy={busy} onSubmit={reason => closeDocs(docs, reason)}/>}
-            {items.length > 0 && docs.length > 0 && <p className="w-full text-xs text-slate-500">Sending back and closing are for requests only — the {items.length} marksheet{items.length === 1 ? '' : 's'} added to the inventory can only be checked.</p>}
+            {items.length > 0 && docs.length > 0 && <p className="w-full text-xs text-slate-500">Closing is for requests only — the {items.length} document{items.length === 1 ? '' : 's'} added to the inventory can be checked or sent back.</p>}
           </div>
         )}
         {stage === 'scan' && (
@@ -866,7 +870,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="space-y-2">
           <h2 className="text-xl font-bold text-slate-900">{i.name}</h2>
-          <div className="flex flex-wrap gap-1.5"><Tag tone="bg-orange-50 text-orange-700">Check it for corrections</Tag><Tag tone={TAG.marksheet}>Marksheet</Tag><Tag tone={TAG.inv}>Added to the New Inventory</Tag></div>
+          <div className="flex flex-wrap gap-1.5"><Tag tone="bg-orange-50 text-orange-700">{i.correctionNote === undefined && i.log?.some(l => /corrected copy/i.test(l.action)) ? 'Corrected copy — check it' : 'Check it for corrections'}</Tag><Tag tone={TAG.marksheet}>{i.section === 'Other' ? 'Other document' : 'Marksheet'}</Tag><Tag tone={TAG.inv}>Added to the New Inventory</Tag></div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1 rounded-xl bg-slate-50 p-3.5">
@@ -880,9 +884,10 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             <div className="text-sm text-slate-600">{i.addedBy?.name ? `by ${i.addedBy.name}` : ''}{i.note ? ` · “${i.note}”` : ''}</div>
           </div>
         </div>
-        <p className="text-sm text-slate-600">Marked received from the university when it was added. Checked, it stays in the New Inventory until a centre requests it.</p>
-        <div className="flex flex-wrap gap-2">
+        <p className="text-sm text-slate-600">Marked received from the university when it was added. Checked, it stays in the New Inventory until a centre requests it. Something wrong in it? Send it back to the university: it goes to their Correction Needed tab and to the University Corrections page here.</p>
+        <div className="flex flex-wrap items-start gap-2">
           <Button className="h-11 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => checkInventory([i])}><ClipboardCheck className="mr-2 h-4 w-4"/>Correction checked</Button>
+          <SendBackForm key={`s-${i._id}`} count={1} busy={busy} onSubmit={note => sendBackItems([i], note)}/>
           {i.student?._id && <Button asChild variant="outline" className="h-11"><Link to={`/new-inventory/${i.student._id}`}><Archive className="mr-2 h-4 w-4"/>Open in New Inventory</Link></Button>}
         </div>
       </div>
@@ -1194,7 +1199,9 @@ export default function DispatchPage({ mode = 'dispatch' }) {
         const selGroups = byCentre ? centreGroupsOf(selected.filter(e => e.kind === 'doc')) : [];
         const selStudents = new Set(selected.map(e => String(e.item.student?._id || e.item.student || e.id))).size;
         return (
-          <div className="sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur">
+          <>
+          <div aria-hidden="true" className="h-24"/>{/* room under the list, so the bar never covers its last row */}
+          <div role="toolbar" aria-label="Selected documents" className="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur">
             <div className="text-sm">
               <b className="text-slate-900">{pl(selected.length, 'document')} selected</b>
               <span className="ml-1.5 text-slate-500">{pl(selStudents, 'student')}{byCentre ? ` · ${pl(selGroups.length, 'centre')}` : ''}</span>
@@ -1206,6 +1213,7 @@ export default function DispatchPage({ mode = 'dispatch' }) {
             {act.onClick && <Button variant="outline" className="h-10" onClick={() => setBulkOpen(true)}>More</Button>}
             <Button variant="ghost" className="h-10 text-slate-500" onClick={() => setSelectedIds([])}><X className="mr-1 h-4 w-4"/>Clear</Button>
           </div>
+          </>
         );
       })()}
 

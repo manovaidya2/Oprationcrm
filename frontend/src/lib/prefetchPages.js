@@ -8,6 +8,7 @@ const PAGE_CODE = {
   '/centers': () => import('@/pages/CentersPage'),
   '/new-inventory': () => Promise.all([import('@/pages/NewInventoryPage'), import('@/pages/NewInventoryStudentPage')]),
   '/inventory-pending': () => import('@/pages/InventoryPendingPage'),
+  '/university-corrections': () => import('@/pages/UniversityCorrectionsPage'),
   '/inventory-desk': () => import('@/pages/DispatchPage'),
   '/marksheet-requests': () => import('@/pages/DispatchPage'),
   '/dispatch': () => import('@/pages/DispatchPage'),
