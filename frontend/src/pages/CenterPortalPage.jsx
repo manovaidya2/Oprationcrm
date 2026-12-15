@@ -1008,7 +1008,7 @@ function FeeSection({ studentId, appStatus, student }) {
 
   const { user, switchedCenter } = useAuth();
   const isCounselorSwitch = !!(CENTRE_SWITCH_ROLES.includes(user?.role) && switchedCenter?._id);
-  const admissionOnly = user?.role === 'AdmissionMarker';   // can add payments and edit them (not delete) until the counselor sends them on
+  const admissionOnly = user?.role === 'AdmissionMarker';   // adds course-fee payments (the first and every later one) and edits them (not delete) until the counselor sends them on
   // a payment can be changed until the counselor accepts it and sends it to the accountant
   const txLockReason = tx => (tx.verificationStatus === 'verified' ? 'Verified — cannot edit'
     : tx.verificationStatus === 'pending_accountant' ? 'The counselor has sent it to the accountant — cannot edit'
