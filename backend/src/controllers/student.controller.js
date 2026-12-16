@@ -1841,7 +1841,7 @@ exports.accountantStudentsQueue = asyncHandler(async (req, res) => {
   }
 
   if (req.query.search) {
-    const q = req.query.search;
+    const q = String(req.query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     filter = { $and: [filter, { $or: [
       { name: { $regex: q, $options: 'i' } },
       { enrollmentNumber: { $regex: q, $options: 'i' } },

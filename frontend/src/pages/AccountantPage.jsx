@@ -475,6 +475,13 @@ function PaidToAccountBox({ tx, accMap }) {
 }
 
 // ── Main Page ─────────────────────────────────────────────────
+// the value once it has not changed for ms milliseconds
+function useDebouncedValue(value, ms) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+
 export default function AccountantPage() {
   const { user } = useAuth();
   const { dismiss, isDismissed } = usePanelDismissals(user, 'accountant');
@@ -536,52 +543,52 @@ export default function AccountantPage() {
     }).catch(() => {});
   }, []);
 
-  const searchParam = search ? { search } : {};
+  const query = useDebouncedValue(search.trim(), 350);   // what the lists ask the server for, once typing stops
 
   // ── Each tab is now fully independent — its own paginated fetch, its own
   // loading state, only active when its tab is selected. Switching tabs never
   // triggers any other tab's fetch, and each request only asks for one page. ──
   const feePayPending = usePagedFetch(
-    useCallback((page, limit) => paymentsApi.accountantFeePayments({ status: 'pending', page, limit, ...searchParam }), [search]),
-   { cacheKey: 'acct:feepay', limit: 20, enabled: readyTabs.has('feepay'), deps: [search] }
+    useCallback((page, limit) => paymentsApi.accountantFeePayments({ status: 'pending', page, limit, ...(query ? { search: query } : {}) }), [query]),
+   { cacheKey: 'acct:feepay', limit: 20, enabled: readyTabs.has('feepay'), deps: [query] }
   );
   const admissionsList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.studentsQueue('admissions', { page, limit, ...searchParam }), [search]),
-    { cacheKey: 'acct:admissions', limit: 20, enabled: readyTabs.has('admissions'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.studentsQueue('admissions', { page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:admissions', limit: 20, enabled: readyTabs.has('admissions'), deps: [query] }
   );
   const uniRejectedList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.studentsQueue('unirejected', { page, limit, ...searchParam }), [search]),
-    { cacheKey: 'acct:unireject', limit: 20, enabled: readyTabs.has('unireject'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.studentsQueue('unirejected', { page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:unireject', limit: 20, enabled: readyTabs.has('unireject'), deps: [query] }
   );
   const amountSettleList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.studentsQueue('amountsettle', { page, limit, ...searchParam }), [search]),
-    { cacheKey: 'acct:amountsettle', limit: 20, enabled: readyTabs.has('amountsettle'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.studentsQueue('amountsettle', { page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:amountsettle', limit: 20, enabled: readyTabs.has('amountsettle'), deps: [query] }
   );
   const scanReviewList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.docsQueue('scanreview', { page, limit, ...searchParam }), [search]),
-    { cacheKey: 'acct:scanreview', limit: 20, enabled: true, deps: [search] }   // always: the tab shows only while older scans are left
+    useCallback((page, limit) => accountantQueueApi.docsQueue('scanreview', { page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:scanreview', limit: 20, enabled: true, deps: [query] }   // always: the tab shows only while older scans are left
   );
   // Marksheet Requests / Other Doc Requests: what the counselor approved, each request with its payments
   const marksheetReqList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.docsQueue('requests', { section: 'Marksheet', page, limit, ...(search ? { search } : {}) }), [search]),
-    { cacheKey: 'acct:msreq', limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.docsQueue('requests', { section: 'Marksheet', page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:msreq', limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [query] }
   );
   const otherReqList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.docsQueue('requests', { section: 'Other', page, limit, ...(search ? { search } : {}), ...(urgentOnly ? { urgent: '1' } : {}) }), [search, urgentOnly]),
-    { cacheKey: 'acct:otherreq', limit: 20, enabled: readyTabs.has('docreq'), deps: [search, urgentOnly] }
+    useCallback((page, limit) => accountantQueueApi.docsQueue('requests', { section: 'Other', page, limit, ...(query ? { search: query } : {}), ...(urgentOnly ? { urgent: '1' } : {}) }), [query, urgentOnly]),
+    { cacheKey: 'acct:otherreq', limit: 20, enabled: readyTabs.has('docreq'), deps: [query, urgentOnly] }
   );
   // the payment records under each tab (every request of that tab with a payment, in any state)
   const marksheetPayRecords = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.docsQueue('docpayments_all', { section: 'Marksheet', page, limit, ...(search ? { search } : {}) }), [search]),
-    { cacheKey: 'acct:mspay', limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.docsQueue('docpayments_all', { section: 'Marksheet', page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:mspay', limit: 20, enabled: readyTabs.has('marksheetreq'), deps: [query] }
   );
   const otherPayRecords = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.docsQueue('docpayments_all', { section: 'Other', page, limit, ...(search ? { search } : {}) }), [search]),
-    { cacheKey: 'acct:otherpay', limit: 20, enabled: readyTabs.has('docreq'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.docsQueue('docpayments_all', { section: 'Other', page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:otherpay', limit: 20, enabled: readyTabs.has('docreq'), deps: [query] }
   );
   const historyList = usePagedFetch(
-    useCallback((page, limit) => accountantQueueApi.history({ page, limit, ...searchParam }), [search]),
-    { cacheKey: 'acct:history', limit: 30, enabled: readyTabs.has('history'), deps: [search] }
+    useCallback((page, limit) => accountantQueueApi.history({ page, limit, ...(query ? { search: query } : {}) }), [query]),
+    { cacheKey: 'acct:history', limit: 30, enabled: readyTabs.has('history'), deps: [query] }
   );
 
   // Aliases so the existing JSX below (which already reads these names) keeps working
@@ -1189,7 +1196,7 @@ export default function AccountantPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"/>
         <Input
           className="pl-9 pr-9"
-          placeholder="Search by student name, center, UTR number, enrollment no…"
+          placeholder="Search student name, enrollment no., centre, document, UTR — in every tab"
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
@@ -1244,12 +1251,12 @@ export default function AccountantPage() {
 
         {/* Corrections: the centres' corrections, sent by the counselor — to the university */}
         <TabsContent value="corrections" className="mt-3">
-          <CentreCorrectionsTab mode="accountant" onCount={setCorrectionCount}/>
+          <CentreCorrectionsTab mode="accountant" onCount={setCorrectionCount} search={search}/>
         </TabsContent>
 
         {/* Cancel These Admissions: late-payment cancels, to cancel at the university */}
         <TabsContent value="unicancel" className="mt-3">
-          <UniversityCancelTab onCount={setUniCancelCount}/>
+          <UniversityCancelTab onCount={setUniCancelCount} search={search}/>
         </TabsContent>
 
         {/* Uni Rejected Tab */}

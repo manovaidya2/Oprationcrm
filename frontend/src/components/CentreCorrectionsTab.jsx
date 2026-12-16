@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { searchText, matches, docFields } from '@/lib/tabSearch';
 import { docsApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 
@@ -55,7 +56,8 @@ function Row({ d, mode, children }) {
   );
 }
 
-export function CentreCorrectionsTab({ mode = 'counselor', readOnly = false, onCount }) {
+// search: the page's search box (student name, enrollment no., centre, document)
+export function CentreCorrectionsTab({ mode = 'counselor', readOnly = false, onCount, search = '' }) {
   const desk = DESK[mode];
   const [data, setData] = useState(null);
   const [tick, setTick] = useState(0);
@@ -82,14 +84,17 @@ export function CentreCorrectionsTab({ mode = 'counselor', readOnly = false, onC
   }
 
   if (!data) return <div className="flex h-32 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-slate-300"/></div>;
+  const q = searchText(search);
+  const pending = data.pending.filter(d => matches(q, ...docFields(d), d.centreCorrectionNote));
+  const moving = data.moving.filter(d => matches(q, ...docFields(d), d.centreCorrectionNote));
   return (
     <div className="space-y-3">
       <p className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-xs text-orange-800">{desk.hint}</p>
-      {!data.pending.length ? (
+      {!pending.length ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-10 text-center text-sm text-slate-500">
-          <CheckCircle2 className="mx-auto mb-2 h-7 w-7 text-emerald-500"/>{desk.empty}
+          {q ? `Nothing here matches "${search.trim()}"` : <><CheckCircle2 className="mx-auto mb-2 h-7 w-7 text-emerald-500"/>{desk.empty}</>}
         </div>
-      ) : data.pending.map(d => (
+      ) : pending.map(d => (
         <Row key={d._id} d={d} mode={mode}>
           {!readOnly && (
             <Button size="sm" className="h-8 bg-orange-600 text-xs hover:bg-orange-700" onClick={() => { setOpen(d); setNote(''); }}>
@@ -100,11 +105,11 @@ export function CentreCorrectionsTab({ mode = 'counselor', readOnly = false, onC
         </Row>
       ))}
 
-      {data.moving.length > 0 && (
+      {moving.length > 0 && (
         <div className="pt-2">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Gone on — until the centre has the corrected copy ({data.moving.length})</div>
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Gone on — until the centre has the corrected copy ({moving.length})</div>
           <div className="space-y-2">
-            {data.moving.map(d => (
+            {moving.map(d => (
               <Row key={d._id} d={d} mode={mode}>
                 <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
                   <Truck className="h-3 w-3"/>{d.where}

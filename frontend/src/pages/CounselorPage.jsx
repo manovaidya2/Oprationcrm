@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2, XCircle, RotateCcw, Loader2, Send, Eye, Search,
   Building2, GraduationCap, FileText, ChevronRight, Users, Paperclip, RefreshCw, Download,
-  IndianRupee, AlertTriangle, Trash2, User, CheckCheck, ScrollText, ScanLine, FilePenLine, CircleX, Truck, HandCoins,
+  IndianRupee, AlertTriangle, Trash2, User, CheckCheck, ScrollText, ScanLine, FilePenLine, CircleX, Truck, HandCoins, X,
 } from 'lucide-react';
 import { downloadFile } from '@/lib/downloadFile';
 
@@ -23,6 +23,7 @@ import { CentreCorrectionsTab } from '@/components/CentreCorrectionsTab';
 import { PanelTabsList } from '@/components/PanelTabs';
 import { studentsApi, docsApi, centersApi, paymentsApi, universitiesApi, paymentAccountsApi } from '@/lib/api';
 import { pageCache } from '@/lib/pageCache';
+import { searchText, matches, studentFields, docFields } from '@/lib/tabSearch';
 import { useAuth } from '@/context/AuthContext';
 import { usePanelDismissals } from '@/lib/usePanelDismissals';
 import { CenterCounselorsPanel } from '@/components/CenterCounselorsPanel';
@@ -860,7 +861,6 @@ export default function CounselorPage() {
   const [docModal, setDocModal] = useState(null);
   const [docPayments, setDocPayments] = useState({});
   const [selectedDocIds, setSelectedDocIds] = useState([]);
-  const [reqSearch, setReqSearch] = useState('');   // search in the Marksheet / Other Doc Requests tabs
   const [urgentOnly, setUrgentOnly] = useState(false);   // Other Doc Requests: show only the urgent ones
   const [centerSwitchOpen, setCenterSwitchOpen] = useState(false);
   const [centerSwitchSearch, setCenterSwitchSearch] = useState('');
@@ -1137,15 +1137,17 @@ export default function CounselorPage() {
     const text = `${c.name || ''} ${c.organisationName || ''} ${c.city || ''}`.toLowerCase();
     return !centerSwitchSearch.trim() || text.includes(centerSwitchSearch.toLowerCase());
   });
-  const q = search.toLowerCase();
-  const filtered = allStudents.filter(s =>
-    !q ||
-    s.name?.toLowerCase().includes(q) ||
-    s.phone?.includes(search) ||
-    s.enrollmentNumber?.toLowerCase().includes(q) ||
-    s.center?.name?.toLowerCase().includes(q) ||
-    s.courseName?.toLowerCase().includes(q)
-  );
+  // the search box over the tabs: every tab shows only what matches (the tab counts stay the full numbers)
+  const q = searchText(search);
+  const filtered = allStudents.filter(s => matches(q, ...studentFields(s)));
+  const acctRejectedShown = acctRejected.filter(s => matches(q, ...studentFields(s)));
+  const feePaymentsShown = visibleFeePayments.filter(({ student, tx }) => matches(q, ...studentFields(student), tx?.utrRef));
+  const fromDispShown = fromDisp.filter(d => matches(q, ...docFields(d)));
+  const sentScansShown = sentScans.filter(d => matches(q, ...docFields(d)));
+  const deliveryShown = deliveryPending.filter(d => matches(q, ...docFields(d)));
+  const settlementShown = visibleSettlementQueue.filter(s => matches(q, ...studentFields(s)));
+  const centersShown = centers.filter(c => matches(q, c.name, c.organisationName, c.city));
+  const noMatch = what => `No ${what} match "${search.trim()}"`;
 
   if (loading) return (
     <div className="flex h-64 items-center justify-center">
@@ -1169,14 +1171,13 @@ export default function CounselorPage() {
   );
 
   // Marksheet Requests / Other Doc Requests tab: each request card carries its payments; one approval
-  const reqQ = reqSearch.trim().toLowerCase();
+  const reqQ = q;
   const renderDocRequests = (isMarksheet, list) => {
     const urgentCount = isMarksheet ? 0 : list.filter(d => d.urgent).length;
     const onlyUrgent = !isMarksheet && urgentOnly;
     const shown = list
       .filter(d => !onlyUrgent || d.urgent)
-      .filter(d => !reqQ || [d.name, d.student?.name, d.student?.enrollmentNumber, d.center?.name]
-        .some(v => String(v || '').toLowerCase().includes(reqQ)))
+      .filter(d => matches(reqQ, ...docFields(d)))
       .sort((a, b) => (isMarksheet ? 0 : Number(!!b.urgent) - Number(!!a.urgent)));   // urgent first, then newest (server order)
     const newCount = list.filter(d => d.status === 'Requested').length;
     const received = list.reduce((s, d) => s + docPaid(d), 0);
@@ -1197,10 +1198,6 @@ export default function CounselorPage() {
                 <AlertTriangle className="h-3 w-3"/>{urgentCount} urgent{urgentOnly ? ' · showing only these' : ''}
               </button>
             )}
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"/>
-            <Input value={reqSearch} onChange={e => setReqSearch(e.target.value)} placeholder="Search student, centre, document" className="h-8 border-slate-200 pl-8 text-xs"/>
           </div>
         </div>
         {!isViewerCounselor && shown.length > 0 && (
@@ -1298,6 +1295,15 @@ export default function CounselorPage() {
         ))}
       </div>
 
+      {/* one search for every tab */}
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
+        <Input aria-label="Search in every tab" className="h-10 border-slate-200 bg-white pl-10 pr-9 text-sm placeholder:text-slate-400"
+          placeholder="Search student name, enrollment no., phone, centre, document, UTR…"
+          value={search} onChange={e => setSearch(e.target.value)}/>
+        {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"><X className="h-4 w-4"/></button>}
+      </div>
+
       {/* Tabs */}
       <Tabs defaultValue="feepay">
         <PanelTabsList label="Counselor work" tabs={[
@@ -1322,8 +1328,8 @@ export default function CounselorPage() {
             </div>
             <p className="text-xs text-red-700">The accountant has rejected these applications. Please decide whether to send back to center or re-forward to accountant.</p>
           </div>
-          {acctRejected.length===0 ? <EmptyState icon={XCircle} message="No rejected applications"/> :
-          acctRejected.map(s=>(
+          {acctRejectedShown.length===0 ? <EmptyState icon={XCircle} message={q ? noMatch('rejected applications') : 'No rejected applications'}/> :
+          acctRejectedShown.map(s=>(
             <StudentCard key={s._id} s={s} accent="border-red-200" onClick={()=>setStudentModal(s)}>
               <Button size="sm" variant="ghost" onClick={()=>setStudentModal(s)} className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600">
                 <Eye className="h-4 w-4"/>
@@ -1359,8 +1365,8 @@ export default function CounselorPage() {
         {/* ── Fee Payments Tab ───────────────────────────── */}
         <TabsContent value="feepay" className="space-y-2 mt-4">
           <TabHint>Fee payments the centre added after the admission — review and forward to the accountant for verification. (The first payment goes to the accountant with the admission.)</TabHint>
-          {visibleFeePayments.length===0 ? <EmptyState icon={IndianRupee} message="No fee payments pending review"/> :
-          visibleFeePayments.map(({student, payment, tx})=>(
+          {feePaymentsShown.length===0 ? <EmptyState icon={IndianRupee} message={q ? noMatch('fee payments') : 'No fee payments pending review'}/> :
+          feePaymentsShown.map(({student, payment, tx})=>(
             <div key={tx._id} className="bg-white rounded-xl border border-orange-200 shadow-sm hover:shadow transition-shadow">
               <div className="p-4">
               <div className="flex items-start justify-between gap-3">
@@ -1440,30 +1446,30 @@ export default function CounselorPage() {
 
         {/* ── Docs for Correction: the centre needs a couriered document corrected -> the accountant ── */}
         <TabsContent value="correction" className="mt-4">
-          <CentreCorrectionsTab mode="counselor" readOnly={isViewerCounselor} onCount={setCorrectionCount}/>
+          <CentreCorrectionsTab mode="counselor" readOnly={isViewerCounselor} onCount={setCorrectionCount} search={search}/>
         </TabsContent>
 
         {/* ── From Dispatch Tab ──────────────────────────── */}
         <TabsContent value="dispatch" className="space-y-2 mt-4">
           <TabHint>Scanned copies from the Inventory Desk — download the scan, send it to the centre's coordinator, then mark it sent. The centre sees that it was sent (not the file). Marked ones move down.</TabHint>
-          {!isViewerCounselor && fromDisp.length > 0 && (
+          {!isViewerCounselor && fromDispShown.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  checked={fromDisp.length > 0 && fromDisp.every(d => selectedDocIds.includes(String(d._id)))}
-                  onChange={e => setSelectedDocIds(e.target.checked ? fromDisp.map(d => String(d._id)) : [])}
+                  checked={fromDispShown.length > 0 && fromDispShown.every(d => selectedDocIds.includes(String(d._id)))}
+                  onChange={e => setSelectedDocIds(e.target.checked ? fromDispShown.map(d => String(d._id)) : [])}
                   className="h-4 w-4 accent-indigo-600"
                 />
                 Select all scanned documents
               </label>
-              <Button size="sm" onClick={() => batchForwardDocs(fromDisp, d => docsApi.markScanSent(d._id), 'marked sent to the coordinator')} disabled={saving || !fromDisp.some(d => selectedDocIds.includes(String(d._id)))}>
+              <Button size="sm" onClick={() => batchForwardDocs(fromDispShown, d => docsApi.markScanSent(d._id), 'marked sent to the coordinator')} disabled={saving || !fromDisp.some(d => selectedDocIds.includes(String(d._id)))}>
                 <CheckCheck className="h-3.5 w-3.5 mr-1"/>Mark selected sent
               </Button>
             </div>
           )}
-          {fromDisp.length===0 ? <EmptyState icon={Download} message="No new scanned copies from inventory"/> :
-          fromDisp.map(d=>(
+          {fromDispShown.length===0 ? <EmptyState icon={Download} message={q ? noMatch('scanned copies') : 'No new scanned copies from inventory'}/> :
+          fromDispShown.map(d=>(
             <DocCard key={d._id} d={d} paySummary={docPayments[d.student?._id]} accMap={payAccounts}
               accent="border-violet-200"
               badge="Scan Ready"
@@ -1500,13 +1506,13 @@ export default function CounselorPage() {
               )}
             </DocCard>
           ))}
-          {sentScans.length > 0 && (
+          {sentScansShown.length > 0 && (
             <div className="space-y-2 pt-3">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <CheckCheck className="h-3.5 w-3.5 text-emerald-600"/>Sent to coordinator ({sentScans.length}) <span className="font-normal normal-case tracking-normal text-slate-400">· last {SENT_SCAN_DAYS} days</span>
+                <CheckCheck className="h-3.5 w-3.5 text-emerald-600"/>Sent to coordinator ({sentScansShown.length}) <span className="font-normal normal-case tracking-normal text-slate-400">· last {SENT_SCAN_DAYS} days</span>
                 <span className="h-px flex-1 bg-slate-200"/>
               </div>
-              {sentScans.map(d => (
+              {sentScansShown.map(d => (
                 <div key={d._id} className="opacity-75 transition-opacity hover:opacity-100">
                   <DocCard d={d} paySummary={docPayments[d.student?._id]} accMap={payAccounts}
                     accent="border-emerald-200"
@@ -1534,8 +1540,8 @@ export default function CounselorPage() {
         {/* ── Delivery Pending Tab ───────────────────────── */}
 <TabsContent value="delipend" className="space-y-2 mt-4">
   <TabHint>Documents dispatched to center — awaiting center confirmation of receipt.</TabHint>
-  {deliveryPending.length===0 ? <EmptyState icon={CheckCircle2} message="No pending deliveries"/> :
-  deliveryPending.map(d=>(
+  {deliveryShown.length===0 ? <EmptyState icon={CheckCircle2} message={q ? noMatch('deliveries') : 'No pending deliveries'}/> :
+  deliveryShown.map(d=>(
     <DocCard key={d._id} d={d} paySummary={docPayments[d.student?._id]} accMap={payAccounts}
       accent="border-rose-200"
       badge="Delivery Pending"
@@ -1567,9 +1573,9 @@ export default function CounselorPage() {
               Centers have requested settlement for these cancelled applications. Review each case and forward to accountant if the refund/adjustment should be processed.
             </p>
           </div>
-          {visibleSettlementQueue.length === 0
-            ? <EmptyState icon={CheckCircle2} message="No pending settlement requests"/>
-            : visibleSettlementQueue.map(s => (
+          {settlementShown.length === 0
+            ? <EmptyState icon={CheckCircle2} message={q ? noMatch('settlement requests') : 'No pending settlement requests'}/>
+            : settlementShown.map(s => (
               <div key={s._id} className="space-y-2">
                 <div className="flex justify-end">
                   {!isViewerCounselor && <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50"
@@ -1591,12 +1597,6 @@ export default function CounselorPage() {
         {/* ── All Students Tab ───────────────────────────── */}
         <TabsContent value="students" className="space-y-3 mt-4">
           {restLoading && <p className="flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Loading the enrolled students…</p>}
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"/>
-            <Input className="pl-10 border-slate-200 bg-white h-10 text-sm placeholder:text-slate-400"
-              placeholder="Search by name, phone, enrollment, center, course…"
-              value={search} onChange={e=>setSearch(e.target.value)}/>
-          </div>
           {filtered.length === 0 && search && (
             <p className="text-center text-sm text-slate-400 py-6">No students matching "{search}"</p>
           )}
@@ -1630,7 +1630,8 @@ export default function CounselorPage() {
 
         {/* ── Centers Tab ────────────────────────────────── */}
         <TabsContent value="centers" className="space-y-2 mt-4">
-          {centers.map(c=>(
+          {q && centersShown.length === 0 && <EmptyState icon={Building2} message={noMatch('centres')}/>}
+          {centersShown.map(c=>(
             <div key={c._id}
               className="bg-white rounded-xl border border-slate-200 shadow-sm hover:border-indigo-300 hover:shadow transition-all cursor-pointer group"
               onClick={()=>setCenterModal(c)}>

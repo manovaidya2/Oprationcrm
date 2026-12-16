@@ -33,7 +33,8 @@ function downloadList(rows, done) {
   toast.success(`Downloaded ${rows.length} admission${rows.length === 1 ? '' : 's'}`);
 }
 
-export function UniversityCancelTab({ onCount }) {
+// search: the page's search box; the tab's own box narrows it further
+export function UniversityCancelTab({ onCount, search: pageSearch = '' }) {
   const [status, setStatus] = useState('pending');   // pending | done
   const [data, setData] = useState({ rows: [], counts: { pending: 0, waiting: 0, done: 0 }, waitDays: 5 });
   const [loading, setLoading] = useState(true);
@@ -68,8 +69,9 @@ export function UniversityCancelTab({ onCount }) {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [data.rows]);
   const q = search.trim().toLowerCase();
-  const shown = data.rows.filter(r => (!uni || (r.university || '—') === uni)
-    && (!q || [r.name, r.enrollmentNumber, r.university, r.center?.name, r.phone, r.counselor?.name].some(v => String(v || '').toLowerCase().includes(q))));
+  const pq = String(pageSearch || '').trim().toLowerCase();
+  const hit = (r, x) => !x || [r.name, r.enrollmentNumber, r.university, r.center?.name, r.phone, r.counselor?.name].some(v => String(v || '').toLowerCase().includes(x));
+  const shown = data.rows.filter(r => (!uni || (r.university || '—') === uni) && hit(r, q) && hit(r, pq));
   const pickedRows = data.rows.filter(r => picked.has(String(r._id)));
   const pickedActive = pickedRows.filter(r => r.kind === 'active').length;
   const allShownPicked = shown.length > 0 && shown.every(r => picked.has(String(r._id)));

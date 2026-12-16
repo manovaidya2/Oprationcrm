@@ -2126,9 +2126,18 @@ exports.accountantDocsQueue = asyncHandler(async (req, res) => {
     const e = new Error('Invalid queue'); e.status = 400; throw e;
   }
 
-  if (req.query.search) {
-    const q = req.query.search;
-    filter.name = { $regex: q, $options: 'i' };
+  // search: the document name, the student's name / enrollment no. / phone, the centre, or a payment's UTR
+  const q = String(req.query.search || '').trim();
+  if (q) {
+    const rx = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    const [students, centres] = await Promise.all([
+      Student.find({ $or: [{ name: rx }, { enrollmentNumber: rx }, { phone: rx }] }).select('_id').limit(2000).lean(),
+      require('../models/Center').find({ $or: [{ name: rx }, { organisationName: rx }] }).select('_id').lean(),
+    ]);
+    filter.$and = [...(filter.$and || []), { $or: [
+      { name: rx }, { 'payments.utrRef': rx },
+      { student: { $in: students.map(s => s._id) } }, { center: { $in: centres.map(c => c._id) } },
+    ] }];
   }
 
   const page  = Math.max(1, parseInt(req.query.page, 10)  || 1);
