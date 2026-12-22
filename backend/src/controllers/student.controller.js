@@ -122,7 +122,6 @@ function wantsCenterFlow(req) {
 
 async function canUseCenterFlow(req, centerId) {
   if (req.user.role === 'Center') return String(centerId) === String(req.user.centerId);
-  if (req.user.role === 'PaymentCoordinator' && wantsCenterFlow(req)) return true;
   if (req.user.role === 'AdmissionMarker' && wantsCenterFlow(req)) {   // only in the panels of their own centres
     if (await markerHasCentre(req.user._id, centerId)) return true;
     throw notYourCentre();
@@ -664,7 +663,7 @@ exports.create = asyncHandler(async (req, res) => {
     if (!allowed) { const e = new Error('You can add students only for your assigned centers'); e.status = 403; throw e; }
     body.counselor = (await mainCounselorOf(body.center, req.user.counselorId)) || req.user.counselorId;
     body.applicationStatus = 'Draft';
-  } else if (role === 'PaymentCoordinator' || role === 'AdmissionMarker') {
+  } else if (role === 'AdmissionMarker') {
     if (role === 'AdmissionMarker') {
       assertAdmissionMarker(req, wantsCenterFlow(req));
       if (body.center && !(await Center.exists({ _id: body.center }))) { const e = new Error('Center not found'); e.status = 404; throw e; }
@@ -1205,15 +1204,6 @@ exports.submit = asyncHandler(async (req, res) => {
     message: `New admission: ${s.name} (${updated?.center?.name||''}) → ${s.university?.name||'University'}${withAdmission ? ` — with ${withAdmission} fee payment${withAdmission > 1 ? 's' : ''}` : ''}. Verify it.`,
     type: 'student_submitted', role: 'Accountant', studentId: s._id,
   });
-  const paymentForCoordinator = await Payment.findOne({ student: s._id }).select('installments').lean();
-  if ((paymentForCoordinator?.installments || []).length > 0) {
-    await notifyRole('PaymentCoordinator', {
-      message: `Installment timeline received for ${s.name} (${s.center?.name || ''})`,
-      type: 'installment_timeline',
-      role: 'PaymentCoordinator',
-      studentId: s._id,
-    });
-  }
   await audit('application_submitted', 'Student', s._id, req.user, {}, `${s.name} application submitted`);
   res.json(updated);
 });

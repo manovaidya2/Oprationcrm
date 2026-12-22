@@ -21,7 +21,7 @@ function sanitize(u) {
 exports.login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
   const user = await User.findOne({ email, isActive: true }).select('+password');
-  if (!user || !(await user.comparePassword(password))) {
+  if (!user || require('../utils/removedRoles').includes(user.role) || !(await user.comparePassword(password))) {
     const e = new Error('Invalid credentials'); e.status = 401; throw e;
   }
   // University logins are blocked while their university is inactive
@@ -128,7 +128,7 @@ exports.listUsers = asyncHandler(async (req, res) => {
   }
 
   const showPasswords = req.user.role !== 'Accountant' || filter.role === 'Center';
-  const users = await User.find(filter).select(showPasswords ? '-password +createdPassword' : '-password')
+  const users = await User.find({ $and: [filter, { role: { $nin: require('../utils/removedRoles') } }] }).select(showPasswords ? '-password +createdPassword' : '-password')
     .populate({ path: 'counselorId', populate: { path: 'centers', select: 'name city' } })
     .populate('centerId universityId')
     .populate('teamGroup', 'name')

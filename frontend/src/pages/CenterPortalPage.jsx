@@ -33,7 +33,7 @@ const fmtDt = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',mon
 const MODES = ['UPI', 'Bank Transfer'];
 // Roles that can open a centre's panel and work as that centre ("switch to centre").
 // AdmissionMarker may only add admissions there: student, fee, payment and submit.
-const CENTRE_SWITCH_ROLES = ['Counselor', 'PaymentCoordinator', 'AdmissionMarker'];   // not the Viewer Counselor
+const CENTRE_SWITCH_ROLES = ['Counselor', 'AdmissionMarker'];   // not the Viewer Counselor
 
 const blankInstallment = (n = 1) => ({ installmentNumber: n, paymentDate: '', amount: '', reasonOrRequirement: '' });
 
@@ -1037,7 +1037,7 @@ function FeeSection({ studentId, appStatus, student }) {
   useEffect(()=>{load();},[load]);
   useLiveRefresh(['payments'], () => load(true), msg => !msg.studentId || msg.studentId === String(studentId));   // verified / rejected by another login
 
-  const canSetFee = !isCancelled && (FEE_EDITABLE_STATUSES.includes(appStatus) || (user?.role === 'PaymentCoordinator' && isCounselorSwitch));
+  const canSetFee = !isCancelled && FEE_EDITABLE_STATUSES.includes(appStatus);
   const canAddPayment = !isCancelled;
 
   async function saveFee(){
@@ -2680,7 +2680,7 @@ function StudentDetail({ student, onBack, onRefresh, onStudentUpdated }) {
 
           {editTab==='fee'&&(
             <div className="space-y-4">
-              {(FEE_EDITABLE_STATUSES.includes(s.applicationStatus) || (user?.role === 'PaymentCoordinator' && isCounselorSwitch))?(<>
+              {FEE_EDITABLE_STATUSES.includes(s.applicationStatus)?(<>
                 <div className="grid grid-cols-2 gap-4">
                   <div><Label className="text-xs font-semibold text-slate-600">Total Fee (₹) *</Label><Input type="number" value={feeForm.totalFee} onChange={e=>setFeeForm(p=>({...p,totalFee:e.target.value}))} placeholder="e.g. 50000" className="text-lg font-bold mt-1 h-12 border-slate-200"/></div>
                   <div><Label className="text-xs font-semibold text-slate-600">Discount (₹)</Label><Input type="number" value={feeForm.discount} onChange={e=>setFeeForm(p=>({...p,discount:e.target.value}))} placeholder="0" className="text-lg font-bold mt-1 h-12 border-slate-200"/></div>
@@ -2875,7 +2875,7 @@ export default function CenterPortalPage() {
 
   function returnToCounselor() {
     switchBackToCounselor?.();
-    navigate(user?.role === 'PaymentCoordinator' ? '/payment-coordinator' : user?.role === 'AdmissionMarker' ? '/admissions' : '/counselor');
+    navigate(user?.role === 'AdmissionMarker' ? '/admissions' : '/counselor');
   }
 
   async function handleChangePassword() {
@@ -2973,7 +2973,7 @@ export default function CenterPortalPage() {
         <div>
           {isCounselorSwitch && (
             <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-              {({ PaymentCoordinator: 'Payment coordinator', ViewerCounselor: 'Viewer counselor', AdmissionMarker: 'Admission marker' })[user?.role] || 'Counselor'} center view
+              {({ ViewerCounselor: 'Viewer counselor', AdmissionMarker: 'Admission marker' })[user?.role] || 'Counselor'} center view
             </div>
           )}
           <h1 className="text-2xl font-bold text-slate-800">{centerInfo?.name||'Center Portal'}</h1>

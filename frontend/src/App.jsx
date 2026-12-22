@@ -33,8 +33,6 @@ const SettingsPage              = lazy(() => import('@/pages/SettingsPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
 const ChatPage             = lazy(() => import('@/pages/ChatPage'));
-const PaymentCoordinatorPage = lazy(() => import('@/pages/PaymentCoordinatorPage'));
-const OldPaymentTimelinePage = lazy(() => import('@/pages/OldPaymentTimelinePage'));
 const CentreBillingPage    = lazy(() => import('@/pages/CentreBillingPage'));
 const AccountLedgerPage    = lazy(() => import('@/pages/AccountLedgerPage'));
 const InvoicePage          = lazy(() => import('@/pages/InvoicePage'));
@@ -62,7 +60,6 @@ const ROLE_HOME = {
   University: '/university',
   Dispatch:   '/dispatch',
   Inventory:  '/inventory-desk',
-  PaymentCoordinator: '/payment-coordinator',
   Payment:    '/payment-adjust',
   AdmissionMarker: '/admissions',
   Monitoring: '/monitoring/inventory',
@@ -75,7 +72,6 @@ const ROLE_ALLOWED = {
   University: ['/university', '/students/'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
   Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/university-corrections', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
-  PaymentCoordinator: ['/payment-coordinator', '/payment-due-timeline', '/center', '/students', '/students/', '/new-inventory', '/chat'],
   Payment:    ['/payment-adjust', '/chat'],
   // a senior watching the Inventory and Dispatch teams: their pending work and performance (view only) + reminders
   Monitoring: ['/monitoring', '/chat'],
@@ -151,8 +147,6 @@ export default function App() {
           <Route path="centers"             element={<W><CentersPage /></W>} />
           <Route path="settings"            element={<W><SettingsPage /></W>} />
           <Route path="chat"                element={<W><ChatPage /></W>} />
-          <Route path="payment-coordinator" element={<W><PaymentCoordinatorPage /></W>} />
-          <Route path="payment-due-timeline" element={<W><OldPaymentTimelinePage /></W>} />
           <Route path="centre-billing"           element={<W><CentreBillingPage /></W>} />
           <Route path="centre-billing/:centerId" element={<W><CentreBillingPage /></W>} />
           <Route path="account-ledger"           element={<W><AccountLedgerPage /></W>} />

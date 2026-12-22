@@ -48,7 +48,7 @@ router.use((req, res, next) => {
 const loginSchema     = z.object({ email: z.string().email(), password: z.string().min(1) });
 const userCreateSchema= z.object({
   name: z.string().min(1), email: z.string().email(), password: z.string().min(6),
-  role: z.enum(['Admin','Counselor','ViewerCounselor','Center','Accountant','University','Dispatch','Inventory','PaymentCoordinator','Payment','AdmissionMarker','Monitoring']),
+  role: z.enum(['Admin','Counselor','ViewerCounselor','Center','Accountant','University','Dispatch','Inventory','Payment','AdmissionMarker','Monitoring']),
   centerId:     z.string().optional(),
   centerIds:    z.array(z.string()).optional(),
   universityId: z.string().optional(),
@@ -129,12 +129,12 @@ router.post  ('/counselors/:id/centers', protect, requireRole('Admin','Accountan
 // ── STUDENTS ─────────────────────────────────────────────────
 router.get   ('/students',     protect, studentC.list);
 // Unpaid submitted admissions coloured by days since submission (centre panel + counselor timeline page)
-router.get   ('/admission-timeline', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Center','PaymentCoordinator','AdmissionMarker'), studentC.admissionTimeline);
+router.get   ('/admission-timeline', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Center','AdmissionMarker'), studentC.admissionTimeline);
 // Who cancelled / restored admissions (History tab on the Admission Timeline page)
 router.get   ('/admission-timeline/history', protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor'), studentC.admissionHistory);
 router.post  ('/students/existing-admission', protect, requireRole('Admin'), upload.any(), studentC.createExistingAdmission);
 router.get   ('/students/:id', protect, studentC.get);
-router.get   ('/students/:id/added-docs',                 protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory','PaymentCoordinator','Center','AdmissionMarker'), addedDocsC.list);
+router.get   ('/students/:id/added-docs',                 protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory','Center','AdmissionMarker'), addedDocsC.list);
 router.post  ('/students/:id/added-docs/:docId/file',       protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory'), upload.single('file'), addedDocsC.uploadFile);
 router.patch ('/students/:id/added-docs/:docId/visibility', protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory'), addedDocsC.setVisibility);
 router.post  ('/students/:id/added-docs',                 protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory'), addedDocsC.add);
@@ -142,18 +142,18 @@ router.patch ('/students/:id/added-docs/:docId',          protect, requireRole('
 router.delete('/students/:id/added-docs/:docId',          protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory'), addedDocsC.remove);
 router.delete('/students/:id/added-docs/:docId/payments/:payId', protect, requireRole('Admin'), addedDocsC.removePayment);
 router.post  ('/students/:id/added-docs/:docId/payments', protect, requireRole('Admin','Counselor','ViewerCounselor','Dispatch','Inventory'), upload.single('paymentScreenshot'), addedDocsC.addPayment);
-router.post  ('/students',     protect, requireRole('Admin','Counselor','ViewerCounselor','Center','PaymentCoordinator','AdmissionMarker'), upload.array('submissionFiles', 10), studentC.create);
-router.put   ('/students/:id', protect, requireRole('Admin','Counselor','ViewerCounselor','Center','PaymentCoordinator','AdmissionMarker'), upload.any(), studentC.update);
-router.delete('/students/:id', protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), studentC.remove);
+router.post  ('/students',     protect, requireRole('Admin','Counselor','ViewerCounselor','Center','AdmissionMarker'), upload.array('submissionFiles', 10), studentC.create);
+router.put   ('/students/:id', protect, requireRole('Admin','Counselor','ViewerCounselor','Center','AdmissionMarker'), upload.any(), studentC.update);
+router.delete('/students/:id', protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), studentC.remove);
 
 // Application flow
-router.post('/students/:id/submit',            protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.array('submissionFiles', 10), studentC.submit);
+router.post('/students/:id/submit',            protect, requireRole('Admin','Center','Counselor','ViewerCounselor','AdmissionMarker'), upload.array('submissionFiles', 10), studentC.submit);
 router.post('/students/:id/approve',           protect, requireRole('Admin','Counselor'), studentC.counselorApprove);
 router.post('/students/:id/reject',            protect, requireRole('Admin','Counselor','Accountant'), studentC.reject);
 router.post('/students/:id/request-changes',   protect, requireRole('Admin','Counselor'), studentC.requestChanges);
 router.post('/students/:id/accountant-action', protect, requireRole('Admin','Accountant'), studentC.accountantAction);
 router.post('/students/:id/enrollment',        protect, requireRole('Admin','University'), studentC.assignEnrollment);
-router.post('/students/:id/enrollment-check',  protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), studentC.checkEnrollmentNumber);
+router.post('/students/:id/enrollment-check',  protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), studentC.checkEnrollmentNumber);
 router.post('/students/:id/university-reject', protect, requireRole('Admin','University'), studentC.universityReject);
 router.post('/students/:id/accountant-forward-to-counselor', protect, requireRole('Admin','Accountant'), studentC.accountantForwardToCounselor);
 router.post('/students/:id/cancel',                          protect, requireRole('Admin'),               studentC.cancelApplication);
@@ -172,33 +172,26 @@ router.post('/admission-university-cancel',                  protect, requireRol
 router.post('/students/:id/university-cancelled/undo',       protect, requireRole('Admin','Counselor','Accountant'), studentC.undoUniversityCancel);
 router.post('/students/:id/transfer-center',                 protect, requireRole('Admin'),               studentC.transferCenter);
 router.post('/students/:id/amount-settle',                   protect, requireRole('Admin','Accountant'),  studentC.amountSettle);
-router.post('/students/:id/request-settlement',             protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'),            studentC.requestSettlement);
+router.post('/students/:id/request-settlement',             protect, requireRole('Admin','Center','Counselor','ViewerCounselor'),            studentC.requestSettlement);
 router.post('/students/:id/forward-settlement',             protect, requireRole('Admin','Counselor'),         studentC.forwardSettlement);
 router.post('/students/:id/counselor-reforward',    protect, requireRole('Admin','Counselor'), studentC.counselorReforward);
 router.post('/students/:id/counselor-send-to-center', protect, requireRole('Admin','Counselor'), studentC.counselorSendToCenter);
 
 // ── PAYMENTS ─────────────────────────────────────────────────
-router.get   ('/payment-installments',                          protect, requireRole('Admin','PaymentCoordinator'), payC.installmentTimeline);
-router.get   ('/payment-due-timelines',                         protect, requireRole('Admin','PaymentCoordinator'), payC.dueTimeline);
 router.get   ('/accountant/fee-payments',                       protect, requireRole('Admin','Accountant'), payC.accountantFeePayments);
-router.put   ('/payment-installments/:paymentId/timeline',       protect, requireRole('Admin','PaymentCoordinator'), payC.updateDueTimeline);
-router.put   ('/payment-installments/:paymentId/installments',   protect, requireRole('Admin','PaymentCoordinator'), payC.updateInstallmentTimeline);
-router.post  ('/payment-installments/:paymentId/installments/:installmentId/pay', protect, requireRole('Admin','PaymentCoordinator'), upload.single('paymentScreenshot'), payC.markInstallmentPaid);
-router.get   ('/document-payment-followups',                    protect, requireRole('Admin','PaymentCoordinator'), docC.documentPaymentTimeline);
 router.use('/documents', docC.hideScanFromCentre);   // a centre login never gets the scanned file
-router.post  ('/documents/:id/payment-followup',                protect, requireRole('Admin','PaymentCoordinator'), docC.documentPaymentFollowup);
 router.get   ('/payments/:studentId',                          protect, payC.get);
-router.post  ('/payments-bulk',                                protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), payC.bulkGet);
-router.put   ('/payments/:studentId',                          protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Center','PaymentCoordinator','AdmissionMarker'), payC.upsertFee);
-router.post  ('/payments/:studentId/transactions',             protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), upload.single('paymentScreenshot'), payC.addTransaction);
-router.patch ('/payments/:studentId/transactions/:txId',       protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','PaymentCoordinator','AdmissionMarker'), upload.single('paymentScreenshot'), payC.updateTransaction);
+router.post  ('/payments-bulk',                                protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','AdmissionMarker'), payC.bulkGet);
+router.put   ('/payments/:studentId',                          protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Center','AdmissionMarker'), payC.upsertFee);
+router.post  ('/payments/:studentId/transactions',             protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','AdmissionMarker'), upload.single('paymentScreenshot'), payC.addTransaction);
+router.patch ('/payments/:studentId/transactions/:txId',       protect, requireRole('Admin','Counselor','ViewerCounselor','Center','Accountant','AdmissionMarker'), upload.single('paymentScreenshot'), payC.updateTransaction);
 router.patch ('/payments/:studentId/transactions/:txId/counsel-verify',  protect, requireRole('Admin','Counselor'), payC.counselorForwardFeePayment);
 router.patch ('/payments/:studentId/transactions/:txId/counsel-reject',  protect, requireRole('Admin','Counselor'), payC.counselorRejectFeePayment);
-router.patch ('/payments/:studentId/transactions/:txId/resend',          protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'),    upload.single('paymentScreenshot'), payC.resendTransaction);
+router.patch ('/payments/:studentId/transactions/:txId/resend',          protect, requireRole('Admin','Center','Counselor','ViewerCounselor','AdmissionMarker'),    upload.single('paymentScreenshot'), payC.resendTransaction);
 router.patch ('/payments/:studentId/transactions/:txId/account-verify',  protect, requireRole('Admin','Accountant'), payC.accountantVerifyFeePayment);
 router.delete('/payments/:studentId/transactions/:txId',                 protect, requireRole('Admin','Counselor','Center'), payC.deleteTransaction);
 router.get   ('/payments-rejected',                                      protect, requireRole('Admin'), payC.getRejectedPayments);
-router.get   ('/document-inventory',                    protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Dispatch','Inventory','PaymentCoordinator'), docC.inventoryList);
+router.get   ('/document-inventory',                    protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Dispatch','Inventory'), docC.inventoryList);
 router.post  ('/document-inventory/:studentId/docs',    protect, requireRole('Admin','Accountant','Counselor','Inventory'), docC.inventoryAddDoc);
 router.patch ('/document-inventory/docs/:id/receive',   protect, requireRole('Admin','Inventory'), docC.inventoryReceiveDoc);
 router.patch ('/document-inventory/docs/:id/request',   protect, requireRole('Admin','Accountant','Counselor','Inventory'), docC.inventoryRequestDoc);
@@ -208,8 +201,8 @@ router.patch ('/document-inventory/docs/:id/delivered',  protect, requireRole('A
 
 // New Inventory: documents physically held per student (the Document Inventory above is unchanged).
 // The Inventory team keeps it; Dispatch and the others can only look.
-router.get  ('/new-inventory/students',           protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Dispatch','Inventory','PaymentCoordinator'), newInvC.students);
-router.get  ('/new-inventory/students/:id',       protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Dispatch','Inventory','PaymentCoordinator'), newInvC.student);
+router.get  ('/new-inventory/students',           protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Dispatch','Inventory'), newInvC.students);
+router.get  ('/new-inventory/students/:id',       protect, requireRole('Admin','Accountant','Counselor','ViewerCounselor','Dispatch','Inventory'), newInvC.student);
 router.post ('/new-inventory/students/:id/items', protect, requireRole('Admin','Accountant','Counselor','Inventory'), newInvC.addItem);
 router.patch('/new-inventory/items/:itemId/centre', protect, requireRole('Admin','Inventory'), newInvC.setCentreState);
 router.patch('/new-inventory/items/:itemId/details', protect, requireRole('Admin','Accountant','Counselor','Inventory'), newInvC.updateDetails);   // packet number / received date
@@ -225,9 +218,9 @@ router.get   ('/documents/centre-corrections',    protect, requireRole('Admin','
 // University Corrections: everything sent back to the university for correction (before /documents/:id)
 router.get   ('/documents/university-corrections', protect, requireRole('Admin','Inventory'), docC.universityCorrections);
 router.get   ('/documents/:id',                   protect, docC.get);
-router.post  ('/documents/other-batch',           protect, requireRole('Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.any(), docC.createOtherBatch);
-router.post  ('/documents',                       protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator','AdmissionMarker'), upload.fields([{ name: 'file', maxCount: 1 }, { name: 'paymentScreenshot', maxCount: 1 }]), docC.create);
-router.patch ('/documents/:id',                   protect, requireRole('Admin','Counselor','ViewerCounselor','Center','PaymentCoordinator'), upload.single('file'), docC.update);
+router.post  ('/documents/other-batch',           protect, requireRole('Center','Counselor','ViewerCounselor','AdmissionMarker'), upload.any(), docC.createOtherBatch);
+router.post  ('/documents',                       protect, requireRole('Admin','Center','Counselor','ViewerCounselor','AdmissionMarker'), upload.fields([{ name: 'file', maxCount: 1 }, { name: 'paymentScreenshot', maxCount: 1 }]), docC.create);
+router.patch ('/documents/:id',                   protect, requireRole('Admin','Counselor','ViewerCounselor','Center'), upload.single('file'), docC.update);
 router.delete('/documents/:id',                   protect, requireRole('Admin','Counselor'), docC.remove);
 
 // Document flow
@@ -249,18 +242,18 @@ router.patch('/documents/:id/upload-scan',          protect, requireRole('Admin'
 router.patch('/documents/:id/accountant-forward-scan', protect, requireRole('Admin','Accountant'), docC.accountantForwardScan);
 router.patch('/documents/:id/scan-sent',            protect, requireRole('Admin','Counselor'), docC.counselorForwardToCenter);   // scanned copy sent to the coordinator
 router.patch('/documents/:id/forward-to-center',    protect, requireRole('Admin','Counselor'), docC.counselorForwardToCenter);   // the old name
-router.patch('/documents/:id/request-dispatch',      protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.requestDispatch);
+router.patch('/documents/:id/request-dispatch',      protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), docC.requestDispatch);
 router.patch('/documents/:id/forward-payment',       protect, requireRole('Admin','Counselor'), docC.counselorForwardPayment);
 router.patch('/documents/:id/university-dispatch',  protect, requireRole('Admin','University'), docC.universityDispatch);
-router.post ('/documents/:id/payments',             protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), upload.single('paymentScreenshot'), docC.addPayment);
-router.patch('/documents/:id/payments/:payId',      protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.updatePayment);
+router.post ('/documents/:id/payments',             protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), upload.single('paymentScreenshot'), docC.addPayment);
+router.patch('/documents/:id/payments/:payId',      protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), docC.updatePayment);
 router.patch('/documents/:id/verify-payment',       protect, requireRole('Admin','Accountant'), docC.verifyPayment);
 router.post ('/documents/dispatch-to-center',       protect, requireRole('Admin','Dispatch'), docC.dispatchManyToCenter);   // several of one centre, one courier
 router.patch('/documents/:id/dispatch-to-center',   protect, requireRole('Admin','Dispatch'), docC.dispatchToCenter);
 router.patch('/documents/:id/dispatch-delete',     protect, requireRole('Admin','Dispatch'), docC.dispatchDelete);
-router.patch('/documents/:id/confirm-delivery', protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.centerConfirmDelivery);
+router.patch('/documents/:id/confirm-delivery', protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), docC.centerConfirmDelivery);
 // the centre needs a correction in a couriered document: centre -> counselor -> accountant -> university
-router.post ('/documents/:id/centre-correction',         protect, requireRole('Admin','Center','Counselor','ViewerCounselor','PaymentCoordinator'), docC.centreCorrectionRequest);
+router.post ('/documents/:id/centre-correction',         protect, requireRole('Admin','Center','Counselor','ViewerCounselor'), docC.centreCorrectionRequest);
 router.patch('/documents/:id/correction-forward',        protect, requireRole('Admin','Counselor'), docC.correctionForward);
 router.patch('/documents/:id/correction-to-university',  protect, requireRole('Admin','Accountant'), docC.correctionToUniversity);
 

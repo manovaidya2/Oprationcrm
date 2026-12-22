@@ -125,13 +125,6 @@ const NAV_CONFIG = {
     { to: '/payment-adjust', label: 'Payment Adjust', icon: Scale },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
   ],
-  PaymentCoordinator: [
-    { to: '/payment-coordinator', label: 'Installments', icon: CalendarClock },
-    { to: '/payment-due-timeline', label: 'Old Student Records', icon: IndianRupee },
-    { to: '/students', label: 'Students', icon: GraduationCap },
-    { to: '/new-inventory', label: 'New Inventory', icon: Archive },
-    { to: '/chat', label: 'Team Chat', icon: MessageSquare },
-  ],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },
     { to: '/students',   label: 'Students',   icon: GraduationCap },
@@ -148,7 +141,6 @@ const ROLE_COLORS = {
   University: 'bg-purple-500',
   Dispatch:   'bg-teal-500',
   Inventory:  'bg-violet-500',
-  PaymentCoordinator: 'bg-cyan-500',
   Payment: 'bg-sky-500',
   AdmissionMarker: 'bg-lime-500',
   Monitoring: 'bg-rose-500',
@@ -157,7 +149,6 @@ const ROLE_COLORS = {
 // Readable role names for the sidebar header
 const ROLE_LABELS = {
   ViewerCounselor: 'Viewer Counselor',
-  PaymentCoordinator: 'Payment Coordinator',
   Payment: 'Payment Adjust',
   AdmissionMarker: 'Admission Marker',
 };

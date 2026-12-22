@@ -1,6 +1,7 @@
 const jwt  = require('jsonwebtoken');
 const User = require('../models/User');
 const University = require('../models/University');
+const REMOVED_ROLES = require('../utils/removedRoles');
 
 // A login's record is kept for a few seconds (a page sends many requests at once). Any change made through the
 // logins / counselors / universities / centres routes empties it, so a switched-off login stops at once on this server.
@@ -34,7 +35,7 @@ async function protect(req, res, next) {
     // before the change (this request reads fresh) and once it is saved (the next ones do)
     if (req.method !== 'GET' && CHANGES_LOGINS.test(req.originalUrl || '')) { forgetLogins(); res.on('finish', forgetLogins); }
     const { user: found, universityOff } = await whoIs(String(payload.sub));
-    if (!found || !found.isActive) { const e = new Error('User not found or inactive'); e.status = 401; throw e; }
+    if (!found || !found.isActive || REMOVED_ROLES.includes(found.role)) { const e = new Error('User not found or inactive'); e.status = 401; throw e; }
     if (universityOff) { const e = new Error('University is inactive'); e.status = 401; throw e; }
     req.user = { ...found };   // a copy: a request may not change what the next one reads
     next();

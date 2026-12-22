@@ -15,9 +15,9 @@ const TOPICS = [
   { topic: 'payment-queries', test: p => p.startsWith('/api/payment-queries') || /^\/api\/centre-billing\/[^/]+\/bills$/.test(p), roles: ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor'] },
   // (/api/payments/… only: /api/payments-bulk is a POST that just reads — announcing it made every open page reload,
   //  ask for it again, and so on without end)
-  { topic: 'payments', test: p => /^\/api\/(payments(\/|$)|payment-installments|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant'] },
+  { topic: 'payments', test: p => /^\/api\/(payments(\/|$)|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'Accountant'] },
   // an admission changed: submitted, approved, changes requested, edited… (centre panel, counselor pages)
-  { topic: 'students', test: p => /^\/api\/(students|admission-cancel-list|admission-university-cancel)(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'PaymentCoordinator', 'Accountant', 'University'] },
+  { topic: 'students', test: p => /^\/api\/(students|admission-cancel-list|admission-university-cancel)(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'Accountant', 'University'] },
   { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor', 'University', 'Monitoring', 'Accountant'] },
 ];
 

@@ -12,7 +12,7 @@ import { auditApi } from '@/lib/api';
 import { toast } from 'sonner';
 
 // ── Config ───────────────────────────────────────────────────
-const ROLES = ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Inventory', 'Dispatch', 'PaymentCoordinator', 'Payment'];
+const ROLES = ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Inventory', 'Dispatch', 'Payment'];
 
 const ACTION_LABELS = {
   student_created:             { label: 'Student Added',            color: 'bg-sky-100 text-sky-700' },

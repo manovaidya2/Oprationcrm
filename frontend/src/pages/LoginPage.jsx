@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 const ROLE_HOME = {
   Admin: '/', Counselor: '/counselor', ViewerCounselor: '/counselor', Center: '/center',
   Accountant: '/accountant', University: '/university', Dispatch: '/dispatch', Inventory: '/inventory-desk',
-  PaymentCoordinator: '/payment-coordinator',
   Payment: '/payment-adjust',
   Monitoring: '/monitoring/inventory',
 };

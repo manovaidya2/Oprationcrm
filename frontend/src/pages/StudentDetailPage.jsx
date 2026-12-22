@@ -276,7 +276,7 @@ function AdminTxEditDialog({ tx, studentId, payAccounts, onDone, onClose }) {
 }
 
 // who can see the New Inventory (as the API allows)
-const INVENTORY_VIEW_ROLES = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor', 'Dispatch', 'Inventory', 'PaymentCoordinator'];
+const INVENTORY_VIEW_ROLES = ['Admin', 'Accountant', 'Counselor', 'ViewerCounselor', 'Dispatch', 'Inventory'];
 // where a New Inventory document is now
 const invPlace = i => i.correctionSentAt ? { label: 'At university (correction)', tone: 'bg-orange-50 text-orange-700' }
   : i.centreReceivedAt ? { label: 'With the centre', tone: 'bg-emerald-50 text-emerald-700' }
@@ -487,7 +487,7 @@ export default function StudentDetailPage() {
   const isCounselor = user?.role === 'Counselor';
   const isAdmin = user?.role === 'Admin';
   const canManageDocs = isCounselor || isAdmin;
-  const canManageFees = !isReadOnly && ['Admin', 'Counselor', 'Center', 'PaymentCoordinator'].includes(user?.role);
+  const canManageFees = !isReadOnly && ['Admin', 'Counselor', 'Center'].includes(user?.role);
   const st = STATUS_COLORS[student.applicationStatus] || 'bg-gray-100 text-gray-700';
 
   const allPayments = [];

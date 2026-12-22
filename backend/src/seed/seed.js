@@ -45,7 +45,6 @@ const AuditLog   = require('../models/AuditLog');
   await User.create({ name: 'Mumbai Center',email: 'mumbai@center.io',   password: 'password123', role: 'Center',      centerId: centers[0]._id });
   await User.create({ name: 'Delhi Center', email: 'delhi@center.io',    password: 'password123', role: 'Center',      centerId: centers[1]._id });
   await User.create({ name: 'Raj Accountant',email:'accountant@edu.io',  password: 'password123', role: 'Accountant',  avatarColor: '#f59e0b' });
-  await User.create({ name: 'Payment Coordinator',email:'paymentcoordinator@edu.io',  password: 'password123', role: 'PaymentCoordinator',  avatarColor: '#14b8a6' });
   await User.create({ name: 'Payment Desk', email: 'payment@edu.io',     password: 'password123', role: 'Payment',     avatarColor: '#0ea5e9' });
   await User.create({ name: 'Dispatch',     email: 'dispatch@edu.io',   password: 'password123', role: 'Dispatch',    avatarColor: '#06b6d4' });
   await User.create({ name: 'Inventory',    email: 'inventory@edu.io',  password: 'password123', role: 'Inventory',   avatarColor: '#8b5cf6' });
