@@ -26,6 +26,7 @@ const PAGE_CODE = {
   '/rejected-payments': () => import('@/pages/RejectedPaymentsPage'),
   '/settings': () => import('@/pages/SettingsPage'),
   '/phd-settings': () => import('@/pages/PhdSettingsPage'),
+  '/phd-admissions': () => Promise.all([import('@/pages/PhdAdmissionsPage'), import('@/components/phd/PhdScholarDetail')]),
   '/counselor': () => import('@/pages/CounselorPage'),
   '/center': () => import('@/pages/CenterPortalPage'),
   '/center/phd': () => Promise.all([import('@/pages/CenterPortalPage'), import('@/components/phd/CentrePhdSection')]),

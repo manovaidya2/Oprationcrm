@@ -20,7 +20,7 @@ const TOPICS = [
   { topic: 'students', test: p => /^\/api\/(students|admission-cancel-list|admission-university-cancel)(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'Accountant', 'University'] },
   { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor', 'University', 'Monitoring', 'Accountant'] },
   // a PhD admission changed (its own flow): the centre panel's PhD section
-  { topic: 'phd', test: p => p.startsWith('/api/phd/'), roles: ['Admin', 'Center', 'Counselor', 'AdmissionMarker'] },
+  { topic: 'phd', test: p => p.startsWith('/api/phd/'), roles: ['Admin', 'Center', 'Counselor', 'AdmissionMarker', 'PhdCoordinator'] },
 ];
 
 function initRealtime(httpServer) {

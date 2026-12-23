@@ -47,7 +47,8 @@ const NAV_CONFIG = {
     { to: '/activity',          label: 'Activity Log',      icon: Activity },
     { to: '/rejected-payments', label: 'Rejected Payments', icon: XCircle },
     { to: '/settings',          label: 'Settings',          icon: Settings },
-    { to: '/phd-settings',      label: 'PhD Settings',      icon: BookOpen },
+    { to: '/phd-admissions',    label: 'PhD Admissions',    icon: BookOpen },
+    { to: '/phd-settings',      label: 'PhD Settings',      icon: Settings },
   ],
   Counselor: [
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },
@@ -127,6 +128,10 @@ const NAV_CONFIG = {
     { to: '/payment-adjust', label: 'Payment Adjust', icon: Scale },
     { to: '/chat', label: 'Team Chat', icon: MessageSquare },
   ],
+  // a PhD-team login (made in Admin → PhD Settings): the PhD admissions of every centre
+  PhdCoordinator: [
+    { to: '/phd-admissions', label: 'PhD Admissions', icon: BookOpen },
+  ],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },
     { to: '/students',   label: 'Students',   icon: GraduationCap },
@@ -146,6 +151,7 @@ const ROLE_COLORS = {
   Payment: 'bg-sky-500',
   AdmissionMarker: 'bg-lime-500',
   Monitoring: 'bg-rose-500',
+  PhdCoordinator: 'bg-teal-600',
 };
 
 // Readable role names for the sidebar header
@@ -153,6 +159,7 @@ const ROLE_LABELS = {
   ViewerCounselor: 'Viewer Counselor',
   Payment: 'Payment Adjust',
   AdmissionMarker: 'Admission Marker',
+  PhdCoordinator: 'PhD Coordinator',
 };
 
 // A new notification pops up for 5 seconds only — also while the mouse is over it or the tab was in the background
@@ -202,8 +209,8 @@ export function AppLayout() {
   }, [location.pathname]);
 
   const baseNavItems = NAV_CONFIG[user?.role] || [];
-  // every role gets Team Chat except centres (they have Help) and universities (no chat)
-  const navItems = user?.role && !['Center', 'University'].includes(user.role) && !baseNavItems.some(item => item.to === '/chat')
+  // every role gets Team Chat except centres (they have Help), universities and the PhD team (no chat)
+  const navItems = user?.role && !['Center', 'University', 'PhdCoordinator'].includes(user.role) && !baseNavItems.some(item => item.to === '/chat')
     ? [...baseNavItems, { to: '/chat', label: 'Team Chat', icon: MessageSquare }]
     : baseNavItems;
   // what is open on each work page (badge next to its name): refreshed every 30 s, on a page change and after actions

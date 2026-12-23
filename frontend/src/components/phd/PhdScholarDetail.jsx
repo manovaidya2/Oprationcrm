@@ -63,7 +63,8 @@ function Detail({ label, value }) {
 }
 
 // One PhD scholar, as the centre sees it: where the admission is, the fee and payments, the PhD Work, the details sent.
-export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged, onDeleted }) {
+// readOnly: the PhD team's view of it (every centre): the same page with the centre's name and without the centre's buttons.
+export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged, onDeleted, readOnly = false }) {
   const [scholar, setScholar] = useState(null);
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState('');             // '' | 'submit' | 'delete' | 'pay' | 'work'
@@ -145,7 +146,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
   }
 
   const st = phdStatus(scholar.status);
-  const editable = PHD_CENTRE_EDITABLE.includes(scholar.status);
+  const editable = !readOnly && PHD_CENTRE_EDITABLE.includes(scholar.status);
   const cancelled = scholar.status === 'Cancelled';
   const fees = scholar.fees || {};
   const pw = scholar.phdWork || {};
@@ -166,7 +167,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
               {scholar.enrollmentNumber && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700">{scholar.enrollmentNumber}</span>}
             </div>
             <p className="mt-1 text-sm text-slate-500">
-              {[scholar.subject && `PhD in ${scholar.subject}`, universityName, scholar.session].filter(Boolean).join(' · ') || 'PhD details not filled yet'}
+              {[readOnly && scholar.center?.name, scholar.subject && `PhD in ${scholar.subject}`, universityName, scholar.session].filter(Boolean).join(' · ') || 'PhD details not filled yet'}
             </p>
           </div>
           {editable && (
@@ -207,7 +208,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
           <Card title="Fee and payments"
-            action={!cancelled && (
+            action={!cancelled && !readOnly && (
               <Button size="sm" onClick={() => setPayOpen(true)} className="bg-teal-700 text-white hover:bg-teal-800"><Plus className="mr-1 h-4 w-4" />Add payment</Button>
             )}>
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -294,9 +295,9 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             ) : (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-slate-500">
-                  {editable ? 'PhD Work is not added. You can add it in the form before you submit.' : 'PhD Work is not added. You can apply for it now: guide, topic, synopsis, thesis and more, with one fee.'}
+                  {readOnly ? 'PhD Work is not added.' : editable ? 'PhD Work is not added. You can add it in the form before you submit.' : 'PhD Work is not added. You can apply for it now: guide, topic, synopsis, thesis and more, with one fee.'}
                 </p>
-                {!editable && !cancelled && (
+                {!editable && !cancelled && !readOnly && (
                   <Button variant="outline" onClick={() => { setWork({ selected: true, items: [], otherName: '', fee: '' }); setWorkOpen(true); }} className="shrink-0 border-teal-300 text-teal-800 hover:bg-teal-50">
                     <Plus className="mr-1.5 h-4 w-4" />Apply for PhD Work
                   </Button>
@@ -305,16 +306,19 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             )}
           </Card>
 
-          <Card title="From the PhD team">
-            <p className="text-sm text-slate-500">
-              After the PhD Coordinator checks this admission, the work and payment timeline and the documents sent to you (exam form, letters, certificates) will show here.
-            </p>
-          </Card>
+          {!readOnly && (
+            <Card title="From the PhD team">
+              <p className="text-sm text-slate-500">
+                After the PhD Coordinator checks this admission, the work and payment timeline and the documents sent to you (exam form, letters, certificates) will show here.
+              </p>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-4">
           <Card title="Scholar details">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+              {readOnly && <div className="col-span-2"><Detail label="Centre" value={[scholar.center?.name, scholar.center?.city].filter(Boolean).join(', ')} /></div>}
               <Detail label="Father's name" value={scholar.fatherName} />
               <Detail label="Mother's name" value={scholar.motherName} />
               <Detail label="Date of birth" value={scholar.dob ? phdDate(scholar.dob) : ''} />
@@ -344,7 +348,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             )}
           </Card>
 
-          <Card title="Documents you uploaded">
+          <Card title={readOnly ? 'Documents from the centre' : 'Documents you uploaded'}>
             {(scholar.documents || []).length === 0 ? <p className="text-sm text-slate-500">No document uploaded yet.</p> : (
               <ul className="space-y-2">
                 {scholar.documents.map(d => (

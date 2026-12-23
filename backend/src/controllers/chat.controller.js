@@ -16,7 +16,7 @@ const { studentScope, myCentres } = require('./marksheetRequest.controller');
 
 // Roles that cannot be added to a team chat (centres use help tickets). University logins have no
 // chat at all: every /chat route refuses them.
-const NO_TEAM_CHAT_ROLES = ['Center', 'University', ...require('../utils/removedRoles')];
+const NO_TEAM_CHAT_ROLES = ['Center', 'University', ...require('../utils/removedRoles'), ...require('../utils/phdRoles').PHD_ROLES];
 exports.blockUniversity = (req, _res, next) => {
   if (req.user?.role === 'University') { const e = new Error('Team chat is not available for university logins'); e.status = 403; return next(e); }
   next();

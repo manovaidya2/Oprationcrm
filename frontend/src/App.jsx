@@ -31,6 +31,7 @@ const StudentsPage         = lazy(() => import('@/pages/StudentsPage'));
 const CentersPage          = lazy(() => import('@/pages/CentersPage'));
 const SettingsPage              = lazy(() => import('@/pages/SettingsPage'));
 const PhdSettingsPage           = lazy(() => import('@/pages/PhdSettingsPage'));
+const PhdAdmissionsPage         = lazy(() => import('@/pages/PhdAdmissionsPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
 const ChatPage             = lazy(() => import('@/pages/ChatPage'));
@@ -64,6 +65,7 @@ const ROLE_HOME = {
   Payment:    '/payment-adjust',
   AdmissionMarker: '/admissions',
   Monitoring: '/monitoring/inventory',
+  PhdCoordinator: '/phd-admissions',
 };
 
 // Routes each role can access
@@ -76,6 +78,8 @@ const ROLE_ALLOWED = {
   Payment:    ['/payment-adjust', '/chat'],
   // a senior watching the Inventory and Dispatch teams: their pending work and performance (view only) + reminders
   Monitoring: ['/monitoring', '/chat'],
+  // a PhD-team login: the PhD admissions of every centre, nothing of the regular admissions
+  PhdCoordinator: ['/phd-admissions'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
   AdmissionMarker: ['/admissions', '/center', '/students', '/students/', '/centers', '/chat'],
   Counselor:  ['/admission-timeline', '/counselor', '/request-marksheets', '/payment-queries', '/center', '/students', '/centers', '/dashboard', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
@@ -151,6 +155,8 @@ export default function App() {
           <Route path="settings"            element={<W><SettingsPage /></W>} />
           {/* PhD flow settings (Admin): its own banks, later its own logins */}
           <Route path="phd-settings"        element={<W><PhdSettingsPage /></W>} />
+          {/* the PhD team's page (PhD Coordinator, Admin): PhD admissions of every centre */}
+          <Route path="phd-admissions"      element={<W><PhdAdmissionsPage /></W>} />
           <Route path="chat"                element={<W><ChatPage /></W>} />
           <Route path="centre-billing"           element={<W><CentreBillingPage /></W>} />
           <Route path="centre-billing/:centerId" element={<W><CentreBillingPage /></W>} />

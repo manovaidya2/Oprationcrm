@@ -128,7 +128,8 @@ exports.listUsers = asyncHandler(async (req, res) => {
   }
 
   const showPasswords = req.user.role !== 'Accountant' || filter.role === 'Center';
-  const users = await User.find({ $and: [filter, { role: { $nin: require('../utils/removedRoles') } }] }).select(showPasswords ? '-password +createdPassword' : '-password')
+  // PhD-team logins are listed and managed in PhD Settings only
+  const users = await User.find({ $and: [filter, { role: { $nin: [...require('../utils/removedRoles'), ...require('../utils/phdRoles').PHD_ROLES] } }] }).select(showPasswords ? '-password +createdPassword' : '-password')
     .populate({ path: 'counselorId', populate: { path: 'centers', select: 'name city' } })
     .populate('centerId universityId')
     .populate('teamGroup', 'name')

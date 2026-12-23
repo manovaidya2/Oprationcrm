@@ -449,6 +449,20 @@ export const phdApi = {
   applyPhdWork:  (id, work)                => request(`/phd/scholars/${id}/phd-work`, { method: 'POST', body: JSON.stringify(work) }),
 };
 
+// The PhD team's side: the PhD admissions of every centre (PhD Coordinator, Admin); drafts are not in it
+export const phdTeamApi = {
+  admissions: () => request('/phd/admissions'),
+};
+
+// PhD-team logins (Admin → PhD Settings): made and managed there only, never in the regular Settings
+export const phdLoginsApi = {
+  list:          ()             => request('/phd/logins'),
+  create:        (data)         => request('/phd/logins', { method: 'POST', body: JSON.stringify(data) }),
+  resetPassword: (id, password) => request(`/phd/logins/${id}/password`, { method: 'PATCH', body: JSON.stringify({ password }) }),
+  toggle:        (id)           => request(`/phd/logins/${id}/toggle`, { method: 'PATCH' }),
+  remove:        (id)           => request(`/phd/logins/${id}`, { method: 'DELETE' }),
+};
+
 // PhD banks: the accounts PhD payments are paid into (Admin → PhD Settings); their own list, apart from the regular
 // payment accounts, so PhD money is reconciled separately
 export const phdBanksApi = {

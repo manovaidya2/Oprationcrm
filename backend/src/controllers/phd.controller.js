@@ -50,6 +50,7 @@ async function assertCentre(req, centerId) {
   const { role } = req.user;
   if (!centerId || !mongoose.isValidObjectId(String(centerId))) throw fail(400, 'Centre required');
   if (role === 'Admin') return;
+  if (role === 'PhdCoordinator') return;   // every centre (the routes open to it only read, for now)
   if (role === 'Center') {
     if (String(centerId) === String(req.user.centerId)) return;
     throw fail(403, 'Forbidden');
@@ -232,6 +233,19 @@ exports.list = asyncHandler(async (req, res) => {
   }));
 });
 
+// ── GET /api/phd/admissions — the PhD team's list: the PhD admissions of every centre (drafts are not in it) ──
+exports.listAll = asyncHandler(async (_req, res) => {
+  const rows = await PhdScholar.find({ status: { $ne: 'Draft' } })
+    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status center createdAt submittedAt')
+    .populate('center', 'name city state')
+    .sort({ submittedAt: -1, createdAt: -1 })
+    .lean();
+  res.json(rows.map(row => {
+    const { payments, ...rest } = row;
+    return { ...rest, fees: phdFees(row), phdWorkText: phdWorkText(row.phdWork) };
+  }));
+});
+
 // ── GET /api/phd/scholars/count?centerId= — how many (the number on the centre panel's PhD switch) ──
 exports.count = asyncHandler(async (req, res) => {
   const centerId = centreOfRequest(req);
@@ -241,7 +255,9 @@ exports.count = asyncHandler(async (req, res) => {
 
 // ── GET /api/phd/scholars/:id ──
 exports.get = asyncHandler(async (req, res) => {
-  await loadScholar(req);
+  const scholar = await loadScholar(req);
+  // a draft is the centre's own until it is submitted
+  if (req.user.role === 'PhdCoordinator' && scholar.status === 'Draft') throw fail(404, 'PhD scholar not found');
   res.json(view(await fullScholar(req.params.id)));
 });
 

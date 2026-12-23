@@ -7,7 +7,10 @@ const REMOVED_ROLES = require('../utils/removedRoles');
 // logins / counselors / universities / centres routes empties it, so a switched-off login stops at once on this server.
 const KEEP_MS = 10 * 1000;
 const known = new Map();   // user id -> { user, universityOff, at }
-const CHANGES_LOGINS = /^\/api\/(auth|counselors|universities|centers|team-groups)(\/|$)/;
+const CHANGES_LOGINS = /^\/api\/(auth|counselors|universities|centers|team-groups|phd\/logins)(\/|$)/;
+// PhD-team logins work only in the PhD flow: of everything else they get their own login, notifications and menu counts
+const { PHD_ROLES } = require('../utils/phdRoles');
+const PHD_TEAM_PATHS = /^\/api\/(auth\/me|phd|notifications|nav-counts)(\/|\?|$)/;
 function forgetLogins() { known.clear(); }
 
 async function whoIs(id) {
@@ -37,6 +40,7 @@ async function protect(req, res, next) {
     const { user: found, universityOff } = await whoIs(String(payload.sub));
     if (!found || !found.isActive || REMOVED_ROLES.includes(found.role)) { const e = new Error('User not found or inactive'); e.status = 401; throw e; }
     if (universityOff) { const e = new Error('University is inactive'); e.status = 401; throw e; }
+    if (PHD_ROLES.includes(found.role) && !PHD_TEAM_PATHS.test(req.originalUrl || '')) { const e = new Error('Forbidden'); e.status = 403; throw e; }
     req.user = { ...found };   // a copy: a request may not change what the next one reads
     next();
   } catch (e) {

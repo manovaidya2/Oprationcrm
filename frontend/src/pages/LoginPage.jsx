@@ -8,6 +8,7 @@ const ROLE_HOME = {
   Accountant: '/accountant', University: '/university', Dispatch: '/dispatch', Inventory: '/inventory-desk',
   Payment: '/payment-adjust',
   Monitoring: '/monitoring/inventory',
+  PhdCoordinator: '/phd-admissions',
 };
 
 const DEMO_ACCOUNTS = [

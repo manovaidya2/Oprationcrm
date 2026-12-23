@@ -10,7 +10,8 @@ const userSchema = new mongoose.Schema({
     type: String,
     // AdmissionMarker: adds admissions (student, fee, payment, submit) from inside the panels of the centres
     // assigned to them (Center.admissionMarker); sees only those centres and their students
-    enum: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Dispatch', 'Inventory', 'Payment', 'AdmissionMarker', 'Monitoring'],
+    // PhdCoordinator: a PhD-team login (made in Admin → PhD Settings); works only in the PhD flow, on every centre
+    enum: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'Accountant', 'University', 'Dispatch', 'Inventory', 'Payment', 'AdmissionMarker', 'Monitoring', ...require('../utils/phdRoles').PHD_ROLES],
     required: true,
   },
   // Counselor link

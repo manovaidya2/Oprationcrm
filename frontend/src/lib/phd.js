@@ -55,6 +55,10 @@ export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'PhD Accountant', 'Uni
 const STEP_AT = { Draft: 0, Changes_Requested: 0, Submitted: 1, With_Accountant: 2, On_Hold: 2, Sent_To_University: 3, Enrolled: 5 };
 export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
+// PhD-team logins (made in Admin → PhD Settings)
+export const PHD_ROLES = [{ value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Sees the PhD admissions of every centre' }];
+export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;
+
 export const PHD_QUAL_EXAMS = ['10th', '12th', 'Graduation', 'Post-graduation', 'Entrance / NET'];
 // the scholar's documents go up as ONE PDF holding all of them (as in the regular admission form)
 export const PHD_DOCUMENTS_NAME = 'All documents (single PDF)';

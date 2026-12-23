@@ -344,7 +344,9 @@ const phdC = require('../controllers/phd.controller');
 const PHD_CENTRE = ['Admin','Center','Counselor','AdmissionMarker'];
 router.get   ('/phd/scholars/count',              protect, requireRole(...PHD_CENTRE), phdC.count);
 router.get   ('/phd/scholars',                    protect, requireRole(...PHD_CENTRE), phdC.list);
-router.get   ('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE), phdC.get);
+router.get   ('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE, 'PhdCoordinator'), phdC.get);
+// the PhD team's side: the PhD admissions of every centre
+router.get   ('/phd/admissions',                  protect, requireRole('Admin', 'PhdCoordinator'), phdC.listAll);
 router.post  ('/phd/scholars',                    protect, requireRole(...PHD_CENTRE), upload.any(), phdC.create);
 router.put   ('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE), upload.any(), phdC.update);
 router.post  ('/phd/scholars/:id/submit',         protect, requireRole(...PHD_CENTRE), phdC.submit);
@@ -359,6 +361,13 @@ router.get   ('/phd/banks/all', protect, requireRole('Admin'), phdBankC.listAll)
 router.post  ('/phd/banks',     protect, requireRole('Admin'), phdBankC.create);
 router.put   ('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.update);
 router.delete('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.remove);
+// PhD-team logins (Admin → PhD Settings): made and managed here only
+const phdLoginC = require('../controllers/phdLogin.controller');
+router.get   ('/phd/logins',              protect, requireRole('Admin'), phdLoginC.list);
+router.post  ('/phd/logins',              protect, requireRole('Admin'), phdLoginC.create);
+router.patch ('/phd/logins/:id/password', protect, requireRole('Admin'), phdLoginC.resetPassword);
+router.patch ('/phd/logins/:id/toggle',   protect, requireRole('Admin'), phdLoginC.toggle);
+router.delete('/phd/logins/:id',          protect, requireRole('Admin'), phdLoginC.remove);
 
 // ── AUDIT LOG ─────────────────────────────────────────────────
 router.get('/audit', protect, requireRole('Admin'), misc.listAudit);
