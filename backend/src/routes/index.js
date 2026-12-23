@@ -361,6 +361,10 @@ router.get   ('/phd/banks/all', protect, requireRole('Admin'), phdBankC.listAll)
 router.post  ('/phd/banks',     protect, requireRole('Admin'), phdBankC.create);
 router.put   ('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.update);
 router.delete('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.remove);
+// Admin's PhD pages (read only): the PhD dashboard and every PhD payment — counted apart from the regular admissions
+const phdAdminC = require('../controllers/phdAdmin.controller');
+router.get   ('/phd/dashboard', protect, requireRole('Admin'), phdAdminC.dashboard);
+router.get   ('/phd/payments',  protect, requireRole('Admin'), phdAdminC.payments);
 // PhD-team logins (Admin → PhD Settings): made and managed here only
 const phdLoginC = require('../controllers/phdLogin.controller');
 router.get   ('/phd/logins',              protect, requireRole('Admin'), phdLoginC.list);

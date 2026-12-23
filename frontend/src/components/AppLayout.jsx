@@ -23,6 +23,8 @@ import { prefetchPages } from '@/lib/prefetchPages';
 const NAV_CONFIG = {
   Admin: [
     { to: '/',             label: 'Dashboard',    icon: LayoutDashboard },
+    // everything of PhD (its own dashboard, admissions, payments, banks, logins) is behind this one item
+    { to: '/phd',          label: 'PhD',          icon: BookOpen },
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },
     { to: '/students',     label: 'Students',     icon: GraduationCap },
     { to: '/centers',      label: 'Centers',      icon: Building2 },
@@ -47,8 +49,6 @@ const NAV_CONFIG = {
     { to: '/activity',          label: 'Activity Log',      icon: Activity },
     { to: '/rejected-payments', label: 'Rejected Payments', icon: XCircle },
     { to: '/settings',          label: 'Settings',          icon: Settings },
-    { to: '/phd-admissions',    label: 'PhD Admissions',    icon: BookOpen },
-    { to: '/phd-settings',      label: 'PhD Settings',      icon: Settings },
   ],
   Counselor: [
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },

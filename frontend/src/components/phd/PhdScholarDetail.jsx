@@ -6,17 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { MEDIA, phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
-  EMPTY_PHD_PAYMENT, PHD_CENTRE_EDITABLE, PHD_STEPS,
+  EMPTY_PHD_PAYMENT, PHD_CENTRE_EDITABLE, PHD_PAY_STATUS, PHD_STEPS,
   phdDate, phdPaymentData, phdPaymentProblem, phdStatus, phdStepAt, phdWorkNames, phdWorkProblem, rupee,
 } from '@/lib/phd';
 import { PhdWorkPicker } from './PhdWorkPicker';
 import { PhdPaymentFields } from './PhdPaymentFields';
 
-const PAY_STATUS = {
-  pending:  { label: 'Waiting for check', color: 'bg-amber-100 text-amber-800' },
-  verified: { label: 'Verified',          color: 'bg-emerald-100 text-emerald-700' },
-  rejected: { label: 'Rejected',          color: 'bg-red-50 text-red-600' },
-};
 
 function Card({ title, action, children }) {
   return (
@@ -243,7 +238,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
                   </thead>
                   <tbody>
                     {payments.map(p => {
-                      const ps = PAY_STATUS[p.status] || PAY_STATUS.pending;
+                      const ps = PHD_PAY_STATUS[p.status] || PHD_PAY_STATUS.pending;
                       return (
                         <tr key={p._id} className="border-b border-slate-100 last:border-0">
                           <td className="py-2.5 pr-3 text-slate-700">{phdDate(p.paidAt)}</td>

@@ -1,0 +1,54 @@
+import { lazy, Suspense } from 'react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { GraduationCap, IndianRupee, LayoutDashboard, Loader2, Settings } from 'lucide-react';
+
+const PhdDashboard = lazy(() => import('@/components/phd/admin/PhdDashboard'));
+const PhdPayments = lazy(() => import('@/components/phd/admin/PhdPayments'));
+const PhdAdmissionsPage = lazy(() => import('@/pages/PhdAdmissionsPage'));
+const PhdSettingsPage = lazy(() => import('@/pages/PhdSettingsPage'));
+
+const TABS = [
+  { key: '',           label: 'Dashboard',    icon: LayoutDashboard },
+  { key: 'admissions', label: 'Admissions',   icon: GraduationCap },
+  { key: 'payments',   label: 'Payments',     icon: IndianRupee },
+  { key: 'settings',   label: 'PhD Settings', icon: Settings },
+];
+
+// Admin's PhD page: everything of PhD behind one menu item, kept apart from the regular admissions.
+// Dashboard, Admissions and Payments are for looking only; PhD banks and PhD logins are managed in PhD Settings.
+export default function PhdAdminPage() {
+  const { tab = '' } = useParams();
+  if (!TABS.some(t => t.key === tab)) return <Navigate to="/phd" replace />;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-800">PhD</h1>
+          <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">Separate from regular admissions</span>
+        </div>
+        <p className="mt-1 text-sm text-slate-500">PhD admissions, PhD payments and PhD banks of every centre. Nothing of the regular admissions is counted here.</p>
+      </div>
+
+      <nav aria-label="PhD sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+        {TABS.map(item => {
+          const { key, label, icon: Icon } = item;
+          const active = key === tab;
+          return (
+            <Link key={key} to={key ? `/phd/${key}` : '/phd'} aria-current={active ? 'page' : undefined}
+              className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-semibold transition-colors ${active ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              <Icon className="h-4 w-4" />{label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <Suspense fallback={<div className="flex h-40 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-teal-600" /></div>}>
+        {tab === '' && <PhdDashboard />}
+        {tab === 'admissions' && <PhdAdmissionsPage embedded />}
+        {tab === 'payments' && <PhdPayments />}
+        {tab === 'settings' && <PhdSettingsPage embedded />}
+      </Suspense>
+    </div>
+  );
+}

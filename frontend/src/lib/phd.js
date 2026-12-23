@@ -55,6 +55,13 @@ export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'PhD Accountant', 'Uni
 const STEP_AT = { Draft: 0, Changes_Requested: 0, Submitted: 1, With_Accountant: 2, On_Hold: 2, Sent_To_University: 3, Enrolled: 5 };
 export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
+// a PhD payment, as checked by the PhD team
+export const PHD_PAY_STATUS = {
+  pending:  { label: 'Waiting for check', color: 'bg-amber-100 text-amber-800' },
+  verified: { label: 'Verified',          color: 'bg-emerald-100 text-emerald-700' },
+  rejected: { label: 'Rejected',          color: 'bg-red-50 text-red-600' },
+};
+
 // PhD-team logins (made in Admin → PhD Settings)
 export const PHD_ROLES = [{ value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Sees the PhD admissions of every centre' }];
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;

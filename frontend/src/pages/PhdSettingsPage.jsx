@@ -190,7 +190,8 @@ function PhdLogins() {
 // PhD logins: the PhD team's logins (see PhdLogins above).
 // PhD banks: the accounts PhD payments are paid into. A list of their own, so PhD money is counted and reconciled
 // separately — the same real account may be in both lists, as two records.
-export default function PhdSettingsPage() {
+// embedded: shown as a tab of Admin's PhD page, which has the heading already.
+export default function PhdSettingsPage({ embedded = false }) {
   const [banks, setBanks] = useState(null);   // null while the first load runs
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState(false);
@@ -240,14 +241,16 @@ export default function PhdSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-800">PhD Settings</h1>
-          <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
+    <div className="max-w-4xl space-y-5">
+      {!embedded && (
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-800">PhD Settings</h1>
+            <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
+          </div>
+          <p className="mt-1 text-sm text-slate-500">Settings of the PhD flow. They are kept apart from the regular admissions.</p>
         </div>
-        <p className="mt-1 text-sm text-slate-500">Settings of the PhD flow. They are kept apart from the regular admissions.</p>
-      </div>
+      )}
 
       <Card>
         <CardHeader className="pb-2">

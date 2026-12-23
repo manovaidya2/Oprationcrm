@@ -14,7 +14,8 @@ const STATUS_OPTIONS = Object.entries(PHD_STATUS).filter(([key]) => key !== 'Dra
 
 // The PhD team's page (PhD Coordinator, Admin): the PhD admissions of every centre, once the centre has submitted them.
 // A scholar opens as the centre's own page of it, without the centre's buttons.
-export default function PhdAdmissionsPage() {
+// embedded: shown as a tab of Admin's PhD page, which has the heading already.
+export default function PhdAdmissionsPage({ embedded = false }) {
   const [rows, setRows] = useState(null);   // null while the first load runs
   const [openId, setOpenId] = useState(null);
   const [search, setSearch] = useState('');
@@ -56,13 +57,15 @@ export default function PhdAdmissionsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-800">PhD Admissions</h1>
-          <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
+      {!embedded && (
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-800">PhD Admissions</h1>
+            <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
+          </div>
+          <p className="mt-1 text-sm text-slate-500">PhD admissions of every centre, after the centre submits them. Regular admissions are not shown here.</p>
         </div>
-        <p className="mt-1 text-sm text-slate-500">PhD admissions of every centre, after the centre submits them. Regular admissions are not shown here.</p>
-      </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {stats.map(card => { const { label, caption, icon: Icon, tone, value } = card; return (

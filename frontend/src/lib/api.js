@@ -454,6 +454,12 @@ export const phdTeamApi = {
   admissions: () => request('/phd/admissions'),
 };
 
+// Admin's PhD pages (read only): the PhD dashboard and every PhD payment, counted apart from the regular admissions
+export const phdAdminApi = {
+  dashboard: () => request('/phd/dashboard'),
+  payments:  () => request('/phd/payments'),
+};
+
 // PhD-team logins (Admin → PhD Settings): made and managed there only, never in the regular Settings
 export const phdLoginsApi = {
   list:          ()             => request('/phd/logins'),

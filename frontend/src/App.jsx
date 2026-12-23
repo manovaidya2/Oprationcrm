@@ -30,7 +30,7 @@ const MonitoringPage       = lazy(() => import('@/pages/MonitoringPage'));
 const StudentsPage         = lazy(() => import('@/pages/StudentsPage'));
 const CentersPage          = lazy(() => import('@/pages/CentersPage'));
 const SettingsPage              = lazy(() => import('@/pages/SettingsPage'));
-const PhdSettingsPage           = lazy(() => import('@/pages/PhdSettingsPage'));
+const PhdAdminPage              = lazy(() => import('@/pages/PhdAdminPage'));
 const PhdAdmissionsPage         = lazy(() => import('@/pages/PhdAdmissionsPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
@@ -153,8 +153,10 @@ export default function App() {
           <Route path="students"            element={<W><StudentsPage /></W>} />
           <Route path="centers"             element={<W><CentersPage /></W>} />
           <Route path="settings"            element={<W><SettingsPage /></W>} />
-          {/* PhD flow settings (Admin): its own banks, later its own logins */}
-          <Route path="phd-settings"        element={<W><PhdSettingsPage /></W>} />
+          {/* Admin's PhD page: everything of PhD in one place (dashboard, admissions, payments, PhD settings) */}
+          <Route path="phd"                 element={<W><PhdAdminPage /></W>} />
+          <Route path="phd/:tab"            element={<W><PhdAdminPage /></W>} />
+          <Route path="phd-settings"        element={<Navigate to="/phd/settings" replace />} />
           {/* the PhD team's page (PhD Coordinator, Admin): PhD admissions of every centre */}
           <Route path="phd-admissions"      element={<W><PhdAdmissionsPage /></W>} />
           <Route path="chat"                element={<W><ChatPage /></W>} />
