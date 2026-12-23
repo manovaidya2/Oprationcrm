@@ -30,6 +30,7 @@ const MonitoringPage       = lazy(() => import('@/pages/MonitoringPage'));
 const StudentsPage         = lazy(() => import('@/pages/StudentsPage'));
 const CentersPage          = lazy(() => import('@/pages/CentersPage'));
 const SettingsPage              = lazy(() => import('@/pages/SettingsPage'));
+const PhdSettingsPage           = lazy(() => import('@/pages/PhdSettingsPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
 const ChatPage             = lazy(() => import('@/pages/ChatPage'));
@@ -109,6 +110,8 @@ export default function App() {
           <Route index element={<W><DashboardPage /></W>} />
           {/* Center portal */}
           <Route path="center"              element={<W><CenterPortalPage /></W>} />
+          {/* the panel's PhD section (a separate flow): the same page, on its PhD side */}
+          <Route path="center/phd"          element={<W><CenterPortalPage /></W>} />
           <Route path="students/:id"        element={<W><StudentDetailPage /></W>} />
           {/* Counselor */}
           <Route path="counselor"           element={<W><CounselorPage /></W>} />
@@ -146,6 +149,8 @@ export default function App() {
           <Route path="students"            element={<W><StudentsPage /></W>} />
           <Route path="centers"             element={<W><CentersPage /></W>} />
           <Route path="settings"            element={<W><SettingsPage /></W>} />
+          {/* PhD flow settings (Admin): its own banks, later its own logins */}
+          <Route path="phd-settings"        element={<W><PhdSettingsPage /></W>} />
           <Route path="chat"                element={<W><ChatPage /></W>} />
           <Route path="centre-billing"           element={<W><CentreBillingPage /></W>} />
           <Route path="centre-billing/:centerId" element={<W><CentreBillingPage /></W>} />

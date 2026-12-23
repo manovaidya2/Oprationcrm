@@ -1,0 +1,126 @@
+const mongoose = require('mongoose');
+
+// A PhD admission. PhD is its own flow with its own team (PhD Coordinator, PhD Accountant, PhD inventory), so it has its
+// own collection: nothing here is read by the regular admission pages, counts or reports.
+
+// One payment the centre entered (admission fee and PhD Work fee are paid into the same account of the scholar)
+const phdPaymentSchema = new mongoose.Schema({
+  amount:        { type: Number, required: true, min: 1 },
+  mode:          { type: String, enum: ['UPI', 'Bank Transfer'], default: 'UPI' },
+  utrRef:        { type: String, trim: true },
+  bankName:      { type: String, trim: true },
+  accountHolder: { type: String, trim: true },
+  accountNumber: { type: String, trim: true },
+  ifscCode:      { type: String, trim: true },
+  paidToAccount:      { type: mongoose.Schema.Types.ObjectId, ref: 'PhdBank' },   // a PhD bank (Admin → PhD Settings), not a regular payment account
+  paidToAccountLabel: { type: String, trim: true },
+  paymentScreenshot:  { type: String, trim: true },   // file URL
+  note:          { type: String, trim: true },
+  paidAt:        { type: Date, default: Date.now },
+  recordedBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  // checked by the PhD team
+  status:        { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
+  statusNote:    { type: String, trim: true },
+  verifiedBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  verifiedAt:    { type: Date },
+}, { timestamps: true });
+
+const phdScholarSchema = new mongoose.Schema({
+  // Personal
+  name:         { type: String, required: true, trim: true },
+  fatherName:   { type: String, trim: true },
+  motherName:   { type: String, trim: true },
+  dob:          { type: Date },
+  gender:       { type: String, enum: ['Male', 'Female', 'Other', ''], default: '' },
+  category:     { type: String, trim: true },
+  aadharNumber: { type: String, trim: true },
+  // Contact
+  phone:   { type: String, trim: true },
+  email:   { type: String, trim: true, lowercase: true },
+  address: { type: String, trim: true },
+  city:    { type: String, trim: true },
+  state:   { type: String, trim: true },
+  pinCode: { type: String, trim: true },
+
+  // Qualifications: one row per exam (10th, 12th, Graduation, Post-graduation, Entrance / NET)
+  qualifications: [{
+    exam:    { type: String, trim: true },
+    course:  { type: String, trim: true },   // the degree, e.g. MBA
+    board:   { type: String, trim: true },   // board / university
+    year:    { type: String, trim: true },
+    percent: { type: String, trim: true },
+    _id: false,
+  }],
+
+  // PhD
+  university:     { type: mongoose.Schema.Types.ObjectId, ref: 'University' },
+  universityName: { type: String, trim: true },
+  subject:        { type: String, trim: true },
+  session:        { type: String, trim: true },
+  studyMode:      { type: String, enum: ['Full-time', 'Part-time', ''], default: '' },
+  // filled later by the PhD team
+  researchTopic:    { type: String, trim: true },
+  guideName:        { type: String, trim: true },
+  enrollmentNumber: { type: String, trim: true },
+
+  center: { type: mongoose.Schema.Types.ObjectId, ref: 'Center', required: true },
+
+  status: {
+    type: String,
+    enum: [
+      'Draft',               // the centre is filling it
+      'Submitted',           // with the PhD Coordinator
+      'Changes_Requested',   // sent back to the centre for correction
+      'With_Accountant',     // the coordinator approved; the PhD Accountant is checking
+      'On_Hold',             // held by the PhD Accountant
+      'Sent_To_University',  // approved, waiting for the enrollment number
+      'Enrolled',
+      'Cancelled',
+    ],
+    default: 'Draft',
+  },
+  changesRequested: { type: String, trim: true },   // what the centre has to correct
+  submittedAt:      { type: Date },                 // the first time it was submitted
+
+  // Fees: the admission fee, and one fee for the whole PhD Work (if the centre asked for it)
+  admissionFee: { type: Number, default: 0, min: 0 },
+  phdWork: {
+    selected:    { type: Boolean, default: false },
+    items:       { type: [String], default: [] },   // keys from utils/phdWork.js
+    otherName:   { type: String, trim: true, default: '' },
+    fee:         { type: Number, default: 0, min: 0 },
+    appliedWith: { type: String, enum: ['admission', 'later', ''], default: '' },
+    appliedAt:   { type: Date },
+    appliedBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // a PhD Work applied for after the admission waits for the PhD Coordinator
+    status:      { type: String, enum: ['Requested', 'Accepted', ''], default: '' },
+  },
+  payments: [phdPaymentSchema],
+
+  // The scholar's documents uploaded by the centre: one PDF holding all of them
+  documents: [{
+    name:       { type: String, trim: true },
+    fileUrl:    { type: String },
+    fileName:   { type: String, trim: true },
+    sizeKb:     { type: Number, default: 0 },
+    uploadedAt: { type: Date, default: Date.now },
+  }],
+
+  createdBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  lastUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  lastUpdatedAt: { type: Date },
+
+  statusHistory: [{
+    status:    { type: String, required: true },
+    note:      { type: String, default: '' },
+    changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    role:      { type: String, default: '' },
+    at:        { type: Date, default: Date.now },
+    _id:       false,
+  }],
+}, { timestamps: true });
+
+phdScholarSchema.index({ center: 1, createdAt: -1 });
+phdScholarSchema.index({ status: 1, createdAt: -1 });
+
+module.exports = mongoose.model('PhdScholar', phdScholarSchema);

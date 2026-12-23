@@ -1,0 +1,341 @@
+// PhD admissions — the centre's side: the admission form (details, fee, PhD Work, documents, first payment), submit to
+// the PhD Coordinator, later payments, and a PhD Work applied for after the admission.
+// A separate flow from the regular admissions: its own collection (PhdScholar) and its own routes (/api/phd/…).
+const asyncHandler = require('express-async-handler');
+const fs = require('fs');
+const mongoose = require('mongoose');
+const PhdScholar = require('../models/PhdScholar');
+const Center = require('../models/Center');
+const Counselor = require('../models/Counselor');
+const University = require('../models/University');
+const PhdBank = require('../models/PhdBank');
+const { audit } = require('../utils/helpers');
+const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
+const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const rupees = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
+
+const CENTRE_EDITABLE = ['Draft', 'Changes_Requested'];   // while the form is with the centre
+const QUAL_EXAMS = ['10th', '12th', 'Graduation', 'Post-graduation', 'Entrance / NET'];
+const TEXT_FIELDS = ['name', 'fatherName', 'motherName', 'category', 'aadharNumber', 'phone', 'email', 'address', 'city', 'state', 'pinCode', 'subject', 'session'];
+const DOCUMENTS_NAME = 'All documents (single PDF)';
+
+// ── uploads ──────────────────────────────────────────────────
+// multer has already written the files when a request turns out to be wrong: take them away again
+function dropUploads(req) {
+  const files = [...(Array.isArray(req.files) ? req.files : []), ...(req.file ? [req.file] : [])];
+  files.forEach(f => fs.unlink(f.path, () => {}));
+}
+const withUploads = fn => asyncHandler(async (req, res, next) => {
+  try { await fn(req, res, next); } catch (e) { dropUploads(req); throw e; }
+});
+function filesOf(req) {
+  const map = new Map();
+  (Array.isArray(req.files) ? req.files : []).forEach(f => map.set(f.fieldname, f));
+  if (req.file) map.set(req.file.fieldname, req.file);
+  return map;
+}
+// a form with files sends everything else as one JSON field, "data"
+function readData(req) {
+  const raw = req.body?.data;
+  if (typeof raw === 'string') { try { return JSON.parse(raw) || {}; } catch { throw fail(400, 'Could not read the form'); } }
+  return req.body && typeof req.body === 'object' ? req.body : {};
+}
+
+// ── who may work in a centre's PhD section ───────────────────
+// The centre itself, and the logins that can open that centre's panel (its counselors, its Admission Marker); Admin.
+async function assertCentre(req, centerId) {
+  const { role } = req.user;
+  if (!centerId || !mongoose.isValidObjectId(String(centerId))) throw fail(400, 'Centre required');
+  if (role === 'Admin') return;
+  if (role === 'Center') {
+    if (String(centerId) === String(req.user.centerId)) return;
+    throw fail(403, 'Forbidden');
+  }
+  if (role === 'Counselor') {
+    const counselor = await Counselor.findById(req.user.counselorId).select('centers').lean();
+    if ((counselor?.centers || []).some(id => String(id) === String(centerId))) return;
+    throw fail(403, 'This centre is not assigned to you');
+  }
+  if (role === 'AdmissionMarker') {
+    if (await markerHasCentre(req.user._id, centerId)) return;
+    throw notYourCentre();
+  }
+  throw fail(403, 'Forbidden');
+}
+const centreOfRequest = req => (req.user.role === 'Center' ? req.user.centerId : (req.query.centerId || undefined));
+
+async function loadScholar(req) {
+  if (!mongoose.isValidObjectId(req.params.id)) throw fail(404, 'PhD scholar not found');
+  const scholar = await PhdScholar.findById(req.params.id);
+  if (!scholar) throw fail(404, 'PhD scholar not found');
+  await assertCentre(req, scholar.center);
+  return scholar;
+}
+
+// ── the form ─────────────────────────────────────────────────
+function cleanQualifications(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  return QUAL_EXAMS.map(exam => {
+    const row = list.find(r => r?.exam === exam) || {};
+    return { exam, course: str(row.course, 80), board: str(row.board, 120), year: str(row.year, 10), percent: str(row.percent, 10) };
+  }).filter(r => r.course || r.board || r.year || r.percent);
+}
+
+function applyDetails(scholar, d) {
+  for (const key of TEXT_FIELDS) if (key in d) scholar[key] = str(d[key], key === 'address' ? 300 : 120);
+  if ('gender' in d) scholar.gender = ['Male', 'Female', 'Other'].includes(d.gender) ? d.gender : '';
+  if ('studyMode' in d) scholar.studyMode = ['Full-time', 'Part-time'].includes(d.studyMode) ? d.studyMode : '';
+  if ('dob' in d) {
+    const dob = d.dob ? new Date(d.dob) : null;
+    scholar.dob = dob && !Number.isNaN(dob.getTime()) ? dob : undefined;
+  }
+  if ('qualifications' in d) scholar.qualifications = cleanQualifications(d.qualifications);
+  if ('admissionFee' in d) scholar.admissionFee = rupees(d.admissionFee);
+}
+
+async function applyUniversity(scholar, d) {
+  if (!('universityId' in d)) return;
+  if (!d.universityId) { scholar.university = undefined; scholar.universityName = ''; return; }
+  if (String(scholar.university || '') === String(d.universityId)) return;
+  const uni = mongoose.isValidObjectId(d.universityId) ? await University.findById(d.universityId).select('name isActive').lean() : null;
+  if (!uni) throw fail(404, 'University not found');
+  if (uni.isActive === false) throw fail(400, 'This university is inactive and cannot be selected');
+  scholar.university = uni._id;
+  scholar.universityName = uni.name;
+}
+
+function applyPhdWorkOfForm(scholar, d, user, strict) {
+  if (!('phdWork' in d)) {
+    if (strict) cleanPhdWork(scholar.phdWork, { strict: true });   // what is saved must be complete to submit
+    return;
+  }
+  const clean = cleanPhdWork(d.phdWork, { strict });
+  const before = scholar.phdWork || {};
+  const keep = clean.selected && before.selected;   // it was already asked for: the first date stays
+  scholar.phdWork = {
+    ...clean,
+    appliedWith: clean.selected ? (keep && before.appliedWith ? before.appliedWith : 'admission') : '',
+    appliedAt:   clean.selected ? (keep && before.appliedAt ? before.appliedAt : new Date()) : undefined,
+    appliedBy:   clean.selected ? (keep && before.appliedBy ? before.appliedBy : user._id) : undefined,
+    status:      clean.selected && keep ? (before.status || '') : '',
+  };
+}
+
+// The scholar's documents: ONE PDF holding all of them (as in the regular admission form). A new PDF takes the place of
+// the old one; d.removeDocuments takes it off.
+function applyDocuments(scholar, d, files) {
+  const file = files.get('documentsPdf');
+  if (file) {
+    const isPdf = file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname || '');
+    if (!isPdf) throw fail(400, 'Please upload a PDF file only for the documents');
+    scholar.documents = [{ name: DOCUMENTS_NAME, fileUrl: `/uploads/${file.filename}`, fileName: str(file.originalname, 160), sizeKb: Math.round(file.size / 1024), uploadedAt: new Date() }];
+  } else if (d.removeDocuments === true) {
+    scholar.documents = [];
+  }
+}
+
+async function addPaymentTo(scholar, p, file, user) {
+  const amount = rupees(p?.amount);
+  if (!amount) throw fail(400, 'Payment: enter the amount');
+  if (!['UPI', 'Bank Transfer'].includes(p.mode)) throw fail(400, 'Payment: choose the payment mode');
+  const utrRef = str(p.utrRef, 60);
+  if (!utrRef) throw fail(400, 'Payment: enter the UTR / reference number');
+  if (!file) throw fail(400, 'Payment: upload the payment screenshot');
+  if ((scholar.payments || []).some(x => x.status !== 'rejected' && str(x.utrRef).toUpperCase() === utrRef.toUpperCase())) {
+    throw fail(400, 'This UTR / reference number is already entered for this scholar');
+  }
+  // PhD money goes into the PhD banks only (their own list), so it is reconciled apart from the regular payments.
+  // Every payment names its PhD bank: one without a bank could not be reconciled.
+  if (!p.paidToAccount) {
+    throw fail(400, (await PhdBank.exists({ isActive: true }))
+      ? 'Payment: choose the PhD bank it was paid to'
+      : 'No PhD bank is set up yet. Ask Admin to add one in PhD Settings, then add the payment.');
+  }
+  const account = mongoose.isValidObjectId(p.paidToAccount) ? await PhdBank.findOne({ _id: p.paidToAccount, isActive: true }).select('label').lean() : null;
+  if (!account) throw fail(400, 'Payment: choose one of the PhD banks');
+  const paidAt = p.paidAt ? new Date(p.paidAt) : new Date();
+  scholar.payments.push({
+    amount,
+    mode: p.mode,
+    utrRef,
+    bankName: str(p.bankName, 80),
+    accountHolder: str(p.accountHolder, 80),
+    accountNumber: str(p.accountNumber, 40),
+    ifscCode: str(p.ifscCode, 20),
+    paidToAccount: account._id,
+    paidToAccountLabel: account.label,
+    paymentScreenshot: `/uploads/${file.filename}`,
+    note: str(p.note, 300),
+    paidAt: Number.isNaN(paidAt.getTime()) ? new Date() : paidAt,
+    recordedBy: user._id,
+    status: 'pending',
+  });
+  return amount;
+}
+
+// everything the form carries; `strict` when it is being submitted
+async function fillFromForm(scholar, d, files, user, strict) {
+  applyDetails(scholar, d);
+  await applyUniversity(scholar, d);
+  applyPhdWorkOfForm(scholar, d, user, strict);
+  applyDocuments(scholar, d, files);
+  if (d.payment && rupees(d.payment.amount)) await addPaymentTo(scholar, d.payment, files.get('paymentScreenshot'), user);
+  scholar.lastUpdatedBy = user._id;
+  scholar.lastUpdatedAt = new Date();
+}
+
+function pushHistory(scholar, user, note, status = scholar.status) {
+  scholar.statusHistory.push({ status, note, changedBy: user._id, role: user.role, at: new Date() });
+}
+
+// complete enough to go to the PhD Coordinator?
+function markSubmitted(scholar, user) {
+  if (!scholar.name) throw fail(400, 'Scholar name required');
+  if (!scholar.phone) throw fail(400, 'Phone number required');
+  if (!scholar.university) throw fail(400, 'Please select a university');
+  if (!scholar.subject) throw fail(400, 'PhD subject required');
+  if (!(scholar.admissionFee > 0)) throw fail(400, 'Enter the admission fee');
+  cleanPhdWork(scholar.phdWork, { strict: true });
+  const again = scholar.status === 'Changes_Requested';
+  scholar.status = 'Submitted';
+  if (!scholar.submittedAt) scholar.submittedAt = new Date();
+  scholar.changesRequested = '';
+  pushHistory(scholar, user, again ? 'Corrected and sent again to the PhD Coordinator' : 'Submitted to the PhD Coordinator');
+}
+
+// what the pages get: the scholar with its fee figures and the PhD Work as text
+function view(scholar) {
+  const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
+  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork) };
+}
+const fullScholar = id => PhdScholar.findById(id)
+  .populate('center', 'name city state')
+  .populate('university', 'name shortName')
+  .populate('createdBy', 'name role')
+  .populate('payments.recordedBy', 'name role')
+  .populate('statusHistory.changedBy', 'name role');
+
+// ── GET /api/phd/scholars?centerId= — a centre's PhD scholars, newest first ──
+exports.list = asyncHandler(async (req, res) => {
+  const centerId = centreOfRequest(req);
+  await assertCentre(req, centerId);
+  const rows = await PhdScholar.find({ center: centerId })
+    .select('name phone fatherName subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status createdAt submittedAt')
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json(rows.map(row => {
+    const { payments, ...rest } = row;   // the list needs the totals, not each payment
+    return { ...rest, fees: phdFees(row), phdWorkText: phdWorkText(row.phdWork) };
+  }));
+});
+
+// ── GET /api/phd/scholars/count?centerId= — how many (the number on the centre panel's PhD switch) ──
+exports.count = asyncHandler(async (req, res) => {
+  const centerId = centreOfRequest(req);
+  await assertCentre(req, centerId);
+  res.json({ count: await PhdScholar.countDocuments({ center: centerId }) });
+});
+
+// ── GET /api/phd/scholars/:id ──
+exports.get = asyncHandler(async (req, res) => {
+  await loadScholar(req);
+  res.json(view(await fullScholar(req.params.id)));
+});
+
+// ── POST /api/phd/scholars — a new PhD admission: saved as a draft, or submitted at once ({ submit: true }) ──
+exports.create = withUploads(async (req, res) => {
+  const d = readData(req);
+  const centerId = req.user.role === 'Center' ? req.user.centerId : d.centerId;
+  await assertCentre(req, centerId);
+  if (!(await Center.exists({ _id: centerId }))) throw fail(404, 'Centre not found');
+
+  const scholar = new PhdScholar({ center: centerId, createdBy: req.user._id, status: 'Draft', name: str(d.name, 120) || undefined });
+  if (!scholar.name) throw fail(400, 'Scholar name required');
+  await fillFromForm(scholar, d, filesOf(req), req.user, !!d.submit);
+  if (d.submit) markSubmitted(scholar, req.user);
+  else pushHistory(scholar, req.user, 'Draft saved');
+  await scholar.save();
+
+  await audit(d.submit ? 'phd_scholar_submitted' : 'phd_scholar_created', 'PhdScholar', scholar._id, req.user, {},
+    d.submit ? `PhD scholar ${scholar.name} submitted to the PhD Coordinator` : `PhD scholar ${scholar.name} saved as a draft`);
+  res.status(201).json(view(await fullScholar(scholar._id)));
+});
+
+// ── PUT /api/phd/scholars/:id — the centre changes the form while it is a draft or was sent back for correction ──
+exports.update = withUploads(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (!CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is with the PhD team now and cannot be changed');
+  const d = readData(req);
+  await fillFromForm(scholar, d, filesOf(req), req.user, !!d.submit);
+  if (!scholar.name) throw fail(400, 'Scholar name required');
+  if (d.submit) markSubmitted(scholar, req.user);
+  await scholar.save();
+
+  await audit(d.submit ? 'phd_scholar_submitted' : 'phd_scholar_updated', 'PhdScholar', scholar._id, req.user, {},
+    d.submit ? `PhD scholar ${scholar.name} submitted to the PhD Coordinator` : `PhD scholar ${scholar.name} updated`);
+  res.json(view(await fullScholar(scholar._id)));
+});
+
+// ── POST /api/phd/scholars/:id/submit — send a saved draft (or a corrected form) to the PhD Coordinator ──
+exports.submit = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (!CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is already submitted');
+  markSubmitted(scholar, req.user);
+  scholar.lastUpdatedBy = req.user._id;
+  scholar.lastUpdatedAt = new Date();
+  await scholar.save();
+  await audit('phd_scholar_submitted', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} submitted to the PhD Coordinator`);
+  res.json(view(await fullScholar(scholar._id)));
+});
+
+// ── DELETE /api/phd/scholars/:id — only a draft ──
+exports.remove = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (scholar.status !== 'Draft') throw fail(400, 'Only a draft can be deleted');
+  await PhdScholar.deleteOne({ _id: scholar._id });
+  await audit('phd_scholar_deleted', 'PhdScholar', scholar._id, req.user, { name: scholar.name }, `PhD draft "${scholar.name}" deleted`);
+  res.status(204).end();
+});
+
+// ── POST /api/phd/scholars/:id/payments — a payment entered by the centre (it waits for the PhD team's check) ──
+exports.addPayment = withUploads(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled. No payment can be added.');
+  const amount = await addPaymentTo(scholar, readData(req), filesOf(req).get('paymentScreenshot'), req.user);
+  await scholar.save();
+  await audit('phd_payment_added', 'PhdScholar', scholar._id, req.user, { amount }, `PhD payment ₹${amount} entered for ${scholar.name}`);
+  res.status(201).json(view(await fullScholar(scholar._id)));
+});
+
+// ── DELETE /api/phd/scholars/:id/payments/:payId — a payment entered by mistake, before the form goes to the team ──
+exports.removePayment = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  const payment = mongoose.isValidObjectId(req.params.payId) ? scholar.payments.id(req.params.payId) : null;
+  if (!payment) throw fail(404, 'Payment not found');
+  if (!CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is with the PhD team now: its payments cannot be removed');
+  if (payment.status !== 'pending') throw fail(400, 'A checked payment cannot be removed');
+  const amount = payment.amount;
+  payment.deleteOne();
+  await scholar.save();
+  await audit('phd_payment_removed', 'PhdScholar', scholar._id, req.user, { amount }, `PhD payment ₹${amount} removed for ${scholar.name}`);
+  res.json(view(await fullScholar(scholar._id)));
+});
+
+// ── POST /api/phd/scholars/:id/phd-work — PhD Work applied for after the admission (once per scholar) ──
+exports.applyPhdWork = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is not submitted yet: add the PhD Work in its form');
+  if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
+  if (scholar.phdWork?.selected) throw fail(400, 'PhD Work is already applied for this scholar');
+  const clean = cleanPhdWork({ ...(req.body || {}), selected: true }, { strict: true });
+  scholar.phdWork = { ...clean, appliedWith: 'later', appliedAt: new Date(), appliedBy: req.user._id, status: 'Requested' };
+  scholar.lastUpdatedBy = req.user._id;
+  scholar.lastUpdatedAt = new Date();
+  pushHistory(scholar, req.user, `PhD Work applied for: ${phdWorkText(scholar.phdWork)} (fee ₹${clean.fee})`);
+  await scholar.save();
+  await audit('phd_work_applied', 'PhdScholar', scholar._id, req.user, { fee: clean.fee, items: clean.items }, `PhD Work applied for ${scholar.name}`);
+  res.status(201).json(view(await fullScholar(scholar._id)));
+});

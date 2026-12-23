@@ -2,8 +2,8 @@ import { MEDIA } from '../lib/api';
 import StudentDocsPanel from '@/components/StudentDocsPanel';
 import { AdmissionTimeline, TimelineBadge } from '@/components/AdmissionTimeline';
 import { stageOf } from '@/lib/admissionTimeline';
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Plus, Search, Edit2, Phone, Mail, ArrowLeft, Loader2,
   IndianRupee, FileText, CreditCard, PlusCircle, Trash2,
@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
-import { studentsApi, paymentsApi, docsApi, centersApi, counselorsApi, universitiesApi, paymentAccountsApi, authApi } from '@/lib/api';
+import { studentsApi, paymentsApi, docsApi, centersApi, counselorsApi, universitiesApi, paymentAccountsApi, authApi, phdApi } from '@/lib/api';
 import { activeUniversities } from '@/lib/universities';
 import { OTHER_NAME, requestOptions, requestSection } from '@/lib/documentOptions';
 import { DocNameField } from '@/components/DocNameField';
@@ -34,6 +34,8 @@ const MODES = ['UPI', 'Bank Transfer'];
 // Roles that can open a centre's panel and work as that centre ("switch to centre").
 // AdmissionMarker may only add admissions there: student, fee, payment and submit.
 const CENTRE_SWITCH_ROLES = ['Counselor', 'AdmissionMarker'];   // not the Viewer Counselor
+// The PhD section of the panel (/center/phd): a separate flow with its own screens, loaded only when it is opened
+const CentrePhdSection = lazy(() => import('@/components/phd/CentrePhdSection'));
 
 const blankInstallment = (n = 1) => ({ installmentNumber: n, paymentDate: '', amount: '', reasonOrRequirement: '' });
 
@@ -2858,8 +2860,11 @@ function isPaymentPending(student) {
 export default function CenterPortalPage() {
   const {user, switchedCenter, switchBackToCounselor}=useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isPhd = location.pathname.startsWith('/center/phd');   // the PhD section of this panel
   const isCounselorSwitch = !!(CENTRE_SWITCH_ROLES.includes(user?.role) && switchedCenter?._id);
   const centerId = isCounselorSwitch ? switchedCenter._id : user?.centerId;
+  const [phdCount, setPhdCount] = useState(null);   // the number on the PhD switch
   const [students,setStudents]=useState([]); const [centerInfo,setCenterInfo]=useState(null);
   const [defCounselor,setDef]=useState(null); const [loading,setLoading]=useState(true);
   const [search,setSearch]=useState(''); const [selected,setSelected]=useState(null);
@@ -2916,6 +2921,15 @@ export default function CenterPortalPage() {
     } catch{toast.error('Problem loading data');} finally{setLoading(false);}
   },[centerId]);
   useEffect(()=>{loadAll();},[loadAll]);
+  // how many PhD scholars the centre has (asked again when a PhD admission changes anywhere)
+  const [phdTick, setPhdTick] = useState(0);
+  useEffect(() => {
+    if (!centerId) return undefined;
+    let alive = true;
+    phdApi.count(centerId).then(r => { if (alive) setPhdCount(r?.count ?? 0); }).catch(() => {});
+    return () => { alive = false; };
+  }, [centerId, phdTick]);
+  useLiveRefresh(['phd'], () => setPhdTick(t => t + 1));
   // live: an admission or a payment of this centre changed in another login (counselor, accountant, another tab)
   useLiveRefresh(['students','payments'], () => loadAll(true), msg => !msg.studentId || students.some(x => String(x._id) === msg.studentId));
 
@@ -2944,6 +2958,66 @@ export default function CenterPortalPage() {
 
   const filtered=students.filter(s=>s.name?.toLowerCase().includes(search.toLowerCase())||s.phone?.includes(search)||s.email?.toLowerCase().includes(search.toLowerCase()));
 
+  // Centre name, buttons and the Regular / PhD switch. In the PhD section the add button opens the PhD form (onAddPhd).
+  const pageHeader = onAddPhd => (
+    <>
+      {/* Header */}
+      <div className="flex items-start justify-between">
+        <div>
+          {isCounselorSwitch && (
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+              {({ ViewerCounselor: 'Viewer counselor', AdmissionMarker: 'Admission marker' })[user?.role] || 'Counselor'} center view
+            </div>
+          )}
+          <h1 className="text-2xl font-bold text-slate-800">{centerInfo?.name||'Center Portal'}</h1>
+          {(centerInfo?.city||centerInfo?.state) && (
+            <p className="text-sm text-slate-400 mt-0.5 flex items-center gap-1">
+              <span className="text-slate-300">📍</span>
+              {centerInfo.city}{centerInfo.state?`, ${centerInfo.state}`:''}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {isCounselorSwitch ? (
+            <Button variant="outline" size="sm" onClick={returnToCounselor} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50">
+              <ArrowLeft className="h-4 w-4 mr-1.5"/>Switch Back
+            </Button>
+          ) : !isPhd && (   /* its dialog is on the regular list */
+          <Button variant="outline" size="sm" onClick={()=>setPwdOpen(true)} className="border-slate-200 text-slate-600 hover:bg-slate-50">
+            <KeyRound className="h-4 w-4 mr-1.5"/>Change Password
+          </Button>
+          )}
+          {isPhd ? (
+            <Button onClick={onAddPhd} className="bg-teal-700 hover:bg-teal-800 text-white">
+              <Plus className="h-4 w-4 mr-1.5"/>Add PhD Scholar
+            </Button>
+          ) : (
+            <Button onClick={()=>setAddOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-200">
+              <Plus className="h-4 w-4 mr-1.5"/>Add Student
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm font-semibold" role="group" aria-label="Admissions section">
+        <button type="button" aria-pressed={!isPhd} onClick={()=>navigate('/center')}
+          className={`rounded-lg px-3.5 py-1.5 transition-colors ${!isPhd ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+          Regular Admissions{loading ? '' : ` · ${students.length}`}
+        </button>
+        <button type="button" aria-pressed={isPhd} onClick={()=>navigate('/center/phd')}
+          className={`rounded-lg px-3.5 py-1.5 transition-colors ${isPhd ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+          PhD{phdCount == null ? '' : ` · ${phdCount}`}
+        </button>
+      </div>
+    </>
+  );
+
+  // the PhD section: its own list, form and scholar pages (it does not wait for the regular students to load)
+  if (isPhd) return (
+    <Suspense fallback={<div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-teal-600"/></div>}>
+      <CentrePhdSection key={centerId} centerId={centerId} header={pageHeader} onCount={setPhdCount}/>
+    </Suspense>
+  );
+
   if(loading) return (
     <div className="flex h-64 items-center justify-center">
       <div className="text-center">
@@ -2968,37 +3042,7 @@ export default function CenterPortalPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          {isCounselorSwitch && (
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-              {({ ViewerCounselor: 'Viewer counselor', AdmissionMarker: 'Admission marker' })[user?.role] || 'Counselor'} center view
-            </div>
-          )}
-          <h1 className="text-2xl font-bold text-slate-800">{centerInfo?.name||'Center Portal'}</h1>
-          {(centerInfo?.city||centerInfo?.state) && (
-            <p className="text-sm text-slate-400 mt-0.5 flex items-center gap-1">
-              <span className="text-slate-300">📍</span>
-              {centerInfo.city}{centerInfo.state?`, ${centerInfo.state}`:''}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {isCounselorSwitch ? (
-            <Button variant="outline" size="sm" onClick={returnToCounselor} className="border-indigo-200 text-indigo-700 hover:bg-indigo-50">
-              <ArrowLeft className="h-4 w-4 mr-1.5"/>Switch Back
-            </Button>
-          ) : (
-          <Button variant="outline" size="sm" onClick={()=>setPwdOpen(true)} className="border-slate-200 text-slate-600 hover:bg-slate-50">
-            <KeyRound className="h-4 w-4 mr-1.5"/>Change Password
-          </Button>
-          )}
-          <Button onClick={()=>setAddOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-200">
-            <Plus className="h-4 w-4 mr-1.5"/>Add Student
-          </Button>
-        </div>
-      </div>
+      {pageHeader()}
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">

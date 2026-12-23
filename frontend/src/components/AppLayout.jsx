@@ -47,6 +47,7 @@ const NAV_CONFIG = {
     { to: '/activity',          label: 'Activity Log',      icon: Activity },
     { to: '/rejected-payments', label: 'Rejected Payments', icon: XCircle },
     { to: '/settings',          label: 'Settings',          icon: Settings },
+    { to: '/phd-settings',      label: 'PhD Settings',      icon: BookOpen },
   ],
   Counselor: [
     { to: '/admission-timeline', label: 'Admission Timeline', icon: CalendarClock },
@@ -75,6 +76,7 @@ const NAV_CONFIG = {
   ],
   Center: [
     { to: '/center', label: 'My Students', icon: GraduationCap },
+    { to: '/center/phd', label: 'PhD Admissions', icon: BookOpen },
     { to: '/help',   label: 'Help',        icon: LifeBuoy },
   ],
   Accountant: [
@@ -281,7 +283,9 @@ export function AppLayout() {
         {/* Nav */}
         <nav className={cn('flex-1 overflow-y-auto p-3 space-y-1', collapsed && 'lg:px-2')}>
           {navItems.map(item => {
-            const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to);
+            // a page under another one in the menu (/center/phd under /center): only the closer one is lit
+            const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
+              && !navItems.some(o => o.to !== item.to && o.to.startsWith(item.to) && location.pathname.startsWith(o.to));
             return (
               <NavTip key={item.to} show={collapsed} label={item.label}>
                 <Link to={item.to} onClick={() => setOpen(false)} aria-label={collapsed ? (navCounts[item.to] > 0 ? `${item.label} (${navCounts[item.to]} open)` : item.label) : undefined}

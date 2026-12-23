@@ -338,6 +338,28 @@ router.post('/account-ledger/centers/:centerId/settlements/:settlementId/reverse
 // ── PAYMENT DESK (role: Payment) — bulk fee settlement ────────
 router.use('/payment-desk', require('./paymentDesk.routes'));
 
+// ── PhD ADMISSIONS — a separate flow (its own collection, PhdScholar). The centre's side: the centre, and the logins
+//    that can open the centre's panel ──
+const phdC = require('../controllers/phd.controller');
+const PHD_CENTRE = ['Admin','Center','Counselor','AdmissionMarker'];
+router.get   ('/phd/scholars/count',              protect, requireRole(...PHD_CENTRE), phdC.count);
+router.get   ('/phd/scholars',                    protect, requireRole(...PHD_CENTRE), phdC.list);
+router.get   ('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE), phdC.get);
+router.post  ('/phd/scholars',                    protect, requireRole(...PHD_CENTRE), upload.any(), phdC.create);
+router.put   ('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE), upload.any(), phdC.update);
+router.post  ('/phd/scholars/:id/submit',         protect, requireRole(...PHD_CENTRE), phdC.submit);
+router.delete('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE), phdC.remove);
+router.post  ('/phd/scholars/:id/payments',       protect, requireRole(...PHD_CENTRE), upload.single('paymentScreenshot'), phdC.addPayment);
+router.delete('/phd/scholars/:id/payments/:payId', protect, requireRole(...PHD_CENTRE), phdC.removePayment);
+router.post  ('/phd/scholars/:id/phd-work',       protect, requireRole(...PHD_CENTRE), phdC.applyPhdWork);
+// PhD banks (Admin → PhD Settings): PhD payments are paid into these, apart from the regular payment accounts
+const phdBankC = require('../controllers/phdBank.controller');
+router.get   ('/phd/banks',     protect, requireRole(...PHD_CENTRE), phdBankC.list);
+router.get   ('/phd/banks/all', protect, requireRole('Admin'), phdBankC.listAll);
+router.post  ('/phd/banks',     protect, requireRole('Admin'), phdBankC.create);
+router.put   ('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.update);
+router.delete('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.remove);
+
 // ── AUDIT LOG ─────────────────────────────────────────────────
 router.get('/audit', protect, requireRole('Admin'), misc.listAudit);
 

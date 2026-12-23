@@ -425,6 +425,40 @@ export const paymentAccountsApi = {
   remove: (id)       => request(`/payment-accounts/${id}`, { method: 'DELETE' }),
 };
 
+// ── PhD ADMISSIONS (a separate flow): the centre's side ──────
+// a form with files: everything else travels as one JSON field, "data"
+function phdForm(data, files = {}) {
+  const fd = new FormData();
+  fd.append('data', JSON.stringify(data || {}));
+  Object.entries(files).forEach(([field, file]) => { if (file) fd.append(field, file); });
+  return fd;
+}
+const phdCentre = centerId => (centerId ? `?centerId=${centerId}` : '');
+export const phdApi = {
+  list:   (centerId)        => request(`/phd/scholars${phdCentre(centerId)}`),
+  count:  (centerId)        => request(`/phd/scholars/count${phdCentre(centerId)}`),
+  get:    (id)              => request(`/phd/scholars/${id}`),
+  // data.submit = true sends it to the PhD Coordinator; files = { doc_0: File, …, paymentScreenshot: File }
+  create: (data, files)     => request('/phd/scholars', { method: 'POST', body: phdForm(data, files) }),
+  update: (id, data, files) => request(`/phd/scholars/${id}`, { method: 'PUT', body: phdForm(data, files) }),
+  submit: (id)              => request(`/phd/scholars/${id}/submit`, { method: 'POST' }),
+  remove: (id)              => request(`/phd/scholars/${id}`, { method: 'DELETE' }),
+  addPayment:    (id, payment, screenshot) => request(`/phd/scholars/${id}/payments`, { method: 'POST', body: phdForm(payment, { paymentScreenshot: screenshot }) }),
+  removePayment: (id, payId)               => request(`/phd/scholars/${id}/payments/${payId}`, { method: 'DELETE' }),
+  // PhD Work applied for after the admission: { items, otherName, fee }
+  applyPhdWork:  (id, work)                => request(`/phd/scholars/${id}/phd-work`, { method: 'POST', body: JSON.stringify(work) }),
+};
+
+// PhD banks: the accounts PhD payments are paid into (Admin → PhD Settings); their own list, apart from the regular
+// payment accounts, so PhD money is reconciled separately
+export const phdBanksApi = {
+  list:    ()         => request('/phd/banks'),        // the active ones (a centre chooses from these)
+  listAll: ()         => request('/phd/banks/all'),    // Admin: with the switched-off ones and payment counts
+  create:  (data)     => request('/phd/banks', { method: 'POST', body: JSON.stringify(data) }),
+  update:  (id, data) => request(`/phd/banks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  remove:  (id)       => request(`/phd/banks/${id}`, { method: 'DELETE' }),
+};
+
 // ── PAYMENT DESK (roles: Payment, Admin) ─────────────────────
 const qs = (params = {}) => {
   const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
