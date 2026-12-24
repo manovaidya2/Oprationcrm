@@ -10,10 +10,10 @@ import { PhdInventoryStudent } from '@/components/phd/team/PhdInventoryStudent';
 import { PhdItemsProgress } from '@/components/phd/team/PhdItemLists';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
-// the names used in a list over all students, the most used first
+// the names added for single students in a list (not the fixed ones), the most used first
 function namesUsed(rows, list) {
   const used = new Map();
-  rows.forEach(s => (s[list] || []).forEach(i => {
+  rows.forEach(s => (s[list] || []).filter(i => !i.fixed).forEach(i => {
     const key = i.name.toLowerCase();
     used.set(key, { name: used.get(key)?.name || i.name, n: (used.get(key)?.n || 0) + 1 });
   }));
@@ -62,7 +62,6 @@ export default function PhdInventoryPage({ embedded = false }) {
     all,
     demands: all.filter(s => pending(s, 'demands')),
     deliverables: all.filter(s => pending(s, 'deliverables')),
-    empty: all.filter(s => !s.demands?.length && !s.deliverables?.length),
   };
   const centres = [...new Map(all.filter(s => s.center?._id).map(s => [s.center._id, s.center])).values()]
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
@@ -74,13 +73,12 @@ export default function PhdInventoryPage({ embedded = false }) {
     { key: 'all',          label: 'All students',         count: groups.all.length },
     { key: 'demands',      label: 'Demands pending',      count: groups.demands.length },
     { key: 'deliverables', label: 'Deliverables pending', count: groups.deliverables.length },
-    { key: 'empty',        label: 'List not made',        count: groups.empty.length },
   ];
 
   return (
     <div className="space-y-5">
       <PhdPageHead title="PhD Inventory" embedded={embedded}
-        about="Demands: what we take from the student. Deliverables: what we give to the student. Open a student to see and tick both." />
+        about="Demands: what we take from the student. Deliverables: what we send to the student. Open a student to see and tick both." />
 
       <div className="flex flex-col gap-3">
         <PhdTabs label="PhD Inventory" tabs={tabs} value={tab} onChange={setTab} />

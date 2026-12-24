@@ -27,8 +27,9 @@ const phdPaymentSchema = new mongoose.Schema({
 
 // One line of the student's inventory (demands, deliverables), ticked by the PhD Coordinator
 const phdItemSchema = new mongoose.Schema({
+  key:     { type: String },   // one of the fixed items (utils/phdItems.js), saved when it is first ticked; empty = added for this student only
   name:    { type: String, required: true, trim: true },
-  done:    { type: Boolean, default: false },   // demands: received from the student; deliverables: given to the student
+  done:    { type: Boolean, default: false },   // demands: received from the student; deliverables: sent to the student
   doneAt:  { type: Date },
   doneBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

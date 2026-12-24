@@ -13,6 +13,7 @@ const { audit } = require('../utils/helpers');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
 const { notifyRole } = require('../utils/helpers');
+const { phdItemLists } = require('../utils/phdItems');
 const { PHD_ROLES } = require('../utils/phdRoles');
 const { PHD_TIMELINE_STATUSES, phdTimelines } = require('../utils/phdTimeline');
 
@@ -214,7 +215,7 @@ function markSubmitted(scholar, user) {
 // what the pages get: the scholar with its fee figures and the PhD Work as text
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj) };
+  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });

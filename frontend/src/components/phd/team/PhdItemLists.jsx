@@ -17,9 +17,28 @@ export function PhdItemsProgress({ list, items, className = '' }) {
   );
 }
 
-// The lines of a list, each with its tick. canEdit: the coordinator ticks and removes; else only shown.
+// A list with its ticks. Items that belong to a phase stand under their heading ("In Phase 1"), the ones added for this
+// student only come after them. canEdit: the coordinator ticks, and removes what was added; else only shown.
 // busy: the _id being saved
-export function PhdItemRows({ list, items = [], canEdit = false, busy = '', onTick, onRemove }) {
+export function PhdItemRows({ items = [], ...rest }) {
+  const phases = [...new Set(items.map(i => i.phase).filter(Boolean))].sort((a, b) => a - b);
+  if (!phases.length) return <Rows items={items} {...rest} />;
+  const others = items.filter(i => !i.phase);
+  const groups = [...phases.map(n => [`In Phase ${n}`, items.filter(i => i.phase === n)]), ...(others.length ? [['Added for this student', others]] : [])];
+  return groups.map(([title, group]) => {
+    const { done, total } = phdItemsCount(group);
+    return (
+      <section key={title} aria-label={title} className="border-b border-slate-200 last:border-0">
+        <h3 className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-2 text-sm font-semibold text-teal-800">
+          {title}<span className={`text-xs font-semibold tabular-nums ${done === total ? 'text-emerald-700' : 'text-slate-500'}`}>{done} of {total}</span>
+        </h3>
+        <Rows items={group} {...rest} />
+      </section>
+    );
+  });
+}
+
+function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove }) {
   const words = PHD_LISTS[list];
   return (
     <ul className="divide-y divide-slate-100">
@@ -43,7 +62,7 @@ export function PhdItemRows({ list, items = [], canEdit = false, busy = '', onTi
               <button type="button" role="checkbox" aria-checked={!!item.done} aria-label={`${item.name}: ${words.done.toLowerCase()}`} disabled={!!busy} onClick={() => onTick(item)}
                 className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">{box}{text}</button>
             ) : <div className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3">{box}{text}</div>}
-            {canEdit && !item.done && (
+            {canEdit && !item.done && !item.fixed && (
               <button type="button" onClick={() => onRemove(item)} disabled={!!busy} aria-label={`Remove ${item.name}`} title="Remove"
                 className="mr-3 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"><Trash2 className="h-4 w-4" /></button>
             )}

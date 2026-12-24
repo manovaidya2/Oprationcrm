@@ -108,7 +108,7 @@ export const phdDaysSince = d => (d ? Math.floor((Date.now() - new Date(d).getTi
 // ── PhD Inventory: two lists of every student, ticked by the PhD Coordinator ──
 export const PHD_LISTS = {
   demands:      { label: 'Demands',      about: 'What we take from the student', done: 'Received', notDone: 'Not received yet', tickHint: 'Tick each one when it is received from the student' },
-  deliverables: { label: 'Deliverables', about: 'What we give to the student',   done: 'Given',    notDone: 'Not given yet',    tickHint: 'Tick each one when it is given to the student' },
+  deliverables: { label: 'Deliverables', about: 'What we send to the student',   done: 'Sent',     notDone: 'Not sent yet',     tickHint: 'Tick each one when it is sent to the student' },
 };
 export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done).length, total: (items || []).length });
 
