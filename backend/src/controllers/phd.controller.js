@@ -14,6 +14,8 @@ const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
 const { phdTimelineNow } = require('../utils/phdTimeline');
 const { notifyRole } = require('../utils/helpers');
+const { PHD_ROLES } = require('../utils/phdRoles');
+const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -52,7 +54,7 @@ async function assertCentre(req, centerId) {
   const { role } = req.user;
   if (!centerId || !mongoose.isValidObjectId(String(centerId))) throw fail(400, 'Centre required');
   if (role === 'Admin') return;
-  if (role === 'PhdCoordinator') return;   // every centre (the routes open to it only read, for now)
+  if (PHD_ROLES.includes(role)) return;   // the PhD team: every centre (the routes decide what each of them may do)
   if (role === 'Center') {
     if (String(centerId) === String(req.user.centerId)) return;
     throw fail(403, 'Forbidden');
@@ -222,6 +224,9 @@ const fullScholar = id => PhdScholar.findById(id)
   .populate('university', 'name shortName')
   .populate('createdBy', 'name role')
   .populate('payments.recordedBy', 'name role')
+  .populate('payments.verifiedBy', 'name role')
+  .populate('coordinatorCheck.by', 'name role')
+  .populate('accountantCheck.by', 'name role')
   .populate('statusHistory.changedBy', 'name role');
 // used by the PhD team's controller too
 exports.view = view;
@@ -265,7 +270,7 @@ exports.count = asyncHandler(async (req, res) => {
 exports.get = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   // a draft is the centre's own until it is submitted
-  if (req.user.role === 'PhdCoordinator' && scholar.status === 'Draft') throw fail(404, 'PhD scholar not found');
+  if (PHD_ROLES.includes(req.user.role) && scholar.status === 'Draft') throw fail(404, 'PhD scholar not found');
   res.json(view(await fullScholar(req.params.id)));
 });
 
@@ -334,6 +339,8 @@ exports.addPayment = withUploads(async (req, res) => {
   const amount = await addPaymentTo(scholar, readData(req), filesOf(req).get('paymentScreenshot'), req.user);
   await scholar.save();
   await audit('phd_payment_added', 'PhdScholar', scholar._id, req.user, { amount }, `PhD payment ₹${amount} entered for ${scholar.name}`);
+  // once the admission is past the coordinator, a new payment waits for the PhD Accountant's check
+  if (PHD_TIMELINE_STATUSES.includes(scholar.status)) await notifyRole('PhdAccountant', { message: `A PhD payment of ₹${amount.toLocaleString('en-IN')} is entered for ${scholar.name}. Open PhD Payments to check it.`, type: 'general' });
   res.status(201).json(view(await fullScholar(scholar._id)));
 });
 

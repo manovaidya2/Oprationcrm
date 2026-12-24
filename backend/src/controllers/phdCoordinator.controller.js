@@ -7,7 +7,7 @@ const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
 const User = require('../models/User');
-const { audit, notify } = require('../utils/helpers');
+const { audit, notify, notifyRole } = require('../utils/helpers');
 const { phdFees, phdWorkText } = require('../utils/phdWork');
 const { PHD_TIMELINE_STATUSES, buildPhdTimeline, phdTimelineNow } = require('../utils/phdTimeline');
 const { view, fullScholar } = require('./phd.controller');
@@ -58,6 +58,7 @@ exports.sendToAccountant = asyncHandler(async (req, res) => {
   await scholar.save();
   await audit('phd_sent_to_accountant', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} checked and sent to the PhD Accountant`);
   await tellCentre(scholar, `PhD admission of ${scholar.name} is checked by the PhD Coordinator and sent to the PhD Accountant.`);
+  await notifyRole('PhdAccountant', { message: `PhD admission of ${scholar.name} is sent to you by the PhD Coordinator. Open PhD Accounts to check the details and the payment.`, type: 'general' });
   await done(res, scholar);
 });
 
@@ -81,10 +82,11 @@ exports.saveTimeline = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status submittedAt timeline cancelledAt cancelReason autoCancelled';
+const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status submittedAt timeline cancelledAt cancelReason autoCancelled holdReason';
 const light = s => {
   const { payments, ...rest } = s;
-  return { ...rest, fees: phdFees(s), phdWorkText: phdWorkText(s.phdWork), timelineNow: phdTimelineNow(s.timeline) };
+  const waitingPayments = (payments || []).filter(p => p.status === 'pending').length;   // still to be checked by the PhD Accountant
+  return { ...rest, fees: phdFees(s), waitingPayments, phdWorkText: phdWorkText(s.phdWork), timelineNow: phdTimelineNow(s.timeline) };
 };
 
 // ── GET /api/phd/timeline — the timeline page: every scholar with a timeline, plus who still needs one ──
@@ -104,7 +106,7 @@ exports.students = asyncHandler(async (_req, res) => {
     { status: { $in: PHD_TIMELINE_STATUSES } },
     { status: 'Cancelled', $or: [{ 'coordinatorCheck.at': { $exists: true } }, { statusBeforeCancel: { $in: PHD_TIMELINE_STATUSES } }] },
   ] })
-    .select(LIGHT + ' enrollmentNumber coordinatorCheck.at')
+    .select(LIGHT + ' enrollmentNumber coordinatorCheck.at accountantCheck.at')
     .populate('center', 'name city')
     .sort({ 'coordinatorCheck.at': -1, submittedAt: -1 })
     .lean();

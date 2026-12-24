@@ -35,7 +35,7 @@ async function runPhdAutoCancel(now = new Date()) {
   if (cancelled.length) {
     const names = cancelled.map(s => s.name);
     const list = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
-    await notifyRole(['PhdCoordinator', 'Admin'], { message: `${names.length} PhD admission${names.length === 1 ? '' : 's'} cancelled automatically (fee not complete): ${list}.`, type: 'general' });
+    await notifyRole(['PhdCoordinator', 'PhdAccountant', 'Admin'], { message: `${names.length} PhD admission${names.length === 1 ? '' : 's'} cancelled automatically (fee not complete): ${list}.`, type: 'general' });
   }
   return { cancelled };
 }

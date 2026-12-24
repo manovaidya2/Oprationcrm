@@ -66,6 +66,7 @@ exports.payments = asyncHandler(async (_req, res) => {
     .select('name phone status center payments')
     .populate('center', 'name city')
     .populate('payments.recordedBy', 'name role')
+    .populate('payments.verifiedBy', 'name role')
     .lean();
   const rows = [];
   for (const s of scholars) {
@@ -73,6 +74,8 @@ exports.payments = asyncHandler(async (_req, res) => {
       rows.push({
         _id: p._id, amount: p.amount, mode: p.mode, utrRef: p.utrRef, note: p.note, paidAt: p.paidAt, createdAt: p.createdAt,
         paidToAccount: p.paidToAccount || null, paidToAccountLabel: p.paidToAccountLabel || '', paymentScreenshot: p.paymentScreenshot || '',
+        bankName: p.bankName || '', accountHolder: p.accountHolder || '', accountNumber: p.accountNumber || '', ifscCode: p.ifscCode || '',
+        verifiedAt: p.verifiedAt || null, verifiedBy: p.verifiedBy ? { name: p.verifiedBy.name } : null,
         status: p.status, statusNote: p.statusNote || '', recordedBy: p.recordedBy ? { name: p.recordedBy.name, role: p.recordedBy.role } : null,
         scholar: { _id: s._id, name: s.name, phone: s.phone, status: s.status },
         center: s.center ? { _id: s.center._id, name: s.center.name, city: s.center.city } : null,

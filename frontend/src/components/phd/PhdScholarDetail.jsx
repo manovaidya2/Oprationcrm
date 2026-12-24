@@ -195,6 +195,15 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
           </div>
         </div>
       )}
+      {scholar.status === 'On_Hold' && (
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-sm text-orange-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">Put on hold by the PhD Accountant</p>
+            <p className="mt-0.5 whitespace-pre-wrap">{scholar.holdReason || 'The PhD Accountant will take the hold off after checking.'}</p>
+          </div>
+        </div>
+      )}
       {scholar.status === 'Draft' && (
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">This is a draft. The PhD team sees it only after you submit it.</p>
       )}

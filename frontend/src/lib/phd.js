@@ -76,8 +76,48 @@ export const PHD_PAY_STATUS = {
   rejected: { label: 'Rejected',          color: 'bg-red-50 text-red-600' },
 };
 
+// ── the PhD Accountant's pages ──
+// a payment can be checked once the coordinator sent the admission on (money that came is counted after a cancel too)
+export const PHD_PAYMENT_CHECK_STATUSES = [...PHD_TIMELINE_STATUSES, 'Cancelled'];
+export const phdIsImage = url => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(String(url || ''));
+// the fee as the money bar draws it: verified, waiting for the check, not paid yet
+export function phdMoney(fees) {
+  const total = Number(fees?.total) || 0;
+  const verified = Number(fees?.verified) || 0;
+  const waiting = Number(fees?.pending) || 0;
+  const base = Math.max(total, verified + waiting, 1);
+  return {
+    total, verified, waiting,
+    notPaid: Math.max(0, total - verified - waiting),
+    extra: Math.max(0, verified + waiting - total),   // paid more than the fee
+    verifiedPct: (verified / base) * 100,
+    waitingPct: (waiting / base) * 100,
+    percent: total > 0 ? Math.min(100, Math.round((verified / total) * 100)) : 0,
+  };
+}
+// the scholar's details that go to the university, in groups; an empty value is ''
+export function phdDetailGroups(s) {
+  const t = v => String(v ?? '').trim();
+  return [
+    { title: 'Personal', rows: [
+      ['Scholar name', t(s.name)], ['Father\'s name', t(s.fatherName)], ['Mother\'s name', t(s.motherName)],
+      ['Date of birth', s.dob ? phdDate(s.dob) : ''], ['Gender', t(s.gender)], ['Category', t(s.category)], ['Aadhaar number', t(s.aadharNumber)],
+    ] },
+    { title: 'Contact', rows: [
+      ['Phone', t(s.phone)], ['Email', t(s.email)], ['Address', t(s.address)], ['City', t(s.city)], ['State', t(s.state)], ['PIN code', t(s.pinCode)],
+    ] },
+    { title: 'PhD', rows: [
+      ['University', t(s.university?.name || s.universityName)], ['PhD subject', t(s.subject)], ['Session', t(s.session)], ['Mode', t(s.studyMode)],
+    ] },
+  ];
+}
+export const phdEmptyDetails = s => phdDetailGroups(s).reduce((n, g) => n + g.rows.filter(([, v]) => !v).length, 0);
+
 // PhD-team logins (made in Admin → PhD Settings)
-export const PHD_ROLES = [{ value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Sees the PhD admissions of every centre' }];
+export const PHD_ROLES = [
+  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant and makes the timeline' },
+  { value: 'PhdAccountant',  label: 'PhD Accountant',  about: 'Checks every PhD payment and the details, then approves for the university, holds, sends back or cancels' },
+];
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;
 
 export const PHD_QUAL_EXAMS = ['10th', '12th', 'Graduation', 'Post-graduation', 'Entrance / NET'];

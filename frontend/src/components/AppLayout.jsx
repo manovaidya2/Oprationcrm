@@ -135,6 +135,11 @@ const NAV_CONFIG = {
     { to: '/phd-work',       label: 'PhD Work',       icon: ClipboardCheck },
     { to: '/phd-timeline',   label: 'PhD Timeline',   icon: CalendarClock },
   ],
+  // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
+  PhdAccountant: [
+    { to: '/phd-accounts', label: 'PhD Accounts', icon: Wallet },
+    { to: '/phd-payments', label: 'PhD Payments', icon: IndianRupee },
+  ],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },
     { to: '/students',   label: 'Students',   icon: GraduationCap },
@@ -155,6 +160,7 @@ const ROLE_COLORS = {
   AdmissionMarker: 'bg-lime-500',
   Monitoring: 'bg-rose-500',
   PhdCoordinator: 'bg-teal-600',
+  PhdAccountant: 'bg-teal-600',
 };
 
 // Readable role names for the sidebar header
@@ -163,6 +169,7 @@ const ROLE_LABELS = {
   Payment: 'Payment Adjust',
   AdmissionMarker: 'Admission Marker',
   PhdCoordinator: 'PhD Coordinator',
+  PhdAccountant: 'PhD Accountant',
 };
 
 // A new notification pops up for 5 seconds only — also while the mouse is over it or the tab was in the background
@@ -213,7 +220,7 @@ export function AppLayout() {
 
   const baseNavItems = NAV_CONFIG[user?.role] || [];
   // every role gets Team Chat except centres (they have Help), universities and the PhD team (no chat)
-  const navItems = user?.role && !['Center', 'University', 'PhdCoordinator'].includes(user.role) && !baseNavItems.some(item => item.to === '/chat')
+  const navItems = user?.role && !['Center', 'University', 'PhdCoordinator', 'PhdAccountant'].includes(user.role) && !baseNavItems.some(item => item.to === '/chat')
     ? [...baseNavItems, { to: '/chat', label: 'Team Chat', icon: MessageSquare }]
     : baseNavItems;
   // what is open on each work page (badge next to its name): refreshed every 30 s, on a page change and after actions

@@ -6,19 +6,24 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MEDIA, phdAdminApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_PAY_STATUS, phdDate, rupee } from '@/lib/phd';
+import { PHD_PAY_STATUS, PHD_PAYMENT_CHECK_STATUSES, phdDate, rupee } from '@/lib/phd';
+import { PhdPaymentCheckDialog } from '@/components/phd/accountant/PhdPaymentCheck';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 
 const day = d => (d ? new Date(d).toLocaleDateString('en-CA') : '');   // YYYY-MM-DD in local time, to compare with a date box
 
-// Admin's PhD payments (for looking only): every payment centres entered for PhD admissions, with its PhD bank.
-// Payments are checked by the PhD team, not here. A draft's payment shows once the centre submits the admission.
-export default function PhdPayments() {
+// Every payment centres entered for PhD admissions, with its PhD bank. A draft's payment shows once the centre submits
+// the admission.
+//  - Admin (a tab of the PhD page): for looking only
+//  - canCheck (the PhD Accountant's page): the waiting payments first, and each one opens to be verified or rejected
+// heading: the page's own heading. renderScholar(id, onBack): the scholar page a row's name opens.
+export default function PhdPayments({ canCheck = false, heading = null, renderScholar }) {
   const [rows, setRows] = useState(null);   // null while the first load runs
   const [openId, setOpenId] = useState(null);
   const [params, setParams] = useSearchParams();
   const bank = params.get('bank') || 'all';
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(canCheck ? 'pending' : 'all');
+  const [checkId, setCheckId] = useState(null);   // the payment opened to be checked
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -34,7 +39,10 @@ export default function PhdPayments() {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Payments" onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) {
+    const back = () => { setOpenId(null); load(); };
+    return renderScholar ? renderScholar(openId, back) : <PhdTeamScholar scholarId={openId} backLabel="PhD Payments" onBack={back} />;
+  }
 
   const setBank = value => setParams(value === 'all' ? {} : { bank: value }, { replace: true });
   const list = rows || [];
@@ -50,9 +58,11 @@ export default function PhdPayments() {
     && (!q || [p.scholar?.name, p.scholar?.phone, p.center?.name, p.utrRef, p.paidToAccountLabel].some(v => String(v || '').toLowerCase().includes(q))));
   const sum = st => filtered.filter(p => p.status === st).reduce((n, p) => n + (Number(p.amount) || 0), 0);
   const filtering = q || bank !== 'all' || status !== 'all' || from || to;
+  const checking = list.find(p => p._id === checkId) || null;
 
   return (
     <div className="space-y-4">
+      {heading}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_13rem_12rem_10.5rem_10.5rem]">
         <div className="relative sm:col-span-2 xl:col-span-1">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -102,7 +112,7 @@ export default function PhdPayments() {
           {filtered.length === 0 ? (
             <div className="rounded-2xl border-2 border-dashed border-slate-200 py-14 text-center">
               <p className="text-sm font-semibold text-slate-600">{filtering ? 'No payment matches' : 'No PhD payment yet'}</p>
-              <p className="mt-1 text-xs text-slate-400">{filtering ? 'Change the search or the filters' : 'A payment shows here when a centre submits a PhD admission with it'}</p>
+              <p className="mt-1 text-xs text-slate-400">{filtering ? (canCheck && status === 'pending' && !q && bank === 'all' && !from && !to ? 'No payment is waiting for your check. Choose "All statuses" to see the checked ones.' : 'Change the search or the filters') : 'A payment shows here when a centre submits a PhD admission with it'}</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -115,7 +125,7 @@ export default function PhdPayments() {
                     <th scope="col" className="px-4 py-2.5 font-semibold">PhD bank</th>
                     <th scope="col" className="px-4 py-2.5 font-semibold">UTR</th>
                     <th scope="col" className="px-4 py-2.5 font-semibold">Status</th>
-                    <th scope="col" className="px-4 py-2.5 font-semibold">Proof</th>
+                    <th scope="col" className="px-4 py-2.5 font-semibold">{canCheck ? 'Check' : 'Proof'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -136,7 +146,12 @@ export default function PhdPayments() {
                           {p.status === 'rejected' && p.statusNote && <div className="mt-1 text-xs text-red-600">{p.statusNote}</div>}
                         </td>
                         <td className="px-4 py-3">
-                          {p.paymentScreenshot
+                          {canCheck ? (
+                            <button type="button" onClick={() => setCheckId(p._id)}
+                              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${p.status === 'pending' && PHD_PAYMENT_CHECK_STATUSES.includes(p.scholar?.status) ? 'bg-teal-700 text-white hover:bg-teal-800' : 'border border-slate-300 text-slate-800 hover:bg-slate-50'}`}>
+                              {p.status === 'pending' && PHD_PAYMENT_CHECK_STATUSES.includes(p.scholar?.status) ? 'Check' : 'Open'}
+                            </button>
+                          ) : p.paymentScreenshot
                             ? <a href={`${MEDIA}${p.paymentScreenshot}`} target="_blank" rel="noreferrer" className="font-medium text-teal-700 hover:underline">View</a>
                             : <span className="text-slate-300">—</span>}
                         </td>
@@ -149,6 +164,8 @@ export default function PhdPayments() {
           )}
         </>
       )}
+
+      {canCheck && <PhdPaymentCheckDialog payment={checking} scholar={checking?.scholar || {}} canCheck onClose={() => setCheckId(null)} onChecked={load} />}
     </div>
   );
 }

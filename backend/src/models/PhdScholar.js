@@ -112,6 +112,13 @@ const phdScholarSchema = new mongoose.Schema({
     at: { type: Date },
   },
 
+  // The PhD Accountant: why it is on hold (while it is), and the approval that sent it to the university
+  holdReason: { type: String, trim: true, default: '' },
+  accountantCheck: {
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date },
+  },
+
   // Work and payment timeline, made by the PhD Coordinator after that (utils/phdTimeline.js): always 4 phases
   timeline: {
     startDate: { type: Date },

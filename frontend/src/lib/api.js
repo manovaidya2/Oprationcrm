@@ -467,6 +467,18 @@ export const phdAdminApi = {
   payments:  () => request('/phd/payments'),
 };
 
+// The PhD Accountant's work on an admission the coordinator sent on. Every call answers with the fresh scholar.
+const phdAct = (id, action, body) => request(`/phd/scholars/${id}/${action}`, { method: 'POST', body: JSON.stringify(body || {}) });
+export const phdAccountantApi = {
+  // decision: 'verified' | 'rejected' (with a reason) | 'pending' (take the check back)
+  checkPayment: (id, payId, decision, reason) => phdAct(id, `payments/${payId}/check`, { decision, reason }),
+  approve:  (id)         => phdAct(id, 'approve'),              // sent to the university
+  hold:     (id, reason) => phdAct(id, 'hold', { reason }),
+  resume:   (id)         => phdAct(id, 'resume'),               // take the hold off
+  sendBack: (id, reason) => phdAct(id, 'return', { reason }),   // to the centre to correct
+  cancel:   (id, reason) => phdAct(id, 'cancel', { reason }),
+};
+
 // PhD-team logins (Admin → PhD Settings): made and managed there only, never in the regular Settings
 export const phdLoginsApi = {
   list:          ()             => request('/phd/logins'),

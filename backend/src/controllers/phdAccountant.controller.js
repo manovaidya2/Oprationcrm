@@ -1,0 +1,169 @@
+// The PhD Accountant's work on a PhD admission the PhD Coordinator sent on (every centre):
+//  1. checks every payment against its screenshot and PhD bank: verified or rejected (with a reason)
+//  2. checks the details that go to the university, then decides:
+//       approve     → sent to the university
+//       hold        → waits (with a reason) until the accountant takes the hold off
+//       send back   → to the centre to correct; it comes again through the PhD Coordinator
+//       cancel      → the admission is cancelled (with a reason)
+const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
+const PhdScholar = require('../models/PhdScholar');
+const User = require('../models/User');
+const { audit, notify, notifyRole } = require('../utils/helpers');
+const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
+const { view, fullScholar } = require('./phd.controller');
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
+const inr = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
+
+const WITH_ACCOUNTANT = ['With_Accountant', 'On_Hold'];              // waiting for the accountant's decision
+const PAYMENT_CHECK = [...PHD_TIMELINE_STATUSES, 'Cancelled'];       // once the coordinator sent it on (money that came is counted even after a cancel)
+
+async function loadScholar(req) {
+  const scholar = mongoose.isValidObjectId(req.params.id) ? await PhdScholar.findById(req.params.id) : null;
+  if (!scholar || scholar.status === 'Draft') throw fail(404, 'PhD scholar not found');   // a draft is the centre's own
+  return scholar;
+}
+function pushHistory(scholar, user, note) {
+  scholar.statusHistory.push({ status: scholar.status, note, changedBy: user._id, role: user.role, at: new Date() });
+}
+function needReason(req, message) {
+  const reason = str(req.body?.reason);
+  if (reason.length < 3) throw fail(400, message);
+  return reason;
+}
+function mustBeWithAccountant(scholar) {
+  if (!WITH_ACCOUNTANT.includes(scholar.status)) {
+    throw fail(400, scholar.status === 'Submitted' ? 'The PhD Coordinator has not sent this admission to you yet' : 'This admission is not waiting for your decision');
+  }
+}
+async function tellCentre(scholar, message) {
+  const users = await User.find({ role: 'Center', centerId: scholar.center, isActive: true }).select('_id').lean();
+  if (users.length) await notify(users.map(u => u._id), { message, type: 'general', role: 'Center' });
+}
+const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
+async function done(res, scholar) { res.json(view(await fullScholar(scholar._id))); }
+
+// ── POST /api/phd/scholars/:id/payments/:payId/check { decision: 'verified' | 'rejected' | 'pending', reason } ──
+// 'pending' takes a check back (a wrong click), so the payment waits again.
+exports.checkPayment = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (!PAYMENT_CHECK.includes(scholar.status)) throw fail(400, 'The PhD Coordinator has not sent this admission to you yet');
+  const payment = mongoose.isValidObjectId(req.params.payId) ? scholar.payments.id(req.params.payId) : null;
+  if (!payment) throw fail(404, 'Payment not found');
+  const decision = req.body?.decision;
+  if (!['verified', 'rejected', 'pending'].includes(decision)) throw fail(400, 'Choose verified or rejected');
+
+  let note;
+  if (decision === 'pending') {
+    if (payment.status === 'pending') throw fail(400, 'This payment is not checked yet');
+    // a rejected payment's UTR may have been entered again since: two live payments cannot carry one UTR
+    const utr = str(payment.utrRef).toUpperCase();
+    if (payment.status === 'rejected' && utr && scholar.payments.some(p => p !== payment && p.status !== 'rejected' && str(p.utrRef).toUpperCase() === utr)) {
+      throw fail(400, 'This UTR / reference number is entered again in another payment of this scholar');
+    }
+    note = `Check taken back: payment of ${inr(payment.amount)} (was ${payment.status}) waits again`;
+    payment.status = 'pending';
+    payment.statusNote = '';
+    payment.verifiedBy = undefined;
+    payment.verifiedAt = undefined;
+  } else {
+    if (payment.status !== 'pending') throw fail(400, `This payment is already ${payment.status}`);
+    const reason = decision === 'rejected' ? needReason(req, 'Write why the payment is rejected') : '';
+    payment.status = decision;
+    payment.statusNote = reason;
+    payment.verifiedBy = req.user._id;
+    payment.verifiedAt = new Date();
+    note = decision === 'verified'
+      ? `Payment of ${inr(payment.amount)} verified (UTR ${payment.utrRef || 'not given'})`
+      : `Payment of ${inr(payment.amount)} rejected: ${reason}`;
+  }
+  pushHistory(scholar, req.user, note);
+  await scholar.save();
+  await audit(`phd_payment_${decision === 'pending' ? 'check_undone' : decision}`, 'PhdScholar', scholar._id, req.user, { amount: payment.amount, utrRef: payment.utrRef }, `${scholar.name}: ${note}`);
+  if (decision === 'verified') await tellCentre(scholar, `PhD payment of ${inr(payment.amount)} for ${scholar.name} is verified.`);
+  if (decision === 'rejected') await tellCentre(scholar, `PhD payment of ${inr(payment.amount)} for ${scholar.name} is rejected: ${payment.statusNote}. Add the correct payment again.`);
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/approve — details and payments are right: sent to the university ──
+exports.approve = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  mustBeWithAccountant(scholar);
+  const waiting = scholar.payments.filter(p => p.status === 'pending').length;
+  if (waiting) throw fail(400, `Check ${waiting === 1 ? 'the payment that is' : `the ${waiting} payments that are`} waiting first, then approve`);
+  scholar.status = 'Sent_To_University';
+  scholar.holdReason = '';
+  scholar.accountantCheck = { by: req.user._id, at: new Date() };
+  pushHistory(scholar, req.user, 'Approved by the PhD Accountant and sent to the university');
+  await scholar.save();
+  await audit('phd_approved', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} approved and sent to the university`);
+  await tellCentre(scholar, `PhD admission of ${scholar.name} is approved by the PhD Accountant and sent to the university.`);
+  await tellCoordinators(`PhD admission of ${scholar.name} is approved by the PhD Accountant and sent to the university.`);
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/hold { reason } — something has to be cleared first; it waits with the accountant ──
+exports.hold = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (scholar.status !== 'With_Accountant') throw fail(400, scholar.status === 'On_Hold' ? 'This admission is already on hold' : 'Only an admission waiting for your decision can be put on hold');
+  const reason = needReason(req, 'Write why it is put on hold');
+  scholar.status = 'On_Hold';
+  scholar.holdReason = reason;
+  pushHistory(scholar, req.user, `Put on hold by the PhD Accountant: ${reason}`);
+  await scholar.save();
+  await audit('phd_on_hold', 'PhdScholar', scholar._id, req.user, { reason }, `PhD scholar ${scholar.name} put on hold`);
+  await tellCentre(scholar, `PhD admission of ${scholar.name} is put on hold by the PhD Accountant: ${reason}`);
+  await tellCoordinators(`PhD admission of ${scholar.name} is put on hold by the PhD Accountant: ${reason}`);
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/resume — the hold is taken off ──
+exports.resume = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (scholar.status !== 'On_Hold') throw fail(400, 'This admission is not on hold');
+  scholar.status = 'With_Accountant';
+  scholar.holdReason = '';
+  pushHistory(scholar, req.user, 'Hold taken off by the PhD Accountant');
+  await scholar.save();
+  await audit('phd_hold_removed', 'PhdScholar', scholar._id, req.user, {}, `Hold taken off PhD scholar ${scholar.name}`);
+  await tellCentre(scholar, `The hold on the PhD admission of ${scholar.name} is taken off.`);
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/return { reason } — something is wrong or missing: back to the centre to correct ──
+// The corrected admission comes again through the PhD Coordinator.
+exports.sendBack = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  mustBeWithAccountant(scholar);
+  const reason = needReason(req, 'Write what has to be corrected');
+  scholar.status = 'Changes_Requested';
+  scholar.changesRequested = reason;
+  scholar.holdReason = '';
+  pushHistory(scholar, req.user, `Sent back to the centre by the PhD Accountant: ${reason}`);
+  await scholar.save();
+  await audit('phd_sent_back_by_accountant', 'PhdScholar', scholar._id, req.user, { reason }, `PhD scholar ${scholar.name} sent back to the centre by the PhD Accountant`);
+  await tellCentre(scholar, `PhD admission of ${scholar.name} is sent back to you by the PhD Accountant to correct: ${reason}`);
+  await tellCoordinators(`PhD admission of ${scholar.name} is sent back to the centre by the PhD Accountant: ${reason}. It will come to you again after the centre corrects it.`);
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/cancel { reason } ──
+exports.cancel = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  mustBeWithAccountant(scholar);
+  const reason = needReason(req, 'Write why the admission is cancelled');
+  scholar.statusBeforeCancel = scholar.status;
+  scholar.status = 'Cancelled';
+  scholar.autoCancelled = false;
+  scholar.cancelledAt = new Date();
+  scholar.cancelReason = `Cancelled by the PhD Accountant: ${reason}`;
+  scholar.holdReason = '';
+  pushHistory(scholar, req.user, scholar.cancelReason);
+  await scholar.save();
+  await audit('phd_cancelled', 'PhdScholar', scholar._id, req.user, { reason }, `PhD scholar ${scholar.name} cancelled by the PhD Accountant`);
+  await tellCentre(scholar, `PhD admission of ${scholar.name} is cancelled by the PhD Accountant: ${reason}`);
+  await tellCoordinators(`PhD admission of ${scholar.name} is cancelled by the PhD Accountant: ${reason}`);
+  await done(res, scholar);
+});

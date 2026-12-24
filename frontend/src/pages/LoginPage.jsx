@@ -9,6 +9,7 @@ const ROLE_HOME = {
   Payment: '/payment-adjust',
   Monitoring: '/monitoring/inventory',
   PhdCoordinator: '/phd-admissions',
+  PhdAccountant: '/phd-accounts',
 };
 
 const DEMO_ACCOUNTS = [
