@@ -140,6 +140,7 @@ const NAV_CONFIG = {
   PhdAccountant: [
     { to: '/phd-accounts', label: 'PhD Accounts', icon: Wallet },
     { to: '/phd-payments', label: 'PhD Payments', icon: IndianRupee },
+    { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
   ],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },

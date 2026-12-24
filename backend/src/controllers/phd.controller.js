@@ -16,6 +16,7 @@ const { notifyRole } = require('../utils/helpers');
 const { phdItemLists } = require('../utils/phdItems');
 const { cleanApplicationForm, cleanEntranceForm, syncForms, phdFormsState, phdFormsProblem } = require('../utils/phdForms');
 const { PHD_ROLES } = require('../utils/phdRoles');
+const { entranceResultView } = require('../utils/phdEntranceResult');
 const { forCentre } = require('../utils/phdCentreView');
 const { PHD_TIMELINE_STATUSES, phdTimelines } = require('../utils/phdTimeline');
 
@@ -221,7 +222,7 @@ function markSubmitted(scholar, user) {
 // what the pages get: the scholar with its fee figures and the PhD Work as text
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj) };
+  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj), entranceResult: entranceResultView(obj) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
@@ -235,6 +236,7 @@ const fullScholar = id => PhdScholar.findById(id)
   .populate('coordinatorCheck.by', 'name role')
   .populate('accountantCheck.by', 'name role')
   .populate('demands.doneBy deliverables.doneBy', 'name role')
+  .populate('entranceResult.savedBy', 'name role')
   .populate('statusHistory.changedBy', 'name role');
 // the fields of the two forms only (not the fee, the session or the documents): for the PhD Accountant's corrections
 const FORM_KEYS = [...TEXT_FIELDS.filter(k => !['session', 'city', 'state'].includes(k)), 'gender', 'dob', 'applicationForm', 'entranceForm'];

@@ -461,6 +461,8 @@ export const phdTeamApi = {
   timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled
   workRequests:     () => request('/phd/work-requests'),   // every PhD Work request
   students:         () => request('/phd/students'),        // every scholar checked and sent on by the coordinator
+  editEntranceResult: (id, changes) => request(`/phd/scholars/${id}/entrance-result`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  saveEntranceResult: id => request(`/phd/scholars/${id}/entrance-result`, { method: 'PUT' }),
   // PhD Inventory: the two lists of a student (list: 'demands' | 'deliverables')
   inventory:        () => request('/phd/inventory'),
   addItems:         (id, list, names)        => request(`/phd/scholars/${id}/items/${list}`, { method: 'POST', body: JSON.stringify({ names }) }),

@@ -15,7 +15,7 @@ function centreText(text) {
 // a scholar as the pages get it (controllers/phd.controller.js view) -> as a centre gets it
 function forCentre(obj, user) {
   if (!CENTRE_SIDE.includes(user?.role)) return obj;
-  const { accountantCheck: _check, ...rest } = obj;
+  const { accountantCheck: _check, entranceResult: _result, ...rest } = obj;   // the letter reaches the centre when the PhD team sends it
   const own = role => role !== 'PhdAccountant';
   return {
     ...rest,

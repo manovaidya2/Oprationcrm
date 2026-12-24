@@ -52,9 +52,9 @@ export default function PhdInventoryPage({ embedded = false }) {
   const opened = openId && all.find(s => s._id === openId);
   if (opened) {
     return (
-      <PhdInventoryStudent key={openId} student={opened} canAct={canAct} onBack={() => setParams({})}
+      <PhdInventoryStudent key={openId} student={opened} canEditLetter={user?.role === 'PhdAccountant'} canAct={canAct} onBack={() => setParams({})}
         suggestions={{ demands: namesUsed(all, 'demands'), deliverables: namesUsed(all, 'deliverables') }}
-        onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables } : s)))} />
+        onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult } : s)))} />
     );
   }
 
@@ -78,7 +78,7 @@ export default function PhdInventoryPage({ embedded = false }) {
   return (
     <div className="space-y-5">
       <PhdPageHead title="PhD Inventory" embedded={embedded}
-        about="Demands: what we take from the student. Deliverables: what we send to the student. Open a student to see and tick both." />
+        about="Demands: what we take from the student. Deliverables: what we send to the student. Open a student to see their items and letters." />
 
       <div className="flex flex-col gap-3">
         <PhdTabs label="PhD Inventory" tabs={tabs} value={tab} onChange={setTab} />

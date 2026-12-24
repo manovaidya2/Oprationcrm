@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Building2, Inbox, Loader2, PackageCheck, Phone, Plus } from 'lucide-react';
+import { ArrowLeft, Building2, FileText, Inbox, Loader2, PackageCheck, Phone, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -8,16 +8,18 @@ import { phdTeamApi } from '@/lib/api';
 import { PHD_LISTS, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
+import { PhdEntranceResultDialog } from './PhdEntranceResultDialog';
 
 const LIST_ICONS = { demands: Inbox, deliverables: PackageCheck };
 
 // One student's inventory: two tabs, Demands (what we take) and Deliverables (what we give). The coordinator adds the lines
 // and ticks them; canAct false (Admin): to look at.
 // suggestions: { demands: [names], deliverables: [names] } used for other students, to add with one click
-export function PhdInventoryStudent({ student, suggestions, canAct, onBack, onChanged }) {
+export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAct, onBack, onChanged }) {
   const [list, setList] = useState('demands');
   const [text, setText] = useState({ demands: '', deliverables: '' });
   const [busy, setBusy] = useState('');   // '' | 'add' | the _id of the line being saved
+  const [resultOpen, setResultOpen] = useState(false);
   const words = PHD_LISTS[list];
   const items = student[list] || [];
   const st = phdStatus(student.status);
@@ -36,6 +38,13 @@ export function PhdInventoryStudent({ student, suggestions, canAct, onBack, onCh
     if (!names.length) return toast.error(`Write the ${words.label.toLowerCase()} to add`);
     if (await add(names)) setText(t => ({ ...t, [list]: '' }));
   }
+
+  // the letters made in the CRM: a button beside their line
+  const letterButton = item => item._id === 'entrance_exam_letter' && (canAct || student.entranceResult) && (
+    <Button size="sm" variant="outline" onClick={() => setResultOpen(true)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800 hover:bg-teal-50">
+      <FileText className="mr-1.5 h-4 w-4" />{student.entranceResult ? 'Result letter' : 'Entrance result'}
+    </Button>
+  );
 
   return (
     <div className="space-y-4">
@@ -79,7 +88,7 @@ export function PhdInventoryStudent({ student, suggestions, canAct, onBack, onCh
         <div className="xl:col-span-2">
           <PhdCard title={words.label} about={canAct ? words.tickHint : ''} flush>
             {items.length ? (
-              <PhdItemRows list={list} items={items} canEdit={canAct} busy={busy}
+              <PhdItemRows list={list} items={items} canEdit={canAct} busy={busy} extra={list === 'deliverables' ? letterButton : undefined}
                 onTick={item => run(item._id, () => phdTeamApi.tickItem(student._id, list, item._id, !item.done))}
                 onRemove={item => run(item._id, () => phdTeamApi.removeItem(student._id, list, item._id))} />
             ) : (
@@ -114,6 +123,8 @@ export function PhdInventoryStudent({ student, suggestions, canAct, onBack, onCh
           </PhdCard>
         )}
       </div>
+
+      {resultOpen && <PhdEntranceResultDialog canEditLetter={canEditLetter} student={student} canAct={canAct} onClose={() => setResultOpen(false)} onSaved={onChanged} />}
     </div>
   );
 }

@@ -407,8 +407,8 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
             )}
             {section === 'timeline' && <PhdTimelineCard kind="admission" scholar={scholar} canMake={canMake} onMake={() => setFormKind('admission')} />}
             {section === 'inventory' && (
-              <PhdItemsOverview scholar={scholar} aside={canMake && (
-                <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />Add or tick in PhD Inventory</Button>
+              <PhdItemsOverview scholar={scholar} aside={(canMake || (accountant && sentOn)) && (
+                <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />{accountant ? 'Open PhD Inventory' : 'Add or tick in PhD Inventory'}</Button>
               )} />
             )}
             {section === 'details' && (

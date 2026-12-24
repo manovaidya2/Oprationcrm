@@ -4,7 +4,7 @@
 const PHD_FIXED_ITEMS = {
   demands: [],   // the list is still to come from the office
   deliverables: [
-    { key: 'entrance_exam_letter',    phase: 1, name: 'Entrance exam letter' },
+    { key: 'entrance_exam_letter',    phase: 1, name: 'Entrance exam result' },
     { key: 'admission_offer_letter',  phase: 1, name: 'Admission offer letter' },
     { key: 'registration_letter',     phase: 2, name: 'PhD registration letter' },
     { key: 'course_work_marksheet',   phase: 2, name: 'Course work marksheet' },

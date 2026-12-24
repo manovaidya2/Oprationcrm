@@ -374,10 +374,19 @@ router.get   ('/phd/work-requests',                   protect, requireRole('Admi
 router.get   ('/phd/students',                        protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdCoordC.students);
 // PhD Inventory: the demands and deliverables of every PhD student
 const phdInvC = require('../controllers/phdInventory.controller');
-router.get   ('/phd/inventory',                       protect, requireRole('Admin', 'PhdCoordinator'), phdInvC.list);
+router.get   ('/phd/inventory',                       protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdInvC.list);
 router.post  ('/phd/scholars/:id/items/:list',         protect, requireRole('PhdCoordinator'), phdInvC.add);
 router.patch ('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.tick);
 router.delete('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.remove);
+router.patch('/phd/scholars/:id/entrance-result', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(),
+  name: z.string().trim().min(1).max(200).optional(),
+  childOf: z.string().trim().max(200).optional(),
+  subject: z.string().trim().min(1).max(200).optional(),
+  marks: z.number().min(0).max(100).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+}).strict()), phdInvC.editEntranceResult);
+router.put   ('/phd/scholars/:id/entrance-result',     protect, requireRole('PhdCoordinator'), phdInvC.saveEntranceResult);   // marks and date for the result letter
 // The PhD Accountant's work on what the coordinator sent on: check each payment, then approve (to the university),
 // hold, send back to the centre or cancel.
 const phdAccC = require('../controllers/phdAccountant.controller');

@@ -19,7 +19,7 @@ export function PhdItemsProgress({ list, items, className = '' }) {
 
 // A list with its ticks. Items that belong to a phase stand under their heading ("In Phase 1"), the ones added for this
 // student only come after them. canEdit: the coordinator ticks, and removes what was added; else only shown.
-// busy: the _id being saved
+// busy: the _id being saved; extra(item): what stands beside an item, such as the button of its letter
 export function PhdItemRows({ items = [], ...rest }) {
   const phases = [...new Set(items.map(i => i.phase).filter(Boolean))].sort((a, b) => a - b);
   if (!phases.length) return <Rows items={items} {...rest} />;
@@ -38,7 +38,7 @@ export function PhdItemRows({ items = [], ...rest }) {
   });
 }
 
-function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove }) {
+function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra }) {
   const words = PHD_LISTS[list];
   return (
     <ul className="divide-y divide-slate-100">
@@ -62,6 +62,7 @@ function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove }) {
               <button type="button" role="checkbox" aria-checked={!!item.done} aria-label={`${item.name}: ${words.done.toLowerCase()}`} disabled={!!busy} onClick={() => onTick(item)}
                 className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">{box}{text}</button>
             ) : <div className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3">{box}{text}</div>}
+            {extra?.(item)}
             {canEdit && !item.done && !item.fixed && (
               <button type="button" onClick={() => onRemove(item)} disabled={!!busy} aria-label={`Remove ${item.name}`} title="Remove"
                 className="mr-3 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"><Trash2 className="h-4 w-4" /></button>

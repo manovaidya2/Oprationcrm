@@ -88,7 +88,7 @@ const ROLE_ALLOWED = {
   // a PhD-team login: the PhD admissions of every centre, nothing of the regular admissions
   PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-work', '/phd-timeline', '/phd-inventory'],
   // the PhD Accountant: what the coordinator sent on, and every PhD payment
-  PhdAccountant: ['/phd-accounts', '/phd-payments'],
+  PhdAccountant: ['/phd-accounts', '/phd-payments', '/phd-inventory'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
   AdmissionMarker: ['/admissions', '/center', '/students', '/students/', '/centers', '/chat'],
   Counselor:  ['/admission-timeline', '/counselor', '/request-marksheets', '/payment-queries', '/center', '/students', '/centers', '/dashboard', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],

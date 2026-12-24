@@ -190,6 +190,18 @@ const phdScholarSchema = new mongoose.Schema({
   demands:      [phdItemSchema],
   deliverables: [phdItemSchema],
 
+  // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
+  entranceResult: {
+    name: String,
+    childOf: String,
+    subject: String,
+    number:  { type: Number },   // of the letter, given once
+    marks:   { type: Number, min: 0, max: 100 },
+    date:    { type: Date },
+    savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    savedAt: { type: Date },
+  },
+
   // set when it is cancelled (jobs/autoCancelPhd.js)
   autoCancelled:      { type: Boolean, default: false },
   cancelledAt:        { type: Date },
