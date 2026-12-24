@@ -455,6 +455,7 @@ export const phdTeamApi = {
   // the PhD Coordinator's work on a submitted admission
   sendBack:         (id, reason) => request(`/phd/scholars/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
   sendToAccountant: (id, checks) => request(`/phd/scholars/${id}/send-to-accountant`, { method: 'POST', body: JSON.stringify({ checks }) }),
+  saveFaculty:      (id, faculty) => request(`/phd/scholars/${id}/faculty`, { method: 'PUT', body: JSON.stringify({ faculty }) }),   // on the Entrance Exam Form
   saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
   saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // PhD Work, apart from the admission
   timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled
@@ -478,6 +479,8 @@ const phdAct = (id, action, body) => request(`/phd/scholars/${id}/${action}`, { 
 export const phdAccountantApi = {
   // decision: 'verified' | 'rejected' (with a reason) | 'pending' (take the check back)
   checkPayment: (id, payId, decision, reason) => phdAct(id, `payments/${payId}/check`, { decision, reason }),
+  // the centre's two forms corrected (files: photo, studentSignature, guardianSignature)
+  editForms: (id, data, files) => request(`/phd/scholars/${id}/forms`, { method: 'PUT', body: phdForm(data, files) }),
   approve:  (id)         => phdAct(id, 'approve'),              // sent to the university
   hold:     (id, reason) => phdAct(id, 'hold', { reason }),
   resume:   (id)         => phdAct(id, 'resume'),               // take the hold off

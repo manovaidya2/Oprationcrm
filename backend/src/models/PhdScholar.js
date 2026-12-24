@@ -53,7 +53,30 @@ const phdScholarSchema = new mongoose.Schema({
   state:   { type: String, trim: true },
   pinCode: { type: String, trim: true },
 
-  // Qualifications: one row per exam (10th, 12th, Graduation, Post-graduation, Entrance / NET)
+  // The centre's two forms (utils/phdForms.js). What both ask for is in the fields above, once; the photo and the
+  // signatures are file URLs, used on both.
+  photo:             { type: String, trim: true },
+  studentSignature:  { type: String, trim: true },
+  guardianSignature: { type: String, trim: true },
+  applicationForm: {
+    courseCode: String, level: String,
+    fatherOccupation: String, fatherEmail: String, fatherPhone: String,
+    motherOccupation: String, motherEmail: String, motherPhone: String,
+    religion: String, domicile: String, domicileState: String, nationality: String,
+    exams: [{ exam: String, board: String, subject: String, obtained: String, full: String, remarks: String, _id: false }],
+  },
+  entranceForm: {
+    faculty: String, age: Number, socialStatus: String, country: String, passportNo: String,
+    voterId: String, drivingLicence: String, pan: String, maritalStatus: String,
+    mobile2: String, emailOfficial: String, permanentSame: Boolean, permanentAddress: String,
+    academics: [{ level: String, degree: String, discipline: String, mode: { type: String }, university: String, passed: String, percent: String, division: String, _id: false }],   // passed: YYYY-MM
+    experience: [{ organization: String, designation: String, from: String, to: String, nature: String, _id: false }],   // from / to: YYYY-MM; no "to" = still there
+    employment: { employer: String, designation: String, nature: String, since: String, totalYears: String },
+    publications: String, majorArea: String,
+    agreed: Boolean, place: String, date: Date,
+  },
+
+  // Qualifications in short, one row per exam: made from the two forms on every save
   qualifications: [{
     exam:    { type: String, trim: true },
     course:  { type: String, trim: true },   // the degree, e.g. MBA

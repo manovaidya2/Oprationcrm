@@ -1,0 +1,28 @@
+// What a centre may see of the PhD team's work. The centre knows the PhD Coordinator; after that it only sees that the
+// admission is being verified and processed, not that it is with the PhD Accountant or with the university.
+// The names of the steps on the centre's pages are in frontend/src/lib/phd.js (PHD_STEPS, phdCentreStatus).
+const CENTRE_SIDE = ['Center', 'Counselor', 'AdmissionMarker'];   // the logins that open a centre's panel
+
+// the notes and messages the system writes, in the centre's words
+function centreText(text) {
+  return String(text || '')
+    .replace(/ and sent to the PhD Accountant/g, ' and sent for verification')
+    .replace(/ and sent to the university/g, '')
+    .replace(/\bthe PhD Accountant\b/g, 'the PhD team')
+    .replace(/\bPhD Accountant\b/g, 'PhD team');
+}
+
+// a scholar as the pages get it (controllers/phd.controller.js view) -> as a centre gets it
+function forCentre(obj, user) {
+  if (!CENTRE_SIDE.includes(user?.role)) return obj;
+  const { accountantCheck: _check, ...rest } = obj;
+  const own = role => role !== 'PhdAccountant';
+  return {
+    ...rest,
+    cancelReason: centreText(obj.cancelReason),
+    payments: (obj.payments || []).map(({ verifiedBy: _by, ...p }) => p),
+    statusHistory: (obj.statusHistory || []).map(h => ({ ...h, note: centreText(h.note), ...(own(h.role) ? {} : { role: 'PhD team', changedBy: { name: 'PhD team' } }) })),
+  };
+}
+
+module.exports = { centreText, forCentre };

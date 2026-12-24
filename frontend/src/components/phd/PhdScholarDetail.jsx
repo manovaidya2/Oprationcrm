@@ -7,11 +7,12 @@ import { MEDIA, phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
   EMPTY_PHD_PAYMENT, PHD_CENTRE_EDITABLE, PHD_PAY_STATUS, PHD_STEPS,
-  phdDate, phdPaymentData, phdPaymentProblem, phdStatus, phdStepAt, phdWorkNames, phdWorkProblem, rupee,
+  phdDate, phdPaymentData, phdPaymentProblem, phdCentreStatus, phdStepAt, phdWorkNames, phdWorkProblem, rupee,
 } from '@/lib/phd';
 import { PhdWorkPicker } from './PhdWorkPicker';
 import { PhdPaymentFields } from './PhdPaymentFields';
 import { PhdTimelineView } from './PhdTimelineView';
+import PhdFormsView from './forms/PhdFormsView';
 
 
 function Card({ title, action, children }) {
@@ -142,7 +143,8 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
     );
   }
 
-  const st = phdStatus(scholar.status);
+  const st = phdCentreStatus(scholar.status);
+  const ready = ['application', 'entrance', 'rest'].every(k => scholar.forms?.[k]?.complete);   // everything needed to submit
   const editable = !readOnly && PHD_CENTRE_EDITABLE.includes(scholar.status);
   const cancelled = scholar.status === 'Cancelled';
   const fees = scholar.fees || {};
@@ -174,13 +176,13 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
                   <Trash2 className="mr-1.5 h-4 w-4" />Delete draft
                 </Button>
               )}
-              <Button variant="outline" onClick={() => onEdit(scholar)} disabled={!!busy} className="border-teal-300 text-teal-800 hover:bg-teal-50">
-                <Pencil className="mr-1.5 h-4 w-4" />Edit form
+              <Button variant={ready ? 'outline' : 'default'} onClick={() => onEdit(scholar)} disabled={!!busy} className={ready ? 'border-teal-300 text-teal-800 hover:bg-teal-50' : 'bg-teal-700 text-white hover:bg-teal-800'}>
+                <Pencil className="mr-1.5 h-4 w-4" />{ready ? 'Edit form' : 'Continue filling'}
               </Button>
-              <Button onClick={submit} disabled={!!busy} className="bg-teal-700 text-white hover:bg-teal-800">
+              {ready && <Button onClick={submit} disabled={!!busy} className="bg-teal-700 text-white hover:bg-teal-800">
                 {busy === 'submit' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
                 {scholar.status === 'Changes_Requested' ? 'Send again to PhD Coordinator' : 'Submit to PhD Coordinator'}
-              </Button>
+              </Button>}
             </div>
           )}
         </div>
@@ -199,13 +201,13 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
         <div role="alert" className="flex items-start gap-3 rounded-xl border border-orange-300 bg-orange-50 px-4 py-3 text-sm text-orange-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p className="font-semibold">Put on hold by the PhD Accountant</p>
-            <p className="mt-0.5 whitespace-pre-wrap">{scholar.holdReason || 'The PhD Accountant will take the hold off after checking.'}</p>
+            <p className="font-semibold">Put on hold by the PhD team</p>
+            <p className="mt-0.5 whitespace-pre-wrap">{scholar.holdReason || 'The hold will be taken off after checking.'}</p>
           </div>
         </div>
       )}
       {scholar.status === 'Draft' && (
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">This is a draft. The PhD team sees it only after you submit it.</p>
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">This is a draft. The PhD team sees it only after you submit it.{!ready && ' You can submit it when both forms are complete and the fee and documents PDF are added.'}</p>
       )}
       {cancelled && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">This admission is cancelled.{scholar.cancelReason ? ` ${scholar.cancelReason}` : ''}</p>}
 
@@ -332,6 +334,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
         </div>
 
         <div className="space-y-4">
+          <Card title="Forms"><PhdFormsView scholar={scholar} onFill={editable ? step => onEdit(scholar, step) : undefined} /></Card>
           <Card title="Scholar details">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               {readOnly && <div className="col-span-2"><Detail label="Centre" value={[scholar.center?.name, scholar.center?.city].filter(Boolean).join(', ')} /></div>}
@@ -347,21 +350,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
               <Detail label="University" value={universityName} />
               <Detail label="PhD subject" value={scholar.subject} />
               <Detail label="Session" value={scholar.session} />
-              <Detail label="Mode" value={scholar.studyMode} />
             </dl>
-          </Card>
-
-          <Card title="Qualifications">
-            {(scholar.qualifications || []).length === 0 ? <p className="text-sm text-slate-500">Not filled yet.</p> : (
-              <ul className="space-y-2.5">
-                {scholar.qualifications.map(q => (
-                  <li key={q.exam} className="text-sm">
-                    <div className="font-semibold text-slate-800">{q.exam}{q.course ? ` (${q.course})` : ''}</div>
-                    <div className="text-slate-500">{[q.board, q.year, q.percent && `${q.percent}%`].filter(Boolean).join(' · ') || 'No details'}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
           </Card>
 
           <Card title={readOnly ? 'Documents from the centre' : 'Documents you uploaded'}>
@@ -381,7 +370,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             <ol className="space-y-3">
               {history.map((h, i) => (
                 <li key={i} className="text-sm">
-                  <div className="font-medium text-slate-800">{h.note || phdStatus(h.status).label}</div>
+                  <div className="font-medium text-slate-800">{h.note || phdCentreStatus(h.status).label}</div>
                   <div className="text-xs text-slate-500">{phdDate(h.at)}{h.changedBy?.name ? ` · ${h.changedBy.name}` : ''}</div>
                 </li>
               ))}

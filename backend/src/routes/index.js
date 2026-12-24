@@ -366,6 +366,7 @@ router.delete('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.remove);
 const phdCoordC = require('../controllers/phdCoordinator.controller');
 router.post  ('/phd/scholars/:id/send-back',          protect, requireRole('PhdCoordinator'), phdCoordC.sendBack);
 router.post  ('/phd/scholars/:id/send-to-accountant', protect, requireRole('PhdCoordinator'), phdCoordC.sendToAccountant);
+router.put   ('/phd/scholars/:id/faculty',            protect, requireRole('PhdCoordinator'), phdCoordC.saveFaculty);
 router.put   ('/phd/scholars/:id/timeline',           protect, requireRole('PhdCoordinator'), phdCoordC.saveTimeline);
 router.put   ('/phd/scholars/:id/work-timeline',      protect, requireRole('PhdCoordinator'), phdCoordC.saveWorkTimeline);
 router.get   ('/phd/timeline',                        protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.timeline);
@@ -381,6 +382,7 @@ router.delete('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('Phd
 // hold, send back to the centre or cancel.
 const phdAccC = require('../controllers/phdAccountant.controller');
 router.post  ('/phd/scholars/:id/payments/:payId/check', protect, requireRole('PhdAccountant'), phdAccC.checkPayment);
+router.put   ('/phd/scholars/:id/forms',                 protect, requireRole('PhdAccountant'), upload.any(), phdAccC.editForms);
 router.post  ('/phd/scholars/:id/approve',               protect, requireRole('PhdAccountant'), phdAccC.approve);
 router.post  ('/phd/scholars/:id/hold',                  protect, requireRole('PhdAccountant'), phdAccC.hold);
 router.post  ('/phd/scholars/:id/resume',                protect, requireRole('PhdAccountant'), phdAccC.resume);

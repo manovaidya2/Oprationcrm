@@ -1,6 +1,7 @@
 // The PhD Accountant's work on a PhD admission the PhD Coordinator sent on (every centre):
 //  1. checks every payment against its screenshot and PhD bank: verified or rejected (with a reason)
 //  2. checks the details that go to the university, then decides:
+//       (any answer of the centre's two forms that does not match can be corrected here first)
 //       approve     → sent to the university
 //       hold        → waits (with a reason) until the accountant takes the hold off
 //       send back   → to the centre to correct; it comes again through the PhD Coordinator
@@ -11,7 +12,9 @@ const PhdScholar = require('../models/PhdScholar');
 const User = require('../models/User');
 const { audit, notify, notifyRole } = require('../utils/helpers');
 const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
-const { view, fullScholar } = require('./phd.controller');
+const { formAnswers, formChanges, phdFormsState } = require('../utils/phdForms');
+const { centreText } = require('../utils/phdCentreView');
+const { view, fullScholar, applyForms, withUploads, readData, filesOf } = require('./phd.controller');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
@@ -40,7 +43,7 @@ function mustBeWithAccountant(scholar) {
 }
 async function tellCentre(scholar, message) {
   const users = await User.find({ role: 'Center', centerId: scholar.center, isActive: true }).select('_id').lean();
-  if (users.length) await notify(users.map(u => u._id), { message, type: 'general', role: 'Center' });
+  if (users.length) await notify(users.map(u => u._id), { message: centreText(message), type: 'general', role: 'Center' });
 }
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
 async function done(res, scholar) { res.json(view(await fullScholar(scholar._id))); }
@@ -84,6 +87,31 @@ exports.checkPayment = asyncHandler(async (req, res) => {
   await audit(`phd_payment_${decision === 'pending' ? 'check_undone' : decision}`, 'PhdScholar', scholar._id, req.user, { amount: payment.amount, utrRef: payment.utrRef }, `${scholar.name}: ${note}`);
   if (decision === 'verified') await tellCentre(scholar, `PhD payment of ${inr(payment.amount)} for ${scholar.name} is verified.`);
   if (decision === 'rejected') await tellCentre(scholar, `PhD payment of ${inr(payment.amount)} for ${scholar.name} is rejected: ${payment.statusNote}. Add the correct payment again.`);
+  await done(res, scholar);
+});
+
+// ── PUT /api/phd/scholars/:id/forms { data, photo?, studentSignature?, guardianSignature? } ──
+// The accountant corrects the centre's Application Form / Entrance Exam Form. What was changed is kept in the history.
+exports.editForms = withUploads(async (req, res) => {
+  const scholar = await loadScholar(req);
+  mustBeWithAccountant(scholar);
+  const missingNow = () => { const f = phdFormsState(scholar); return [...f.application.missing, ...f.entrance.missing]; };
+  const before = formAnswers(scholar);
+  const emptyBefore = new Set(missingNow().map(m => m.key));
+  applyForms(scholar, readData(req), filesOf(req));
+  if (!scholar.name) throw fail(400, "Student's name required");
+  // an answer that was filled correctly cannot be left empty or wrong by a correction
+  const spoiled = missingNow().filter(m => !emptyBefore.has(m.key)).map(m => m.label);
+  if (spoiled.length) throw fail(400, `Fill correctly: ${spoiled.slice(0, 4).join(', ')}${spoiled.length > 4 ? ` and ${spoiled.length - 4} more` : ''}`);
+  const changes = formChanges(before, formAnswers(scholar));
+  if (changes.length) {
+    const names = changes.map(c => c.name).join(', ');
+    scholar.lastUpdatedBy = req.user._id;
+    scholar.lastUpdatedAt = new Date();
+    pushHistory(scholar, req.user, `Forms corrected by the PhD Accountant: ${names}`);
+    await scholar.save();
+    await audit('phd_forms_corrected', 'PhdScholar', scholar._id, req.user, { changes }, `Forms of PhD scholar ${scholar.name} corrected: ${names}`);
+  }
   await done(res, scholar);
 });
 

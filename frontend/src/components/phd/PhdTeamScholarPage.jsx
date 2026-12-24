@@ -14,7 +14,11 @@ import { useLiveRefresh } from '@/lib/realtime';
 import {
   PHD_PAY_STATUS, PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdStatus, rupee,
 } from '@/lib/phd';
+import { monthText } from '@/lib/phdForms';
 import { PhdCoordinatorCheck } from './PhdCoordinatorPanel';
+import PhdFormsView from './forms/PhdFormsView';
+import PhdFormsEditor from './forms/PhdFormsEditor';
+import PhdFacultyBox from './team/PhdFacultyBox';
 import { PhdTimelineFormDialog } from './PhdTimelineForm';
 import { PhdAreaSwitch } from './team/PhdAreaSwitch';
 import { PhdCard as Card, PhdProofThumb, PhdTimelineCard } from './team/PhdScholarParts';
@@ -80,6 +84,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   const [busy, setBusy] = useState('');            // '' | a decision | 'resume'
   const [decision, setDecision] = useState('');    // '' | a key of DECISIONS
   const [reason, setReason] = useState('');
+  const [correcting, setCorrecting] = useState(0);   // the PhD Accountant corrects a form: 1 | 2
   const [payId, setPayId] = useState(null);        // the payment opened in the check dialog
 
   const [tick, setTick] = useState(0);
@@ -266,7 +271,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
               {scholar.enrollmentNumber && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700">{scholar.enrollmentNumber}</span>}
             </div>
             <p className="mt-1 text-sm text-slate-700">
-              {[scholar.subject && `PhD in ${scholar.subject}`, universityName, scholar.session && `Session ${scholar.session}`, scholar.studyMode].filter(Boolean).join(' · ') || 'PhD details not filled'}
+              {[scholar.subject && `PhD in ${scholar.subject}`, universityName, scholar.session && `Session ${scholar.session}`].filter(Boolean).join(' · ') || 'PhD details not filled'}
             </p>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
               <span className="flex items-center gap-1.5 font-semibold text-slate-700"><Building2 className="h-3.5 w-3.5" />{[scholar.center?.name, scholar.center?.city].filter(Boolean).join(', ') || 'Centre not found'}</span>
@@ -408,6 +413,9 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
             )}
             {section === 'details' && (
               <>
+          <Card title="Forms filled by the centre"><PhdFormsView scholar={scholar} onFill={accountant && canAct && withMe ? setCorrecting : undefined} />
+            {accountant && canAct && withMe && <p className="mt-2 text-sm text-slate-600">If an answer does not match the documents, press Edit and correct it, or send the admission back to the centre.</p>}
+            {!accountant && canAct && scholar.status !== 'Cancelled' && <PhdFacultyBox scholar={scholar} apply={setScholar} />}</Card>
           <Card title="Documents from the centre">
             {documents.length === 0 ? <p className="text-sm font-medium text-amber-700">No document is uploaded.</p> : (
               <ul className="space-y-2">
@@ -465,7 +473,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
                             <th scope="row" className="px-3 py-2 text-left font-semibold text-slate-900">{q.exam}</th>
                             <td className="px-3 py-2 text-slate-800">{q.course || '—'}</td>
                             <td className="px-3 py-2 text-slate-800">{q.board || '—'}</td>
-                            <td className="px-3 py-2 tabular-nums text-slate-800">{q.year || '—'}</td>
+                            <td className="px-3 py-2 tabular-nums text-slate-800">{monthText(q.year) || '—'}</td>
                             <td className="px-3 py-2 text-right tabular-nums text-slate-800">{q.percent || '—'}</td>
                           </tr>
                         ))}
@@ -495,6 +503,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
         </div>
       )}
 
+      {correcting > 0 && <PhdFormsEditor scholar={scholar} start={correcting} onClose={() => setCorrecting(0)} onSaved={setScholar} />}
       <PhdTimelineFormDialog kind={canMake ? formKind : ''} scholar={scholar} onClose={() => setFormKind('')} onSaved={timelineSaved} />
       <PhdPaymentCheckDialog payment={opened} scholar={scholar} canCheck={accountant && canAct} onClose={() => setPayId(null)} onChecked={setScholar} />
 

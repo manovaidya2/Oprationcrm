@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { phdStatus, rupee } from '@/lib/phd';
+import { phdCentreStatus, rupee } from '@/lib/phd';
 import PhdScholarForm from './PhdScholarForm';
 import PhdScholarDetail from './PhdScholarDetail';
 
@@ -49,7 +49,8 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
         key={view.scholar?._id || 'new'}
         centerId={centerId}
         scholar={view.scholar}
-        onBack={() => setView(view.scholar ? { name: 'detail', id: view.scholar._id } : { name: 'list' })}
+        startStep={view.step}
+        onBack={saved => { load(); setView(saved ? { name: 'detail', id: saved._id } : { name: 'list' }); }}
         onSaved={saved => { load(); setView({ name: 'detail', id: saved._id }); }}
       />
     );
@@ -60,7 +61,7 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
         key={view.id}
         scholarId={view.id}
         onBack={() => { setView({ name: 'list' }); load(); }}
-        onEdit={scholar => setView({ name: 'form', scholar })}
+        onEdit={(scholar, step) => setView({ name: 'form', scholar, step })}
         onChanged={load}
         onDeleted={() => { setView({ name: 'list' }); load(); }}
       />
@@ -77,7 +78,7 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
   const stats = [
     { label: 'PhD Scholars',  caption: 'All PhD admissions',             icon: Users,         tone: 'bg-teal-50 text-teal-700',       value: list.length },
     { label: 'Action Needed', caption: 'Drafts and sent back to you',    icon: AlertCircle,   tone: 'bg-amber-50 text-amber-600',     value: count(['Draft', 'Changes_Requested']) },
-    { label: 'In Process',    caption: 'With the PhD team or university', icon: Hourglass,     tone: 'bg-indigo-50 text-indigo-600',   value: count(IN_PROCESS) },
+    { label: 'In Process',    caption: 'With the PhD team', icon: Hourglass,     tone: 'bg-indigo-50 text-indigo-600',   value: count(IN_PROCESS) },
     { label: 'Enrolled',      caption: 'Enrollment number received',     icon: GraduationCap, tone: 'bg-emerald-50 text-emerald-600', value: count(['Enrolled']) },
   ];
 
@@ -86,7 +87,7 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
       {header?.(openForm)}
 
       <p className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
-        You are in the PhD section. PhD admissions have their own form and go to the PhD Coordinator and the PhD Accountant. Regular students are not shown here.
+        You are in the PhD section. PhD admissions have their own form and go to the PhD Coordinator. Regular students are not shown here.
       </p>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -122,7 +123,7 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
       ) : (
         <ul className="space-y-2">
           {filtered.map(s => {
-            const st = phdStatus(s.status);
+            const st = phdCentreStatus(s.status);
             const sentBack = s.status === 'Changes_Requested';
             const fees = s.fees || {};
             return (

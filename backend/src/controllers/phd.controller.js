@@ -1,4 +1,4 @@
-// PhD admissions — the centre's side: the admission form (details, fee, PhD Work, documents, first payment), submit to
+// PhD admissions — the centre's side: the Application Form, the Entrance Exam Form, the fee / PhD Work / documents, submit to
 // the PhD Coordinator, later payments, and a PhD Work applied for after the admission.
 // A separate flow from the regular admissions: its own collection (PhdScholar) and its own routes (/api/phd/…).
 const asyncHandler = require('express-async-handler');
@@ -14,7 +14,9 @@ const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
 const { notifyRole } = require('../utils/helpers');
 const { phdItemLists } = require('../utils/phdItems');
+const { cleanApplicationForm, cleanEntranceForm, syncForms, phdFormsState, phdFormsProblem } = require('../utils/phdForms');
 const { PHD_ROLES } = require('../utils/phdRoles');
+const { forCentre } = require('../utils/phdCentreView');
 const { PHD_TIMELINE_STATUSES, phdTimelines } = require('../utils/phdTimeline');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -22,9 +24,10 @@ const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const rupees = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
 
 const CENTRE_EDITABLE = ['Draft', 'Changes_Requested'];   // while the form is with the centre
-const QUAL_EXAMS = ['10th', '12th', 'Graduation', 'Post-graduation', 'Entrance / NET'];
 const TEXT_FIELDS = ['name', 'fatherName', 'motherName', 'category', 'aadharNumber', 'phone', 'email', 'address', 'city', 'state', 'pinCode', 'subject', 'session'];
 const DOCUMENTS_NAME = 'All documents (single PDF)';
+const IMAGES = { photo: 'photograph', studentSignature: 'signature of the student', guardianSignature: 'signature of father / guardian' };
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // ── uploads ──────────────────────────────────────────────────
 // multer has already written the files when a request turns out to be wrong: take them away again
@@ -81,14 +84,6 @@ async function loadScholar(req) {
 }
 
 // ── the form ─────────────────────────────────────────────────
-function cleanQualifications(rows) {
-  const list = Array.isArray(rows) ? rows : [];
-  return QUAL_EXAMS.map(exam => {
-    const row = list.find(r => r?.exam === exam) || {};
-    return { exam, course: str(row.course, 80), board: str(row.board, 120), year: str(row.year, 10), percent: str(row.percent, 10) };
-  }).filter(r => r.course || r.board || r.year || r.percent);
-}
-
 function applyDetails(scholar, d) {
   for (const key of TEXT_FIELDS) if (key in d) scholar[key] = str(d[key], key === 'address' ? 300 : 120);
   if ('gender' in d) scholar.gender = ['Male', 'Female', 'Other'].includes(d.gender) ? d.gender : '';
@@ -97,8 +92,20 @@ function applyDetails(scholar, d) {
     const dob = d.dob ? new Date(d.dob) : null;
     scholar.dob = dob && !Number.isNaN(dob.getTime()) ? dob : undefined;
   }
-  if ('qualifications' in d) scholar.qualifications = cleanQualifications(d.qualifications);
   if ('admissionFee' in d) scholar.admissionFee = rupees(d.admissionFee);
+  if ('applicationForm' in d) scholar.applicationForm = cleanApplicationForm(d.applicationForm);
+  if ('entranceForm' in d) scholar.entranceForm = { ...cleanEntranceForm(d.entranceForm), faculty: scholar.entranceForm?.faculty };   // the faculty is the coordinator's
+}
+
+// the photograph and the two signatures: images, each in its own field; a new one takes the place of the old one
+function applyImages(scholar, files) {
+  for (const [field, name] of Object.entries(IMAGES)) {
+    const file = files.get(field);
+    if (!file) continue;
+    if (!/\.(jpe?g|png|webp)$/i.test(file.originalname || '')) throw fail(400, `Upload the ${name} as an image (JPG or PNG)`);
+    if (file.size > MAX_IMAGE_BYTES) throw fail(400, `The ${name} must be 5 MB or less`);
+    scholar[field] = `/uploads/${file.filename}`;
+  }
 }
 
 async function applyUniversity(scholar, d) {
@@ -188,6 +195,8 @@ async function fillFromForm(scholar, d, files, user, strict) {
   await applyUniversity(scholar, d);
   applyPhdWorkOfForm(scholar, d, user, strict);
   applyDocuments(scholar, d, files);
+  applyImages(scholar, files);
+  syncForms(scholar);
   if (d.payment && rupees(d.payment.amount)) await addPaymentTo(scholar, d.payment, files.get('paymentScreenshot'), user);
   scholar.lastUpdatedBy = user._id;
   scholar.lastUpdatedAt = new Date();
@@ -197,13 +206,10 @@ function pushHistory(scholar, user, note, status = scholar.status) {
   scholar.statusHistory.push({ status, note, changedBy: user._id, role: user.role, at: new Date() });
 }
 
-// complete enough to go to the PhD Coordinator?
+// It goes to the PhD Coordinator only when both forms are complete, the fee is entered and the documents PDF is uploaded.
 function markSubmitted(scholar, user) {
-  if (!scholar.name) throw fail(400, 'Scholar name required');
-  if (!scholar.phone) throw fail(400, 'Phone number required');
-  if (!scholar.university) throw fail(400, 'Please select a university');
-  if (!scholar.subject) throw fail(400, 'PhD subject required');
-  if (!(scholar.admissionFee > 0)) throw fail(400, 'Enter the admission fee');
+  const problem = phdFormsProblem(scholar);
+  if (problem) throw fail(400, problem);
   cleanPhdWork(scholar.phdWork, { strict: true });
   const again = scholar.status === 'Changes_Requested';
   scholar.status = 'Submitted';
@@ -215,7 +221,7 @@ function markSubmitted(scholar, user) {
 // what the pages get: the scholar with its fee figures and the PhD Work as text
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj) };
+  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
@@ -230,7 +236,20 @@ const fullScholar = id => PhdScholar.findById(id)
   .populate('accountantCheck.by', 'name role')
   .populate('demands.doneBy deliverables.doneBy', 'name role')
   .populate('statusHistory.changedBy', 'name role');
-// used by the PhD team's controller too
+// the fields of the two forms only (not the fee, the session or the documents): for the PhD Accountant's corrections
+const FORM_KEYS = [...TEXT_FIELDS.filter(k => !['session', 'city', 'state'].includes(k)), 'gender', 'dob', 'applicationForm', 'entranceForm'];
+function applyForms(scholar, d, files) {
+  applyDetails(scholar, Object.fromEntries(FORM_KEYS.filter(k => k in d).map(k => [k, d[k]])));
+  const faculty = str(d.entranceForm?.faculty, 120);
+  if (faculty) scholar.set('entranceForm.faculty', faculty);
+  applyImages(scholar, files);
+  syncForms(scholar);
+}
+// used by the PhD team's controllers too
+exports.applyForms = applyForms;
+exports.withUploads = withUploads;
+exports.readData = readData;
+exports.filesOf = filesOf;
 exports.view = view;
 exports.fullScholar = fullScholar;
 
@@ -275,7 +294,7 @@ exports.get = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   // a draft is the centre's own until it is submitted
   if (PHD_ROLES.includes(req.user.role) && scholar.status === 'Draft') throw fail(404, 'PhD scholar not found');
-  res.json(view(await fullScholar(req.params.id)));
+  res.json(forCentre(view(await fullScholar(req.params.id)), req.user));
 });
 
 // ── POST /api/phd/scholars — a new PhD admission: saved as a draft, or submitted at once ({ submit: true }) ──
@@ -295,7 +314,7 @@ exports.create = withUploads(async (req, res) => {
   await audit(d.submit ? 'phd_scholar_submitted' : 'phd_scholar_created', 'PhdScholar', scholar._id, req.user, {},
     d.submit ? `PhD scholar ${scholar.name} submitted to the PhD Coordinator` : `PhD scholar ${scholar.name} saved as a draft`);
   if (d.submit) await tellSubmitted(scholar);
-  res.status(201).json(view(await fullScholar(scholar._id)));
+  res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
 // ── PUT /api/phd/scholars/:id — the centre changes the form while it is a draft or was sent back for correction ──
@@ -311,7 +330,7 @@ exports.update = withUploads(async (req, res) => {
   await audit(d.submit ? 'phd_scholar_submitted' : 'phd_scholar_updated', 'PhdScholar', scholar._id, req.user, {},
     d.submit ? `PhD scholar ${scholar.name} submitted to the PhD Coordinator` : `PhD scholar ${scholar.name} updated`);
   if (d.submit) await tellSubmitted(scholar);
-  res.json(view(await fullScholar(scholar._id)));
+  res.json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
 // ── POST /api/phd/scholars/:id/submit — send a saved draft (or a corrected form) to the PhD Coordinator ──
@@ -324,7 +343,7 @@ exports.submit = asyncHandler(async (req, res) => {
   await scholar.save();
   await audit('phd_scholar_submitted', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} submitted to the PhD Coordinator`);
   await tellSubmitted(scholar);
-  res.json(view(await fullScholar(scholar._id)));
+  res.json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
 // ── DELETE /api/phd/scholars/:id — only a draft ──
@@ -345,7 +364,7 @@ exports.addPayment = withUploads(async (req, res) => {
   await audit('phd_payment_added', 'PhdScholar', scholar._id, req.user, { amount }, `PhD payment ₹${amount} entered for ${scholar.name}`);
   // once the admission is past the coordinator, a new payment waits for the PhD Accountant's check
   if (PHD_TIMELINE_STATUSES.includes(scholar.status)) await notifyRole('PhdAccountant', { message: `A PhD payment of ₹${amount.toLocaleString('en-IN')} is entered for ${scholar.name}. Open PhD Payments to check it.`, type: 'general' });
-  res.status(201).json(view(await fullScholar(scholar._id)));
+  res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
 // ── DELETE /api/phd/scholars/:id/payments/:payId — a payment entered by mistake, before the form goes to the team ──
@@ -359,7 +378,7 @@ exports.removePayment = asyncHandler(async (req, res) => {
   payment.deleteOne();
   await scholar.save();
   await audit('phd_payment_removed', 'PhdScholar', scholar._id, req.user, { amount }, `PhD payment ₹${amount} removed for ${scholar.name}`);
-  res.json(view(await fullScholar(scholar._id)));
+  res.json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
 // ── POST /api/phd/scholars/:id/phd-work — PhD Work applied for after the admission (once per scholar) ──
@@ -376,5 +395,5 @@ exports.applyPhdWork = asyncHandler(async (req, res) => {
   await scholar.save();
   await audit('phd_work_applied', 'PhdScholar', scholar._id, req.user, { fee: clean.fee, items: clean.items }, `PhD Work applied for ${scholar.name}`);
   await tellCoordinators(`PhD Work is applied for ${scholar.name} by the centre. Open PhD Work to see it.`);
-  res.status(201).json(view(await fullScholar(scholar._id)));
+  res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });

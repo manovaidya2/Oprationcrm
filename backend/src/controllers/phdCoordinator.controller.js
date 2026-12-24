@@ -10,6 +10,7 @@ const User = require('../models/User');
 const { audit, notify, notifyRole } = require('../utils/helpers');
 const { phdFees, phdWorkText } = require('../utils/phdWork');
 const { PHD_TIMELINE_STATUSES, buildPhdTimeline, phdTimelines } = require('../utils/phdTimeline');
+const { centreText } = require('../utils/phdCentreView');
 const { view, fullScholar } = require('./phd.controller');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -26,7 +27,7 @@ function pushHistory(scholar, user, note) {
 // the centre's own logins are told what happened to their scholar
 async function tellCentre(scholar, message) {
   const users = await User.find({ role: 'Center', centerId: scholar.center, isActive: true }).select('_id').lean();
-  if (users.length) await notify(users.map(u => u._id), { message, type: 'general', role: 'Center' });
+  if (users.length) await notify(users.map(u => u._id), { message: centreText(message), type: 'general', role: 'Center' });
 }
 async function done(res, scholar) { res.json(view(await fullScholar(scholar._id))); }
 
@@ -59,6 +60,18 @@ exports.sendToAccountant = asyncHandler(async (req, res) => {
   await audit('phd_sent_to_accountant', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} checked and sent to the PhD Accountant`);
   await tellCentre(scholar, `PhD admission of ${scholar.name} is checked by the PhD Coordinator and sent to the PhD Accountant.`);
   await notifyRole('PhdAccountant', { message: `PhD admission of ${scholar.name} is sent to you by the PhD Coordinator. Open PhD Accounts to check the details and the payment.`, type: 'general' });
+  await done(res, scholar);
+});
+
+// ── PUT /api/phd/scholars/:id/faculty { faculty } — "Faculty of Registration" of the Entrance Exam Form, left empty by the centre ──
+exports.saveFaculty = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
+  const faculty = str(req.body?.faculty, 120);
+  if (!faculty) throw fail(400, 'Write the faculty of registration');
+  scholar.set('entranceForm.faculty', faculty);
+  await scholar.save();
+  await audit('phd_faculty_saved', 'PhdScholar', scholar._id, req.user, { faculty }, `Faculty of registration of ${scholar.name}: ${faculty}`);
   await done(res, scholar);
 });
 

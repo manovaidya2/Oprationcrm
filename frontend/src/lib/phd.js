@@ -46,11 +46,16 @@ export const PHD_STATUS = {
 };
 export const phdStatus = status => PHD_STATUS[status] || { label: status || '—', color: 'bg-slate-100 text-slate-600' };
 
+// The centre is not told that an admission is with the PhD Accountant or with the university: it reads these names instead
+// (the server does the same in the history and in the messages: backend/src/utils/phdCentreView.js).
+const CENTRE_LABELS = { With_Accountant: 'In verification', Sent_To_University: 'In final processing' };
+export const phdCentreStatus = status => ({ ...phdStatus(status), ...(CENTRE_LABELS[status] ? { label: CENTRE_LABELS[status] } : {}) });
+
 // the form is with the centre: it can still be changed
 export const PHD_CENTRE_EDITABLE = ['Draft', 'Changes_Requested'];
 
 // The road of a PhD admission, as the centre sees it. `at` = the step it is on now (0-based); everything before is done.
-export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'PhD Accountant', 'University', 'Enrolled'];
+export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'Verification', 'Final Processing', 'Enrolled'];
 const STEP_AT = { Draft: 0, Changes_Requested: 0, Submitted: 1, With_Accountant: 2, On_Hold: 2, Sent_To_University: 3, Enrolled: 5 };
 export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
@@ -140,10 +145,10 @@ export function phdDetailGroups(s) {
       ['Date of birth', s.dob ? phdDate(s.dob) : ''], ['Gender', t(s.gender)], ['Category', t(s.category)], ['Aadhaar number', t(s.aadharNumber)],
     ] },
     { title: 'Contact', rows: [
-      ['Phone', t(s.phone)], ['Email', t(s.email)], ['Address', t(s.address)], ['City', t(s.city)], ['State', t(s.state)], ['PIN code', t(s.pinCode)],
+      ['Phone', t(s.phone)], ['Email', t(s.email)], ['Address', t(s.address)], ['PIN code', t(s.pinCode)], ['State of domicile', t(s.applicationForm?.domicileState || s.state)],
     ] },
     { title: 'PhD', rows: [
-      ['University', t(s.university?.name || s.universityName)], ['PhD subject', t(s.subject)], ['Session', t(s.session)], ['Mode', t(s.studyMode)],
+      ['University', t(s.university?.name || s.universityName)], ['PhD subject', t(s.subject)], ['Faculty of registration', t(s.entranceForm?.faculty)], ['Session', t(s.session)],
     ] },
   ];
 }
@@ -156,7 +161,6 @@ export const PHD_ROLES = [
 ];
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;
 
-export const PHD_QUAL_EXAMS = ['10th', '12th', 'Graduation', 'Post-graduation', 'Entrance / NET'];
 // the scholar's documents go up as ONE PDF holding all of them (as in the regular admission form)
 export const PHD_DOCUMENTS_NAME = 'All documents (single PDF)';
 export function phdPdfProblem(file) {

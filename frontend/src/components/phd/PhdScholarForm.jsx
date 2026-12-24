@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Loader2, Paperclip, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Loader2, Paperclip, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,30 +8,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MEDIA, centersApi, phdApi, universitiesApi } from '@/lib/api';
 import { activeUniversities } from '@/lib/universities';
 import {
-  EMPTY_PHD_PAYMENT, EMPTY_PHD_WORK, PHD_DOCUMENTS_NAME, PHD_QUAL_EXAMS,
+  EMPTY_PHD_PAYMENT, EMPTY_PHD_WORK, PHD_DOCUMENTS_NAME,
   digitsOnly, phdDate, phdPaymentData, phdPaymentProblem, phdPdfProblem, phdWorkProblem, rupee,
 } from '@/lib/phd';
+import { PaperContext, paperId, todayInput } from '@/lib/phdForms';
+import { usePhdPaper } from '@/lib/usePhdPaper';
 import { PhdWorkPicker } from './PhdWorkPicker';
 import { PhdPaymentFields } from './PhdPaymentFields';
+import PhdApplicationPaper from './forms/PhdApplicationPaper';
+import PhdEntrancePaper from './forms/PhdEntrancePaper';
 
-const EMPTY = {
-  name: '', fatherName: '', motherName: '', dob: '', gender: '', category: '', aadharNumber: '',
-  phone: '', email: '', address: '', city: '', state: '', pinCode: '',
-  universityId: '', subject: '', session: '', studyMode: '', admissionFee: '',
-};
-const CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS'];
-
-const dateInput = d => { if (!d) return ''; const x = new Date(d); return Number.isNaN(x.getTime()) ? '' : x.toISOString().slice(0, 10); };
-function formOf(s) {
-  if (!s) return { ...EMPTY };
-  const form = { ...EMPTY };
-  Object.keys(EMPTY).forEach(k => { if (s[k] !== undefined && s[k] !== null) form[k] = s[k]; });
-  form.dob = dateInput(s.dob);
-  form.universityId = String(s.university?._id || s.university || '');
-  form.admissionFee = s.admissionFee ? String(s.admissionFee) : '';
-  return form;
-}
-const qualsOf = s => PHD_QUAL_EXAMS.map(exam => ({ exam, course: '', board: '', year: '', percent: '', ...((s?.qualifications || []).find(q => q.exam === exam) || {}) }));
+const STEPS = [
+  { no: 1, key: 'application', label: 'Application Form' },
+  { no: 2, key: 'entrance', label: 'Entrance Exam Form' },
+  { no: 3, key: 'rest', label: 'Fee, payment and documents' },
+];
+// 2013 to 2026, the newest first; a new year is added by itself when it starts
+const SESSIONS = Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2013 + 1 }, (_, i) => String(2013 + i)).reverse();
+const isNecu = u => /north\s*east\s*christian/i.test(u.name || '') || /^necu$/i.test(u.shortName || '');
+// the first step that is not complete (3 when both forms are)
+const openStep = s => (!s?.forms?.application?.complete ? 1 : !s.forms.entrance.complete ? 2 : 3);
+// the second form starts with what is most likely: today's date, and the subject as the major area
+const withDefaults = d => ({ ...d, entranceForm: { ...d.entranceForm, date: d.entranceForm.date || todayInput(), majorArea: d.entranceForm.majorArea || d.subject } });
 const workOf = s => (s?.phdWork?.selected
   ? { selected: true, items: [...(s.phdWork.items || [])], otherName: s.phdWork.otherName || '', fee: s.phdWork.fee ? String(s.phdWork.fee) : '' }
   : { ...EMPTY_PHD_WORK });
@@ -57,46 +55,53 @@ function Field({ id, label, className = '', children, ...props }) {
   );
 }
 
-// The PhD admission form of a centre: a new scholar, or a draft / a form sent back for correction (`scholar`).
-// It goes to the PhD Coordinator, not to the regular counselor.
-export default function PhdScholarForm({ centerId, scholar, onBack, onSaved }) {
-  const editing = !!scholar;
-  const sentBack = scholar?.status === 'Changes_Requested';
-  const [form, setForm] = useState(() => formOf(scholar));
-  const [quals, setQuals] = useState(() => qualsOf(scholar));
+// The PhD admission of a centre, in three steps: the Application Form, the Entrance Exam Form (it opens when the first is
+// complete and takes the matching details from it), then the fee, payment and documents PDF. It can be sent to the PhD
+// Coordinator only when all three are complete. What is still missing is told by the server on every save.
+// scholar: a draft / a form sent back for correction; startStep: the step to open it at.
+export default function PhdScholarForm({ centerId, scholar, startStep, onBack, onSaved }) {
+  const [saved, setSaved] = useState(scholar || null);      // as it is on the server
+  const [step, setStep] = useState(() => Math.min(startStep || openStep(scholar), openStep(scholar)));
+  // marks: the fields still to fill, red after "Save and continue"
+  const { data, setData, set, marks, setMarks, touch, dirty, files: images, restart, paper } = usePhdPaper(saved, d => (openStep(scholar) > 1 ? withDefaults(d) : d));
+  const sentBack = saved?.status === 'Changes_Requested';
   // the documents: one PDF. pdf = a file chosen now; removePdf = take off the one saved earlier
   const [pdf, setPdf] = useState(null);
   const [removePdf, setRemovePdf] = useState(false);
-  const savedPdf = removePdf ? null : (scholar?.documents || [])[0] || null;
+  const savedPdf = removePdf ? null : (saved?.documents || [])[0] || null;
   const hasPdf = !!(pdf || savedPdf);
   const [work, setWork] = useState(() => workOf(scholar));
-  const [payments, setPayments] = useState(() => scholar?.payments || []);   // already saved (a draft being edited)
+  const [payments, setPayments] = useState(() => scholar?.payments || []);   // already saved
   const [payOn, setPayOn] = useState(false);
   const [payment, setPayment] = useState({ ...EMPTY_PHD_PAYMENT });
   const [accounts, setAccounts] = useState([]);
   const [universities, setUniversities] = useState([]);
-  const [saving, setSaving] = useState('');   // '' | 'draft' | 'submit'
-  const dirty = useRef(false);
+  const [saving, setSaving] = useState('');   // '' | 'draft' | 'next' | 'submit'
+  const top = useRef(null);
 
-  const touch = () => { dirty.current = true; };
-  const set = (key, v) => { touch(); setForm(p => ({ ...p, [key]: v })); };
-  const setQual = (exam, key, v) => { touch(); setQuals(rows => rows.map(r => (r.exam === exam ? { ...r, [key]: v } : r))); };
+  const form = data;
 
-  // the universities this centre may apply to (all active ones when no list was set for it)
+  // the universities this centre may apply to (all active ones when no list was set for it); NECU is chosen by itself
   useEffect(() => {
     let alive = true;
     const keep = scholar?.university?._id || scholar?.university;
-    const all = () => universitiesApi.getAll().then(list => { if (alive) setUniversities(activeUniversities(list, keep)); }).catch(() => {});
+    const use = list => {
+      if (!alive) return;
+      setUniversities(list);
+      const necu = list.find(isNecu) || (list.length === 1 ? list[0] : null);
+      if (necu) setData(d => (d.universityId ? d : { ...d, universityId: String(necu._id) }));
+    };
+    const all = () => universitiesApi.getAll().then(list => use(activeUniversities(list, keep))).catch(() => {});
     if (!centerId) { all(); return () => { alive = false; }; }
     centersApi.getOne(centerId)
       .then(center => {
         const allowed = center?.allowedUniversities || [];
         if (!allowed.length) return all();
-        if (alive) setUniversities(activeUniversities(allowed, keep));
+        use(activeUniversities(allowed, keep));
       })
       .catch(all);
     return () => { alive = false; };
-  }, [centerId, scholar]);
+  }, [centerId, scholar, setData]);
 
   const admissionFee = Number(form.admissionFee) || 0;
   const workFee = work.selected ? Number(work.fee) || 0 : 0;
@@ -120,67 +125,102 @@ export default function PhdScholarForm({ centerId, scholar, onBack, onSaved }) {
   async function removePayment(p) {
     if (!confirm(`Remove this payment of ${rupee(p.amount)}?`)) return;
     try {
-      const fresh = await phdApi.removePayment(scholar._id, p._id);
+      const fresh = await phdApi.removePayment(saved._id, p._id);
       setPayments(fresh.payments || []);
       toast.success('Payment removed');
     } catch (e) { toast.error(e.message || 'Could not remove the payment'); }
   }
 
-  async function save(submit) {
-    if (!form.name.trim()) return toast.error('Scholar name required');
-    if (submit) {
-      if (!form.phone.trim()) return toast.error('Phone number required');
-      if (!form.universityId) return toast.error('Please select a university');
-      if (!form.subject.trim()) return toast.error('PhD subject required');
-      if (!(admissionFee > 0)) return toast.error('Enter the admission fee');
-      const workErr = phdWorkProblem(work);
-      if (workErr) return toast.error(workErr);
+  function show(no) {
+    setStep(no);
+    setMarks(new Set());
+    if (no === 2) setData(withDefaults);
+    setTimeout(() => top.current?.scrollIntoView({ block: 'start' }), 0);
+  }
+  // red marks on what is missing, and the first of it on the screen
+  function showMissing(missing) {
+    setMarks(new Set(missing.map(m => m.key)));
+    setTimeout(() => { const el = document.getElementById(paperId(missing[0].key)); el?.focus({ preventScroll: true }); el?.parentElement?.scrollIntoView({ block: 'center' }); }, 0);
+  }
+
+  // everything typed so far goes to the server together, whichever step is open. how: draft | next | submit; goTo: the step wanted
+  async function save(how, goTo = step + 1) {
+    if (!form.name.trim()) {
+      if (step !== 1) show(1);
+      showMissing([{ key: 'name' }]);
+      return toast.error("Fill the student's name first");
     }
-    if (payOn) {
+    const withPayment = payOn && step === 3;
+    if (withPayment) {
       const payErr = phdPaymentProblem(payment, accounts.length > 0);
       if (payErr) return toast.error(payErr);
     }
+    if (how === 'submit') {
+      if (!form.universityId) return toast.error('Please select a university');
+      if (!(admissionFee > 0)) return toast.error('Enter the admission fee');
+      const workErr = phdWorkProblem(work);
+      if (workErr) return toast.error(workErr);
+      if (!hasPdf) return toast.error('Upload the documents PDF');
+      if (!withPayment && !payments.some(p => p.status !== 'rejected') && !confirm('No payment is added. Send the admission without a payment?')) return;
+    }
 
-    const files = {};
+    const files = images();
     if (pdf) files.documentsPdf = pdf;
-    const data = {
-      ...form,
+    const body = {
+      ...data,
       admissionFee,
-      qualifications: quals,
       phdWork: { ...work, fee: Number(work.fee) || 0 },
       removeDocuments: removePdf && !pdf,
-      submit,
-      ...(editing ? {} : { centerId }),
+      submit: how === 'submit',
+      ...(saved ? {} : { centerId }),
     };
-    if (payOn) { data.payment = phdPaymentData(payment); files.paymentScreenshot = payment.screenshot; }
+    if (withPayment) { body.payment = phdPaymentData(payment); files.paymentScreenshot = payment.screenshot; }
 
-    setSaving(submit ? 'submit' : 'draft');
+    setSaving(how);
     try {
-      const saved = editing ? await phdApi.update(scholar._id, data, files) : await phdApi.create(data, files);
-      dirty.current = false;
-      toast.success(submit ? 'Sent to the PhD Coordinator' : 'Draft saved');
-      onSaved(saved);
+      const fresh = saved ? await phdApi.update(saved._id, body, files) : await phdApi.create(body, files);
+      if (how !== 'next') {
+        toast.success(how === 'submit' ? 'Sent to the PhD Coordinator' : sentBack ? 'Changes saved' : 'Draft saved');
+        onSaved(fresh);
+        return;
+      }
+      // stay in the form: from now on it works on what is saved
+      setSaved(fresh); restart(fresh); setPdf(null); setRemovePdf(false);
+      setPayments(fresh.payments || []);
+      if (withPayment) { setPayOn(false); setPayment({ ...EMPTY_PHD_PAYMENT }); }
+      const stop = STEPS.slice(0, goTo - 1).find(s => !fresh.forms[s.key].complete);
+      if (stop) {
+        const { missing } = fresh.forms[stop.key];
+        if (stop.no !== step) show(stop.no);
+        showMissing(missing);
+        toast.error(`${stop.label}: ${missing.length} ${missing.length === 1 ? 'field is' : 'fields are'} still to fill. What you typed is saved.`);
+      } else {
+        show(goTo);
+        toast.success(`${STEPS[goTo - 2].label} is complete and saved`);
+      }
     } catch (e) {
       toast.error(e.message || 'Could not save');
     } finally { setSaving(''); }
   }
 
   function back() {
-    if (dirty.current && !confirm('Leave this form? What you typed is not saved.')) return;
-    onBack();
+    if (dirty && !confirm('Leave this form? What you typed is not saved.')) return;
+    onBack(saved);
   }
+  const goTo = no => { if (saving || no === step) return; if (no < step) show(no); else save('next', no); };
+
+  const missingNow = marks.size && step < 3 ? (saved?.forms?.[STEPS[step - 1].key]?.missing || []).filter(m => marks.has(m.key)) : [];
 
   return (
-    <div className="space-y-4 pb-2">
+    <div ref={top} className="scroll-mt-20 space-y-4 pb-2">
       <div>
         <button type="button" onClick={back} className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">
           <ArrowLeft className="h-4 w-4" />PhD Admissions
         </button>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-800">{editing ? (form.name || 'PhD admission') : 'New PhD admission'}</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{form.name || 'New PhD admission'}</h1>
           <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
         </div>
-        <p className="mt-1 text-sm text-slate-500">This form goes to the PhD Coordinator, not to your regular counselor.</p>
       </div>
 
       {sentBack && (
@@ -188,178 +228,164 @@ export default function PhdScholarForm({ centerId, scholar, onBack, onSaved }) {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <p className="font-semibold">Sent back for correction</p>
-            <p className="mt-0.5 whitespace-pre-wrap">{scholar.changesRequested || 'Please check the details and send it again.'}</p>
+            <p className="mt-0.5 whitespace-pre-wrap">{saved.changesRequested || 'Please check the details and send it again.'}</p>
           </div>
         </div>
       )}
 
-      <Section title="Scholar details">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field id="phd-name" label="Full name *" className="sm:col-span-2 lg:col-span-1" value={form.name} onChange={e => set('name', e.target.value.toUpperCase())} placeholder="As on the certificates" />
-          <Field id="phd-father" label="Father's name" value={form.fatherName} onChange={e => set('fatherName', e.target.value.toUpperCase())} />
-          <Field id="phd-mother" label="Mother's name" value={form.motherName} onChange={e => set('motherName', e.target.value.toUpperCase())} />
-          <Field id="phd-dob" label="Date of birth" type="date" value={form.dob} onChange={e => set('dob', e.target.value)} />
-          <Field label="Gender">
-            <Select value={form.gender} onValueChange={v => set('gender', v)}>
-              <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="Gender"><SelectValue placeholder="Select…" /></SelectTrigger>
-              <SelectContent>{['Male', 'Female', 'Other'].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <Field label="Category">
-            <Select value={form.category} onValueChange={v => set('category', v)}>
-              <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="Category"><SelectValue placeholder="Select…" /></SelectTrigger>
-              <SelectContent>{CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <Field id="phd-aadhaar" label="Aadhaar number" value={form.aadharNumber} onChange={e => set('aadharNumber', e.target.value)} placeholder="XXXX XXXX XXXX" inputMode="numeric" />
-        </div>
-      </Section>
-
-      <Section title="Contact and address">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field id="phd-phone" label="Phone *" value={form.phone} onChange={e => set('phone', e.target.value)} inputMode="tel" placeholder="10-digit mobile number" />
-          <Field id="phd-email" label="Email" type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="scholar@example.com" />
-          <Field id="phd-pin" label="PIN code" value={form.pinCode} onChange={e => set('pinCode', e.target.value)} inputMode="numeric" />
-          <Field id="phd-address" label="Address" className="sm:col-span-2 lg:col-span-3" value={form.address} onChange={e => set('address', e.target.value)} />
-          <Field id="phd-city" label="City" value={form.city} onChange={e => set('city', e.target.value)} />
-          <Field id="phd-state" label="State" value={form.state} onChange={e => set('state', e.target.value)} />
-        </div>
-      </Section>
-
-      <Section title="Qualifications" hint="Fill what the scholar has. The university checks these with the marksheets.">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-separate border-spacing-y-1.5 text-sm">
-            <thead>
-              <tr className="text-left text-xs font-semibold text-slate-500">
-                <th scope="col" className="w-[19%] pb-1 pr-2 font-semibold">Exam</th>
-                <th scope="col" className="w-[21%] pb-1 pr-2 font-semibold">Course / degree</th>
-                <th scope="col" className="w-[32%] pb-1 pr-2 font-semibold">Board / University</th>
-                <th scope="col" className="w-[13%] pb-1 pr-2 font-semibold">Year</th>
-                <th scope="col" className="w-[15%] pb-1 font-semibold">Marks %</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quals.map(q => {
-                const school = ['10th', '12th'].includes(q.exam);
-                return (
-                  <tr key={q.exam}>
-                    <th scope="row" className="pr-2 text-left text-sm font-medium text-slate-700">{q.exam}</th>
-                    <td className="pr-2">
-                      {school ? <span className="text-slate-300">—</span>
-                        : <Input aria-label={`${q.exam}: course or degree`} value={q.course} onChange={e => setQual(q.exam, 'course', e.target.value)} placeholder={q.exam === 'Entrance / NET' ? 'e.g. NET, SET' : 'e.g. MBA'} className="h-9 border-slate-200" />}
-                    </td>
-                    <td className="pr-2"><Input aria-label={`${q.exam}: board or university`} value={q.board} onChange={e => setQual(q.exam, 'board', e.target.value)} className="h-9 border-slate-200" /></td>
-                    <td className="pr-2"><Input aria-label={`${q.exam}: year`} value={q.year} onChange={e => setQual(q.exam, 'year', e.target.value)} inputMode="numeric" placeholder="2016" className="h-9 border-slate-200" /></td>
-                    <td><Input aria-label={`${q.exam}: marks percent`} value={q.percent} onChange={e => setQual(q.exam, 'percent', e.target.value)} inputMode="decimal" placeholder="66.2" className="h-9 border-slate-200" /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Section>
-
-      <Section title="PhD details">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="University *" className="sm:col-span-2">
-            <Select value={form.universityId} onValueChange={v => set('universityId', v)}>
-              <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="University"><SelectValue placeholder="Select university…" /></SelectTrigger>
-              <SelectContent>
-                {universities.map(u => <SelectItem key={u._id} value={String(u._id)}>{u.name}{u.shortName ? ` (${u.shortName})` : ''}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field id="phd-subject" label="PhD subject *" value={form.subject} onChange={e => set('subject', e.target.value)} placeholder="e.g. Management" />
-          <Field id="phd-session" label="Session" value={form.session} onChange={e => set('session', e.target.value)} placeholder="e.g. January 2027" />
-          <Field label="Mode">
-            <Select value={form.studyMode} onValueChange={v => set('studyMode', v)}>
-              <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="Mode"><SelectValue placeholder="Select…" /></SelectTrigger>
-              <SelectContent>{['Full-time', 'Part-time'].map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-        </div>
-      </Section>
-
-      <Section title="Documents" hint="Upload all the scholar's documents in one PDF file. Maximum file size: 10 MB.">
-        <div className={`flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${hasPdf ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-700">{PHD_DOCUMENTS_NAME}</p>
-            {pdf && <p className="mt-0.5 truncate text-xs font-medium text-teal-800">New file: {pdf.name}</p>}
-            {!pdf && savedPdf && (
-              <a href={`${MEDIA}${savedPdf.fileUrl}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-teal-700 hover:underline">
-                <Paperclip className="h-3 w-3 shrink-0" /><span className="truncate">{savedPdf.fileName || 'View the PDF'}</span>
-              </a>
-            )}
-            {!hasPdf && <p className="text-xs text-slate-400">Accepted format: PDF only.</p>}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <label className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-teal-600">
-              {hasPdf ? 'Change PDF' : 'Choose PDF'}
-              <input type="file" accept="application/pdf,.pdf" className="sr-only" aria-label={hasPdf ? 'Change the documents PDF' : 'Choose the documents PDF'}
-                onChange={e => { pickPdf(e.target.files?.[0] || null); e.target.value = ''; }} />
-            </label>
-            {hasPdf && (
-              <button type="button" onClick={clearPdf} aria-label="Remove the documents PDF" className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
-                <Trash2 className="h-4 w-4" />
+      {/* the three steps: a done one can be opened again; going ahead saves first */}
+      <ol className="grid grid-cols-3 gap-2">
+        {STEPS.map(s => {
+          const now = s.no === step;
+          const done = !now && !!saved?.forms?.[s.key]?.complete;
+          return (
+            <li key={s.key}>
+              <button type="button" onClick={() => goTo(s.no)} disabled={!!saving} aria-current={now ? 'step' : undefined}
+                className={`flex h-full w-full flex-col items-start gap-1.5 rounded-xl border px-3 py-2.5 text-left sm:flex-row sm:items-center sm:gap-2.5 ${now ? 'border-teal-700 bg-white ring-1 ring-teal-700' : done ? 'border-teal-200 bg-teal-50 hover:border-teal-400' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}`}>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${now ? 'bg-teal-700 text-white' : done ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-600'}`}>{done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : s.no}</span>
+                <span className={`text-xs font-semibold leading-tight sm:text-sm ${now || done ? 'text-slate-900' : 'text-slate-500'}`}>{s.label}</span>
               </button>
-            )}
-          </div>
-        </div>
-      </Section>
+            </li>
+          );
+        })}
+      </ol>
 
-      <Section title="Admission fee">
-        <div className="sm:max-w-xs">
-          <Field id="phd-fee" label="Total admission fee (₹) *" type="text" inputMode="numeric" autoComplete="off" value={form.admissionFee}
-            onChange={e => set('admissionFee', digitsOnly(e.target.value))} />
-        </div>
-      </Section>
-
-      <Section title="PhD Work (optional)">
-        <PhdWorkPicker value={work} onChange={v => { touch(); setWork(v); }} />
-      </Section>
-
-      <Section title="Payment" hint="A payment waits for the PhD team's check. More payments can be added later from the scholar's page.">
-        {payments.length > 0 && (
-          <ul className="mb-3 space-y-2">
-            {payments.map(p => (
-              <li key={p._id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <span className="font-semibold text-slate-800">{rupee(p.amount)}</span>
-                  <span className="text-slate-500"> · {p.mode} · {p.utrRef} · {phdDate(p.paidAt)}</span>
-                </div>
-                {p.status === 'pending' && (
-                  <button type="button" onClick={() => removePayment(p)} aria-label={`Remove payment of ${rupee(p.amount)}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
+      {missingNow.length > 0 && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p className="font-semibold">Still to fill ({missingNow.length})</p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {missingNow.map(m => (
+              <li key={m.key + m.label}>
+                <button type="button" onClick={() => { const el = document.getElementById(paperId(m.key)); el?.focus({ preventScroll: true }); el?.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }}
+                  className="rounded-full border border-red-200 bg-white px-2.5 py-1 text-xs font-medium hover:border-red-400">{m.label}</button>
               </li>
             ))}
           </ul>
-        )}
-        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-          <input type="checkbox" checked={payOn} onChange={e => { touch(); setPayOn(e.target.checked); }} className="h-4 w-4 shrink-0 accent-teal-700" />
-          <span className="text-sm font-semibold text-slate-800">{payments.length ? 'Add another payment now' : 'Add a payment now'}</span>
-        </label>
-        {payOn && <div className="mt-3"><PhdPaymentFields value={payment} onChange={v => { touch(); setPayment(v); }} onAccounts={setAccounts} /></div>}
-      </Section>
+        </div>
+      )}
 
-      {/* totals + actions: stays on screen while the form scrolls */}
+      <fieldset disabled={!!saving} className="min-w-0">
+        {step < 3 && (
+          <PaperContext.Provider value={paper}>
+            {step === 1 ? <PhdApplicationPaper /> : <PhdEntrancePaper />}
+          </PaperContext.Provider>
+        )}
+        {step === 3 && (
+          <div className="space-y-4">
+            <Section title="University and session">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="University *">
+                  <Select value={form.universityId} onValueChange={v => set('universityId', v)}>
+                    <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="University"><SelectValue placeholder="Select university…" /></SelectTrigger>
+                    <SelectContent>
+                      {universities.map(u => <SelectItem key={u._id} value={String(u._id)}>{u.name}{u.shortName ? ` (${u.shortName})` : ''}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Session">
+                  <Select value={form.session} onValueChange={v => set('session', v)}>
+                    <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="Session"><SelectValue placeholder="Select session…" /></SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {/* a session typed before this list came stays selectable */}
+                      {[...(form.session && !SESSIONS.includes(form.session) ? [form.session] : []), ...SESSIONS].map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+            </Section>
+
+          <Section title="Admission fee">
+            <div className="sm:max-w-xs">
+              <Field id="phd-fee" label="Total admission fee (₹) *" type="text" inputMode="numeric" autoComplete="off" value={form.admissionFee}
+                onChange={e => set('admissionFee', digitsOnly(e.target.value))} />
+            </div>
+          </Section>
+
+          <Section title="PhD Work (optional)">
+            <PhdWorkPicker value={work} onChange={v => { touch(); setWork(v); }} />
+          </Section>
+
+          <Section title="Payment" hint="A payment waits for the PhD team's check. More payments can be added later from the scholar's page.">
+            {payments.length > 0 && (
+              <ul className="mb-3 space-y-2">
+                {payments.map(p => (
+                  <li key={p._id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-slate-800">{rupee(p.amount)}</span>
+                      <span className="text-slate-500"> · {p.mode} · {p.utrRef} · {phdDate(p.paidAt)}</span>
+                    </div>
+                    {p.status === 'pending' && (
+                      <button type="button" onClick={() => removePayment(p)} aria-label={`Remove payment of ${rupee(p.amount)}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <input type="checkbox" checked={payOn} onChange={e => { touch(); setPayOn(e.target.checked); }} className="h-4 w-4 shrink-0 accent-teal-700" />
+              <span className="text-sm font-semibold text-slate-800">{payments.length ? 'Add another payment now' : 'Add a payment now'}</span>
+            </label>
+            {payOn && <div className="mt-3"><PhdPaymentFields value={payment} onChange={v => { touch(); setPayment(v); }} onAccounts={setAccounts} /></div>}
+          </Section>
+
+          <Section title="Documents *" hint="All the student's documents (marksheets, ID proof …) in one PDF file. Maximum file size: 10 MB.">
+            <div className={`flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${hasPdf ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-700">{PHD_DOCUMENTS_NAME}</p>
+                {pdf && <p className="mt-0.5 truncate text-xs font-medium text-teal-800">New file: {pdf.name}</p>}
+                {!pdf && savedPdf && (
+                  <a href={`${MEDIA}${savedPdf.fileUrl}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-teal-700 hover:underline">
+                    <Paperclip className="h-3 w-3 shrink-0" /><span className="truncate">{savedPdf.fileName || 'View the PDF'}</span>
+                  </a>
+                )}
+                {!hasPdf && <p className="text-xs text-slate-400">Accepted format: PDF only.</p>}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <label className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-teal-600">
+                  {hasPdf ? 'Change PDF' : 'Choose PDF'}
+                  <input type="file" accept="application/pdf,.pdf" className="sr-only" aria-label={hasPdf ? 'Change the documents PDF' : 'Choose the documents PDF'}
+                    onChange={e => { pickPdf(e.target.files?.[0] || null); e.target.value = ''; }} />
+                </label>
+                {hasPdf && (
+                  <button type="button" onClick={clearPdf} aria-label="Remove the documents PDF" className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </Section>
+
+          </div>
+        )}
+      </fieldset>
+
+      {/* actions (and the totals in the last step): stays on screen while the form scrolls */}
       <div className="sticky bottom-0 z-10 -mx-1 rounded-t-xl border border-slate-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:items-baseline">
-            <div><dt className="inline text-slate-500">Admission fee </dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(admissionFee)}</dd></div>
-            <div><dt className="inline text-slate-500">PhD Work (apart) </dt><dd className="inline font-semibold tabular-nums text-slate-800">{work.selected ? rupee(workFee) : 'Not added'}</dd></div>
-            <div><dt className="inline text-slate-500">{alreadyPaid ? 'Paid + now ' : 'Paying now '}</dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(alreadyPaid + payingNow)}</dd></div>
-          </dl>
+          {step === 3 ? (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:items-baseline">
+              <div><dt className="inline text-slate-500">Admission fee </dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(admissionFee)}</dd></div>
+              <div><dt className="inline text-slate-500">PhD Work (apart) </dt><dd className="inline font-semibold tabular-nums text-slate-800">{work.selected ? rupee(workFee) : 'Not added'}</dd></div>
+              <div><dt className="inline text-slate-500">{alreadyPaid ? 'Paid + now ' : 'Paying now '}</dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(alreadyPaid + payingNow)}</dd></div>
+            </dl>
+          ) : <p className="hidden text-sm text-slate-500 sm:block"><span className="text-red-600">*</span> must be filled. Next: {STEPS[step].label}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" onClick={back} disabled={!!saving} className="border-slate-200 text-slate-600">Cancel</Button>
-            <Button type="button" variant="outline" onClick={() => save(false)} disabled={!!saving} className="border-teal-300 text-teal-800 hover:bg-teal-50">
+            {step > 1 && <Button type="button" variant="outline" onClick={() => show(step - 1)} disabled={!!saving} className="border-slate-200 text-slate-600"><ArrowLeft className="mr-1.5 h-4 w-4" />Back</Button>}
+            <Button type="button" variant="outline" onClick={() => save('draft')} disabled={!!saving} className="border-teal-300 text-teal-800 hover:bg-teal-50">
               {saving === 'draft' && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}{sentBack ? 'Save changes' : 'Save draft'}
             </Button>
-            <Button type="button" onClick={() => save(true)} disabled={!!saving} className="bg-teal-700 text-white hover:bg-teal-800">
-              {saving === 'submit' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
-              {sentBack ? 'Send again to PhD Coordinator' : 'Submit to PhD Coordinator'}
-            </Button>
+            {step < 3 ? (
+              <Button type="button" onClick={() => save('next')} disabled={!!saving} className="bg-teal-700 text-white hover:bg-teal-800">
+                {saving === 'next' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}Save and continue<ArrowRight className="ml-1.5 h-4 w-4" />
+              </Button>
+            ) : (
+              <Button type="button" onClick={() => save('submit')} disabled={!!saving} className="bg-teal-700 text-white hover:bg-teal-800">
+                {saving === 'submit' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
+                {sentBack ? 'Send again to PhD Coordinator' : 'Submit to PhD Coordinator'}
+              </Button>
+            )}
           </div>
         </div>
       </div>
