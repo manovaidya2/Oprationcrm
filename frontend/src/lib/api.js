@@ -452,6 +452,13 @@ export const phdApi = {
 // The PhD team's side: the PhD admissions of every centre (PhD Coordinator, Admin); drafts are not in it
 export const phdTeamApi = {
   admissions: () => request('/phd/admissions'),
+  // the PhD Coordinator's work on a submitted admission
+  sendBack:         (id, reason) => request(`/phd/scholars/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  sendToAccountant: (id, checks) => request(`/phd/scholars/${id}/send-to-accountant`, { method: 'POST', body: JSON.stringify({ checks }) }),
+  saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
+  timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled
+  workRequests:     () => request('/phd/work-requests'),   // PhD Work applied for after the admission
+  students:         () => request('/phd/students'),        // every scholar checked and sent on by the coordinator
 };
 
 // Admin's PhD pages (read only): the PhD dashboard and every PhD payment, counted apart from the regular admissions

@@ -11,6 +11,7 @@ import {
 } from '@/lib/phd';
 import { PhdWorkPicker } from './PhdWorkPicker';
 import { PhdPaymentFields } from './PhdPaymentFields';
+import { PhdTimelineView } from './PhdTimelineView';
 
 
 function Card({ title, action, children }) {
@@ -59,7 +60,8 @@ function Detail({ label, value }) {
 
 // One PhD scholar, as the centre sees it: where the admission is, the fee and payments, the PhD Work, the details sent.
 // readOnly: the PhD team's view of it (every centre): the same page with the centre's name and without the centre's buttons.
-export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged, onDeleted, readOnly = false }) {
+// teamPanel(scholar, apply): the PhD team's own part (check, timeline), drawn under the steps. backLabel: where Back goes.
+export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged, onDeleted, readOnly = false, teamPanel, backLabel = 'PhD Admissions' }) {
   const [scholar, setScholar] = useState(null);
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState('');             // '' | 'submit' | 'delete' | 'pay' | 'work'
@@ -126,7 +128,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
 
   const backLink = (
     <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">
-      <ArrowLeft className="h-4 w-4" />PhD Admissions
+      <ArrowLeft className="h-4 w-4" />{backLabel}
     </button>
   );
   if (!scholar) {
@@ -196,9 +198,11 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
       {scholar.status === 'Draft' && (
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">This is a draft. The PhD team sees it only after you submit it.</p>
       )}
-      {cancelled && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">This admission is cancelled.</p>}
+      {cancelled && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">This admission is cancelled.{scholar.cancelReason ? ` ${scholar.cancelReason}` : ''}</p>}
 
       {!cancelled && <Steps status={scholar.status} />}
+
+      {teamPanel?.(scholar, apply)}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
@@ -302,10 +306,14 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
           </Card>
 
           {!readOnly && (
-            <Card title="From the PhD team">
-              <p className="text-sm text-slate-500">
-                After the PhD Coordinator checks this admission, the work and payment timeline and the documents sent to you (exam form, letters, certificates) will show here.
-              </p>
+            <Card title={scholar.timeline?.startDate ? 'Work and payment timeline' : 'From the PhD team'}>
+              {scholar.timeline?.startDate ? (
+                <PhdTimelineView timeline={scholar.timeline} now={scholar.timelineNow} fees={fees} cancelled={cancelled} />
+              ) : (
+                <p className="text-sm text-slate-500">
+                  After the PhD Coordinator checks this admission, the work and payment timeline (4 phases: the documents and the payment of each) will show here.
+                </p>
+              )}
             </Card>
           )}
         </div>

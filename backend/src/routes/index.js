@@ -361,6 +361,15 @@ router.get   ('/phd/banks/all', protect, requireRole('Admin'), phdBankC.listAll)
 router.post  ('/phd/banks',     protect, requireRole('Admin'), phdBankC.create);
 router.put   ('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.update);
 router.delete('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.remove);
+// The PhD Coordinator's work: check a submitted admission (back to the centre, or on to the PhD Accountant), then its timeline.
+// Admin only looks: the two lists are open to Admin, the actions are the coordinator's.
+const phdCoordC = require('../controllers/phdCoordinator.controller');
+router.post  ('/phd/scholars/:id/send-back',          protect, requireRole('PhdCoordinator'), phdCoordC.sendBack);
+router.post  ('/phd/scholars/:id/send-to-accountant', protect, requireRole('PhdCoordinator'), phdCoordC.sendToAccountant);
+router.put   ('/phd/scholars/:id/timeline',           protect, requireRole('PhdCoordinator'), phdCoordC.saveTimeline);
+router.get   ('/phd/timeline',                        protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.timeline);
+router.get   ('/phd/work-requests',                   protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.workRequests);
+router.get   ('/phd/students',                        protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.students);
 // Admin's PhD pages (read only): the PhD dashboard and every PhD payment — counted apart from the regular admissions
 const phdAdminC = require('../controllers/phdAdmin.controller');
 router.get   ('/phd/dashboard', protect, requireRole('Admin'), phdAdminC.dashboard);

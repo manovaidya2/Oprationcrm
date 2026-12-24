@@ -131,6 +131,9 @@ const NAV_CONFIG = {
   // a PhD-team login (made in Admin → PhD Settings): the PhD admissions of every centre
   PhdCoordinator: [
     { to: '/phd-admissions', label: 'PhD Admissions', icon: BookOpen },
+    { to: '/phd-students',   label: 'PhD Students',   icon: GraduationCap },
+    { to: '/phd-work',       label: 'PhD Work',       icon: ClipboardCheck },
+    { to: '/phd-timeline',   label: 'PhD Timeline',   icon: CalendarClock },
   ],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },

@@ -12,6 +12,8 @@ const PhdBank = require('../models/PhdBank');
 const { audit } = require('../utils/helpers');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
+const { phdTimelineNow } = require('../utils/phdTimeline');
+const { notifyRole } = require('../utils/helpers');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -210,14 +212,20 @@ function markSubmitted(scholar, user) {
 // what the pages get: the scholar with its fee figures and the PhD Work as text
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork) };
+  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), timelineNow: phdTimelineNow(obj.timeline) };
 }
+// the PhD Coordinators are told when a centre sends them something
+const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
+const tellSubmitted = scholar => tellCoordinators(`PhD admission of ${scholar.name} is ${/sent again/.test(scholar.statusHistory.at(-1)?.note || '') ? 'corrected and sent again' : 'submitted'} by the centre${scholar.phdWork?.selected ? ', with PhD Work' : ''}. Open PhD Admissions to check it.`);
 const fullScholar = id => PhdScholar.findById(id)
   .populate('center', 'name city state')
   .populate('university', 'name shortName')
   .populate('createdBy', 'name role')
   .populate('payments.recordedBy', 'name role')
   .populate('statusHistory.changedBy', 'name role');
+// used by the PhD team's controller too
+exports.view = view;
+exports.fullScholar = fullScholar;
 
 // ── GET /api/phd/scholars?centerId= — a centre's PhD scholars, newest first ──
 exports.list = asyncHandler(async (req, res) => {
@@ -277,6 +285,7 @@ exports.create = withUploads(async (req, res) => {
 
   await audit(d.submit ? 'phd_scholar_submitted' : 'phd_scholar_created', 'PhdScholar', scholar._id, req.user, {},
     d.submit ? `PhD scholar ${scholar.name} submitted to the PhD Coordinator` : `PhD scholar ${scholar.name} saved as a draft`);
+  if (d.submit) await tellSubmitted(scholar);
   res.status(201).json(view(await fullScholar(scholar._id)));
 });
 
@@ -292,6 +301,7 @@ exports.update = withUploads(async (req, res) => {
 
   await audit(d.submit ? 'phd_scholar_submitted' : 'phd_scholar_updated', 'PhdScholar', scholar._id, req.user, {},
     d.submit ? `PhD scholar ${scholar.name} submitted to the PhD Coordinator` : `PhD scholar ${scholar.name} updated`);
+  if (d.submit) await tellSubmitted(scholar);
   res.json(view(await fullScholar(scholar._id)));
 });
 
@@ -304,6 +314,7 @@ exports.submit = asyncHandler(async (req, res) => {
   scholar.lastUpdatedAt = new Date();
   await scholar.save();
   await audit('phd_scholar_submitted', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} submitted to the PhD Coordinator`);
+  await tellSubmitted(scholar);
   res.json(view(await fullScholar(scholar._id)));
 });
 
@@ -353,5 +364,6 @@ exports.applyPhdWork = asyncHandler(async (req, res) => {
   pushHistory(scholar, req.user, `PhD Work applied for: ${phdWorkText(scholar.phdWork)} (fee ₹${clean.fee})`);
   await scholar.save();
   await audit('phd_work_applied', 'PhdScholar', scholar._id, req.user, { fee: clean.fee, items: clean.items }, `PhD Work applied for ${scholar.name}`);
+  await tellCoordinators(`PhD Work is applied for ${scholar.name} by the centre. Open PhD Work to see it.`);
   res.status(201).json(view(await fullScholar(scholar._id)));
 });

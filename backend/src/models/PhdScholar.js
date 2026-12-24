@@ -106,6 +106,37 @@ const phdScholarSchema = new mongoose.Schema({
     uploadedAt: { type: Date, default: Date.now },
   }],
 
+  // The PhD Coordinator checked it and sent it on to the PhD Accountant
+  coordinatorCheck: {
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date },
+  },
+
+  // Work and payment timeline, made by the PhD Coordinator after that (utils/phdTimeline.js): always 4 phases
+  timeline: {
+    startDate: { type: Date },
+    phaseDays: { type: Number },
+    phases: [{
+      no:        { type: Number },
+      startDate: { type: Date },
+      endDate:   { type: Date },                 // the last day of the phase
+      documents: [{ type: String, trim: true }], // what to take from the centre in this phase
+      amount:    { type: Number, default: 0 },   // money to take in this phase
+      _id:       false,
+    }],
+    cancelOn:  { type: Date },                   // cancelled automatically on this day if the fee is not complete
+    madeBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    madeAt:    { type: Date },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    updatedAt: { type: Date },
+  },
+
+  // set when it is cancelled (jobs/autoCancelPhd.js)
+  autoCancelled:      { type: Boolean, default: false },
+  cancelledAt:        { type: Date },
+  statusBeforeCancel: { type: String, default: '' },
+  cancelReason:       { type: String, default: '' },
+
   createdBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   lastUpdatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   lastUpdatedAt: { type: Date },

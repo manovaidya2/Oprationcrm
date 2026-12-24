@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { phdAdminApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import { PHD_STATUS, phdDate, phdStatus, rupee } from '@/lib/phd';
-import PhdScholarDetail from '@/components/phd/PhdScholarDetail';
+import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 
 const IN_PROCESS = ['With_Accountant', 'On_Hold', 'Sent_To_University'];
 const STATUS_ROWS = Object.entries(PHD_STATUS).filter(([key]) => key !== 'Draft');
@@ -55,7 +55,7 @@ export default function PhdDashboard() {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdScholarDetail key={openId} scholarId={openId} readOnly onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Dashboard" onBack={() => { setOpenId(null); load(); }} />;
   if (!data) return <div className="flex h-40 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-teal-600" /></div>;
 
   const { admissions, money, banks, centres, recent } = data;

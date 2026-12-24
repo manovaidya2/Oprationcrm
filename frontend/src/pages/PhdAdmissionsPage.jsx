@@ -6,14 +6,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import { PHD_STATUS, phdDate, phdStatus, rupee } from '@/lib/phd';
-import PhdScholarDetail from '@/components/phd/PhdScholarDetail';
+import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 
 const IN_PROCESS = ['With_Accountant', 'On_Hold', 'Sent_To_University'];
 // a centre's draft is not here, so "Draft" is not offered as a filter
 const STATUS_OPTIONS = Object.entries(PHD_STATUS).filter(([key]) => key !== 'Draft');
 
 // The PhD team's page (PhD Coordinator, Admin): the PhD admissions of every centre, once the centre has submitted them.
-// A scholar opens as the centre's own page of it, without the centre's buttons.
+// A scholar opens as the centre's own page of it, without the centre's buttons and with the PhD Coordinator's part on top
+// (check and send on, or send back; then the timeline).
 // embedded: shown as a tab of Admin's PhD page, which has the heading already.
 export default function PhdAdmissionsPage({ embedded = false }) {
   const [rows, setRows] = useState(null);   // null while the first load runs
@@ -34,7 +35,7 @@ export default function PhdAdmissionsPage({ embedded = false }) {
   useLiveRefresh(['phd'], load);
 
   if (openId) {
-    return <PhdScholarDetail key={openId} scholarId={openId} readOnly onBack={() => { setOpenId(null); load(); }} />;
+    return <PhdTeamScholar scholarId={openId} backLabel="PhD Admissions" onBack={() => { setOpenId(null); load(); }} />;
   }
 
   const list = rows || [];

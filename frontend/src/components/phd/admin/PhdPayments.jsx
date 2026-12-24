@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MEDIA, phdAdminApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import { PHD_PAY_STATUS, phdDate, rupee } from '@/lib/phd';
-import PhdScholarDetail from '@/components/phd/PhdScholarDetail';
+import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 
 const day = d => (d ? new Date(d).toLocaleDateString('en-CA') : '');   // YYYY-MM-DD in local time, to compare with a date box
 
@@ -34,7 +34,7 @@ export default function PhdPayments() {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdScholarDetail key={openId} scholarId={openId} readOnly onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Payments" onBack={() => { setOpenId(null); load(); }} />;
 
   const setBank = value => setParams(value === 'all' ? {} : { bank: value }, { replace: true });
   const list = rows || [];

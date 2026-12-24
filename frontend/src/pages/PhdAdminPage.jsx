@@ -1,21 +1,28 @@
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { GraduationCap, IndianRupee, LayoutDashboard, Loader2, Settings } from 'lucide-react';
+import { CalendarClock, ClipboardList, GraduationCap, Users, IndianRupee, LayoutDashboard, Loader2, Settings } from 'lucide-react';
 
 const PhdDashboard = lazy(() => import('@/components/phd/admin/PhdDashboard'));
 const PhdPayments = lazy(() => import('@/components/phd/admin/PhdPayments'));
 const PhdAdmissionsPage = lazy(() => import('@/pages/PhdAdmissionsPage'));
 const PhdSettingsPage = lazy(() => import('@/pages/PhdSettingsPage'));
+const PhdStudentsPage = lazy(() => import('@/pages/PhdStudentsPage'));
+const PhdWorkRequestsPage = lazy(() => import('@/pages/PhdWorkRequestsPage'));
+const PhdTimelinePage = lazy(() => import('@/pages/PhdTimelinePage'));
 
 const TABS = [
   { key: '',           label: 'Dashboard',    icon: LayoutDashboard },
   { key: 'admissions', label: 'Admissions',   icon: GraduationCap },
+  { key: 'students',   label: 'Students',     icon: Users },
+  { key: 'work',       label: 'PhD Work',     icon: ClipboardList },
+  { key: 'timeline',   label: 'Timeline',     icon: CalendarClock },
   { key: 'payments',   label: 'Payments',     icon: IndianRupee },
   { key: 'settings',   label: 'PhD Settings', icon: Settings },
 ];
 
 // Admin's PhD page: everything of PhD behind one menu item, kept apart from the regular admissions.
-// Dashboard, Admissions and Payments are for looking only; PhD banks and PhD logins are managed in PhD Settings.
+// Dashboard, Admissions, Students, PhD Work, Timeline and Payments are for looking only (the PhD Coordinator acts on them);
+// PhD banks and PhD logins are managed in PhD Settings.
 export default function PhdAdminPage() {
   const { tab = '' } = useParams();
   if (!TABS.some(t => t.key === tab)) return <Navigate to="/phd" replace />;
@@ -46,6 +53,9 @@ export default function PhdAdminPage() {
       <Suspense fallback={<div className="flex h-40 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-teal-600" /></div>}>
         {tab === '' && <PhdDashboard />}
         {tab === 'admissions' && <PhdAdmissionsPage embedded />}
+        {tab === 'students' && <PhdStudentsPage embedded />}
+        {tab === 'work' && <PhdWorkRequestsPage embedded />}
+        {tab === 'timeline' && <PhdTimelinePage embedded />}
         {tab === 'payments' && <PhdPayments />}
         {tab === 'settings' && <PhdSettingsPage embedded />}
       </Suspense>

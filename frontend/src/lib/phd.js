@@ -55,6 +55,20 @@ export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'PhD Accountant', 'Uni
 const STEP_AT = { Draft: 0, Changes_Requested: 0, Submitted: 1, With_Accountant: 2, On_Hold: 2, Sent_To_University: 3, Enrolled: 5 };
 export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
+// The work and payment timeline (made by the PhD Coordinator once the admission is sent to the PhD Accountant):
+// always 4 phases of the same number of days; 5 days after the last phase an unpaid admission is cancelled automatically.
+export const PHD_TIMELINE_STATUSES = ['With_Accountant', 'On_Hold', 'Sent_To_University', 'Enrolled'];
+// a date as a date box wants it (YYYY-MM-DD), in India time
+export const phdDayInput = d => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '');
+// the dates the server will make from a start date (YYYY-MM-DD) and the days in a phase, to show while the form is filled
+export function phdPhaseDates(start, days) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start || '');
+  const n = Number(days);
+  if (!m || !Number.isInteger(n) || n < 1) return null;
+  const at = offset => new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + offset);
+  return { phases: [0, 1, 2, 3].map(i => ({ start: at(i * n), end: at((i + 1) * n - 1) })), cancelOn: at(4 * n - 1 + 5) };
+}
+
 // a PhD payment, as checked by the PhD team
 export const PHD_PAY_STATUS = {
   pending:  { label: 'Waiting for check', color: 'bg-amber-100 text-amber-800' },
