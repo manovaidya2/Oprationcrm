@@ -25,6 +25,16 @@ const phdPaymentSchema = new mongoose.Schema({
   verifiedAt:    { type: Date },
 }, { timestamps: true });
 
+// One line of the student's inventory (demands, deliverables), ticked by the PhD Coordinator
+const phdItemSchema = new mongoose.Schema({
+  name:    { type: String, required: true, trim: true },
+  done:    { type: Boolean, default: false },   // demands: received from the student; deliverables: given to the student
+  doneAt:  { type: Date },
+  doneBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  addedAt: { type: Date, default: Date.now },
+});
+
 const phdScholarSchema = new mongoose.Schema({
   // Personal
   name:         { type: String, required: true, trim: true },
@@ -119,7 +129,7 @@ const phdScholarSchema = new mongoose.Schema({
     at: { type: Date },
   },
 
-  // Work and payment timeline, made by the PhD Coordinator after that (utils/phdTimeline.js): always 4 phases
+  // The admission's timeline, made by the PhD Coordinator after that (utils/phdTimeline.js): always 4 phases, dates only
   timeline: {
     startDate: { type: Date },
     phaseDays: { type: Number },
@@ -127,8 +137,6 @@ const phdScholarSchema = new mongoose.Schema({
       no:        { type: Number },
       startDate: { type: Date },
       endDate:   { type: Date },                 // the last day of the phase
-      documents: [{ type: String, trim: true }], // what to take from the centre in this phase
-      amount:    { type: Number, default: 0 },   // money to take in this phase
       _id:       false,
     }],
     cancelOn:  { type: Date },                   // cancelled automatically on this day if the fee is not complete
@@ -137,6 +145,26 @@ const phdScholarSchema = new mongoose.Schema({
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     updatedAt: { type: Date },
   },
+
+  // The PhD Work's own timeline, apart from the admission's: 2 phases, dates only
+  workTimeline: {
+    startDate: { type: Date },
+    phaseDays: { type: Number },
+    phases: [{
+      no:        { type: Number },
+      startDate: { type: Date },
+      endDate:   { type: Date },
+      _id:       false,
+    }],
+    madeBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    madeAt:    { type: Date },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    updatedAt: { type: Date },
+  },
+
+  // PhD Inventory (phdInventory.controller.js): what we take from the student, and what we give to the student
+  demands:      [phdItemSchema],
+  deliverables: [phdItemSchema],
 
   // set when it is cancelled (jobs/autoCancelPhd.js)
   autoCancelled:      { type: Boolean, default: false },

@@ -1,5 +1,4 @@
 import PhdPayments from '@/components/phd/admin/PhdPayments';
-import PhdAccountantScholar from '@/components/phd/accountant/PhdAccountantScholar';
 
 // The PhD Accountant's payments page: every PhD payment the centres entered, the ones waiting for the check first.
 // "Check" opens the payment with its screenshot to verify or reject it.
@@ -14,7 +13,6 @@ export default function PhdAccountantPaymentsPage() {
           </div>
           <p className="mt-1 text-sm text-slate-500">Every PhD payment entered by the centres, with its PhD bank. Open a waiting payment to match it with the screenshot, then verify or reject it.</p>
         </div>
-      )}
-      renderScholar={(id, onBack) => <PhdAccountantScholar key={id} scholarId={id} backLabel="PhD Payments" onBack={onBack} />} />
+      )} />
   );
 }

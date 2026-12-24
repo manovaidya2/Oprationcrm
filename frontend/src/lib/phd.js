@@ -19,12 +19,11 @@ export const PHD_WORK_ITEMS = [
 export const EMPTY_PHD_WORK = { selected: false, items: [], otherName: '', fee: '' };
 
 // the ticked works as names; Other shows the name the centre typed
-export function phdWorkNames(work) {
-  return (work?.items || []).map(key => {
-    if (key === 'other') return work.otherName ? `Other: ${work.otherName}` : 'Other';
-    return PHD_WORK_ITEMS.find(i => i.key === key)?.label || key;
-  });
+export function phdWorkName(work, key) {
+  if (key === 'other') return work?.otherName ? `Other: ${work.otherName}` : 'Other';
+  return PHD_WORK_ITEMS.find(i => i.key === key)?.label || key;
 }
+export const phdWorkNames = work => (work?.items || []).map(key => phdWorkName(work, key));
 
 // what is missing in a PhD Work that is switched on ('' when complete)
 export function phdWorkProblem(work) {
@@ -55,18 +54,29 @@ export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'PhD Accountant', 'Uni
 const STEP_AT = { Draft: 0, Changes_Requested: 0, Submitted: 1, With_Accountant: 2, On_Hold: 2, Sent_To_University: 3, Enrolled: 5 };
 export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
-// The work and payment timeline (made by the PhD Coordinator once the admission is sent to the PhD Accountant):
+// The admission's timeline (made by the PhD Coordinator once the admission is sent to the PhD Accountant):
 // always 4 phases of the same number of days; 5 days after the last phase an unpaid admission is cancelled automatically.
+// The PhD Work has its own, of 2 phases. A phase is only its dates: no document and no money is tied to it.
+export const PHD_PHASES = 4;
+export const PHD_WORK_PHASES = 2;
 export const PHD_TIMELINE_STATUSES = ['With_Accountant', 'On_Hold', 'Sent_To_University', 'Enrolled'];
 // a date as a date box wants it (YYYY-MM-DD), in India time
 export const phdDayInput = d => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '');
 // the dates the server will make from a start date (YYYY-MM-DD) and the days in a phase, to show while the form is filled
-export function phdPhaseDates(start, days) {
+export function phdPhaseDates(start, days, count = PHD_PHASES) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start || '');
   const n = Number(days);
   if (!m || !Number.isInteger(n) || n < 1) return null;
   const at = offset => new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + offset);
-  return { phases: [0, 1, 2, 3].map(i => ({ start: at(i * n), end: at((i + 1) * n - 1) })), cancelOn: at(4 * n - 1 + 5) };
+  return { phases: Array.from({ length: count }, (_, i) => ({ start: at(i * n), end: at((i + 1) * n - 1) })), cancelOn: at(count * n - 1 + 5) };
+}
+
+// where a timeline stands today, in a few words (now: timelineNow / workTimelineNow from the server)
+export function phdPhaseText(timeline, now) {
+  if (!timeline?.startDate) return '';
+  if (!now || now.over) return 'all phases over';
+  if (now.phase === 0) return `starts ${phdDate(timeline.startDate)}`;
+  return `Phase ${now.phase} · ${now.daysLeft} day${now.daysLeft === 1 ? '' : 's'} left`;
 }
 
 // a PhD payment, as checked by the PhD team
@@ -75,6 +85,32 @@ export const PHD_PAY_STATUS = {
   verified: { label: 'Verified',          color: 'bg-emerald-100 text-emerald-700' },
   rejected: { label: 'Rejected',          color: 'bg-red-50 text-red-600' },
 };
+
+// The timeline board (PhD Timeline): one column for each phase. The colour grows warmer towards the last phase,
+// after which an unpaid admission is cancelled.
+export const PHD_PHASE_STYLES = [
+  { no: 1, hint: 'First phase',
+    dot: 'bg-teal-500',   top: 'border-t-teal-500',   pill: 'bg-teal-100 text-teal-800',     fill: 'bg-teal-600',
+    col: 'bg-teal-50/60 border-teal-200',   empty: 'border-teal-300 bg-white/60 text-teal-700/70' },
+  { no: 2, hint: 'Second phase',
+    dot: 'bg-yellow-400', top: 'border-t-yellow-400', pill: 'bg-yellow-100 text-yellow-800', fill: 'bg-yellow-400',
+    col: 'bg-yellow-50 border-yellow-200',  empty: 'border-yellow-300 bg-white/60 text-yellow-700/70' },
+  { no: 3, hint: 'Third phase',
+    dot: 'bg-orange-500', top: 'border-t-orange-500', pill: 'bg-orange-100 text-orange-800', fill: 'bg-orange-500',
+    col: 'bg-orange-50 border-orange-200',  empty: 'border-orange-300 bg-white/60 text-orange-700/70' },
+  { no: 4, hint: 'Last phase, then automatic cancel',
+    dot: 'bg-red-600',    top: 'border-t-red-600',    pill: 'bg-red-100 text-red-700',       fill: 'bg-red-600',
+    col: 'bg-red-50 border-red-200',        empty: 'border-red-300 bg-white/60 text-red-700/70' },
+];
+// days between today and a date, by the calendar (negative when the date is past)
+export const phdDaysSince = d => (d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 0);
+
+// ── PhD Inventory: two lists of every student, ticked by the PhD Coordinator ──
+export const PHD_LISTS = {
+  demands:      { label: 'Demands',      about: 'What we take from the student', done: 'Received', notDone: 'Not received yet', tickHint: 'Tick each one when it is received from the student' },
+  deliverables: { label: 'Deliverables', about: 'What we give to the student',   done: 'Given',    notDone: 'Not given yet',    tickHint: 'Tick each one when it is given to the student' },
+};
+export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done).length, total: (items || []).length });
 
 // ── the PhD Accountant's pages ──
 // a payment can be checked once the coordinator sent the admission on (money that came is counted after a cancel too)
@@ -115,7 +151,7 @@ export const phdEmptyDetails = s => phdDetailGroups(s).reduce((n, g) => n + g.ro
 
 // PhD-team logins (made in Admin → PhD Settings)
 export const PHD_ROLES = [
-  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant and makes the timeline' },
+  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant, makes the timeline and keeps the PhD Inventory' },
   { value: 'PhdAccountant',  label: 'PhD Accountant',  about: 'Checks every PhD payment and the details, then approves for the university, holds, sends back or cancels' },
 ];
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;

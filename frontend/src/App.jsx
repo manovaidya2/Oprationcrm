@@ -35,6 +35,7 @@ const PhdAdmissionsPage         = lazy(() => import('@/pages/PhdAdmissionsPage')
 const PhdStudentsPage           = lazy(() => import('@/pages/PhdStudentsPage'));
 const PhdWorkRequestsPage       = lazy(() => import('@/pages/PhdWorkRequestsPage'));
 const PhdTimelinePage           = lazy(() => import('@/pages/PhdTimelinePage'));
+const PhdInventoryPage          = lazy(() => import('@/pages/PhdInventoryPage'));
 const PhdAccountsPage           = lazy(() => import('@/pages/PhdAccountsPage'));
 const PhdAccountantPaymentsPage = lazy(() => import('@/pages/PhdAccountantPaymentsPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
@@ -85,7 +86,7 @@ const ROLE_ALLOWED = {
   // a senior watching the Inventory and Dispatch teams: their pending work and performance (view only) + reminders
   Monitoring: ['/monitoring', '/chat'],
   // a PhD-team login: the PhD admissions of every centre, nothing of the regular admissions
-  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-work', '/phd-timeline'],
+  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-work', '/phd-timeline', '/phd-inventory'],
   // the PhD Accountant: what the coordinator sent on, and every PhD payment
   PhdAccountant: ['/phd-accounts', '/phd-payments'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
@@ -170,6 +171,7 @@ export default function App() {
           <Route path="phd-students"        element={<W><PhdStudentsPage /></W>} />
           <Route path="phd-work"            element={<W><PhdWorkRequestsPage /></W>} />
           <Route path="phd-timeline"        element={<W><PhdTimelinePage /></W>} />
+          <Route path="phd-inventory"       element={<W><PhdInventoryPage /></W>} />
           {/* the PhD Accountant's pages */}
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
           <Route path="phd-payments"        element={<W><PhdAccountantPaymentsPage /></W>} />

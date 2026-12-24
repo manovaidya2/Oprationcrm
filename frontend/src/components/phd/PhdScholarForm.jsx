@@ -100,7 +100,6 @@ export default function PhdScholarForm({ centerId, scholar, onBack, onSaved }) {
 
   const admissionFee = Number(form.admissionFee) || 0;
   const workFee = work.selected ? Number(work.fee) || 0 : 0;
-  const total = admissionFee + workFee;
   const alreadyPaid = payments.filter(p => p.status !== 'rejected').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   const payingNow = payOn ? Number(payment.amount) || 0 : 0;
 
@@ -349,8 +348,7 @@ export default function PhdScholarForm({ centerId, scholar, onBack, onSaved }) {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:items-baseline">
             <div><dt className="inline text-slate-500">Admission fee </dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(admissionFee)}</dd></div>
-            <div><dt className="inline text-slate-500">PhD Work </dt><dd className="inline font-semibold tabular-nums text-slate-800">{work.selected ? rupee(workFee) : 'Not added'}</dd></div>
-            <div><dt className="inline text-slate-500">Total </dt><dd className="inline text-base font-bold tabular-nums text-teal-800">{rupee(total)}</dd></div>
+            <div><dt className="inline text-slate-500">PhD Work (apart) </dt><dd className="inline font-semibold tabular-nums text-slate-800">{work.selected ? rupee(workFee) : 'Not added'}</dd></div>
             <div><dt className="inline text-slate-500">{alreadyPaid ? 'Paid + now ' : 'Paying now '}</dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(alreadyPaid + payingNow)}</dd></div>
           </dl>
           <div className="flex flex-wrap items-center gap-2">

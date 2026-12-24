@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { CalendarClock, ClipboardList, GraduationCap, Users, IndianRupee, LayoutDashboard, Loader2, Settings } from 'lucide-react';
+import { CalendarClock, ClipboardList, GraduationCap, Users, IndianRupee, LayoutDashboard, ListChecks, Loader2, Settings } from 'lucide-react';
 
 const PhdDashboard = lazy(() => import('@/components/phd/admin/PhdDashboard'));
 const PhdPayments = lazy(() => import('@/components/phd/admin/PhdPayments'));
@@ -9,6 +9,7 @@ const PhdSettingsPage = lazy(() => import('@/pages/PhdSettingsPage'));
 const PhdStudentsPage = lazy(() => import('@/pages/PhdStudentsPage'));
 const PhdWorkRequestsPage = lazy(() => import('@/pages/PhdWorkRequestsPage'));
 const PhdTimelinePage = lazy(() => import('@/pages/PhdTimelinePage'));
+const PhdInventoryPage = lazy(() => import('@/pages/PhdInventoryPage'));
 
 const TABS = [
   { key: '',           label: 'Dashboard',    icon: LayoutDashboard },
@@ -16,12 +17,13 @@ const TABS = [
   { key: 'students',   label: 'Students',     icon: Users },
   { key: 'work',       label: 'PhD Work',     icon: ClipboardList },
   { key: 'timeline',   label: 'Timeline',     icon: CalendarClock },
+  { key: 'inventory',  label: 'Inventory',    icon: ListChecks },
   { key: 'payments',   label: 'Payments',     icon: IndianRupee },
   { key: 'settings',   label: 'PhD Settings', icon: Settings },
 ];
 
 // Admin's PhD page: everything of PhD behind one menu item, kept apart from the regular admissions.
-// Dashboard, Admissions, Students, PhD Work, Timeline and Payments are for looking only (the PhD Coordinator acts on them);
+// Dashboard, Admissions, Students, PhD Work, Timeline, Inventory and Payments are for looking only (the PhD Coordinator acts on them);
 // PhD banks and PhD logins are managed in PhD Settings.
 export default function PhdAdminPage() {
   const { tab = '' } = useParams();
@@ -56,6 +58,7 @@ export default function PhdAdminPage() {
         {tab === 'students' && <PhdStudentsPage embedded />}
         {tab === 'work' && <PhdWorkRequestsPage embedded />}
         {tab === 'timeline' && <PhdTimelinePage embedded />}
+        {tab === 'inventory' && <PhdInventoryPage embedded />}
         {tab === 'payments' && <PhdPayments />}
         {tab === 'settings' && <PhdSettingsPage embedded />}
       </Suspense>

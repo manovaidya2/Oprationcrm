@@ -367,9 +367,16 @@ const phdCoordC = require('../controllers/phdCoordinator.controller');
 router.post  ('/phd/scholars/:id/send-back',          protect, requireRole('PhdCoordinator'), phdCoordC.sendBack);
 router.post  ('/phd/scholars/:id/send-to-accountant', protect, requireRole('PhdCoordinator'), phdCoordC.sendToAccountant);
 router.put   ('/phd/scholars/:id/timeline',           protect, requireRole('PhdCoordinator'), phdCoordC.saveTimeline);
+router.put   ('/phd/scholars/:id/work-timeline',      protect, requireRole('PhdCoordinator'), phdCoordC.saveWorkTimeline);
 router.get   ('/phd/timeline',                        protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.timeline);
 router.get   ('/phd/work-requests',                   protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.workRequests);
 router.get   ('/phd/students',                        protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdCoordC.students);
+// PhD Inventory: the demands and deliverables of every PhD student
+const phdInvC = require('../controllers/phdInventory.controller');
+router.get   ('/phd/inventory',                       protect, requireRole('Admin', 'PhdCoordinator'), phdInvC.list);
+router.post  ('/phd/scholars/:id/items/:list',         protect, requireRole('PhdCoordinator'), phdInvC.add);
+router.patch ('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.tick);
+router.delete('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.remove);
 // The PhD Accountant's work on what the coordinator sent on: check each payment, then approve (to the university),
 // hold, send back to the centre or cancel.
 const phdAccC = require('../controllers/phdAccountant.controller');

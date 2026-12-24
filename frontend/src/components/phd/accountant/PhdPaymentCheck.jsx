@@ -22,6 +22,7 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');   // '' | 'verified' | 'rejected' | 'pending'
+  const [broken, setBroken] = useState(false);   // the screenshot did not load
 
   const ps = PHD_PAY_STATUS[payment.status] || PHD_PAY_STATUS.pending;
   const proof = payment.paymentScreenshot ? `${MEDIA}${payment.paymentScreenshot}` : '';
@@ -52,14 +53,14 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="flex min-h-56 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          {proof && phdIsImage(proof) ? (
+          {proof && phdIsImage(proof) && !broken ? (
             <a href={proof} target="_blank" rel="noreferrer" className="flex flex-1 items-center justify-center p-2" aria-label="Open the payment screenshot in a new tab">
-              <img src={proof} alt={`Payment screenshot of ${rupee(payment.amount)}`} className="max-h-[52vh] w-auto max-w-full rounded-lg object-contain" />
+              <img src={proof} onError={() => setBroken(true)} alt={`Payment screenshot of ${rupee(payment.amount)}`} className="max-h-[52vh] w-auto max-w-full rounded-lg object-contain" />
             </a>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-slate-500">
               <FileText className="h-8 w-8 text-slate-400" />
-              {proof ? 'The proof is a PDF. Open it to check.' : 'No screenshot was uploaded with this payment.'}
+              {broken ? 'The screenshot could not be opened: the file is not on the server.' : proof ? 'The proof is a PDF. Open it to check.' : 'No screenshot was uploaded with this payment.'}
             </div>
           )}
           {proof && (

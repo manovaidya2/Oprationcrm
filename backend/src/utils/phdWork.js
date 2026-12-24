@@ -44,7 +44,9 @@ function phdWorkText(work) {
   }).join(', ');
 }
 
-// Admission fee + the PhD Work fee, against the payments entered (a rejected payment counts for nothing)
+// The admission fee against the payments entered (a rejected payment counts for nothing).
+// PhD Work is apart from it: its fee is NOT in the total, its payment and its timeline come separately.
+// phdWorkFee is only what the centre asked, to show.
 function phdFees(scholar) {
   const admissionFee = Number(scholar?.admissionFee) || 0;
   const phdWorkFee = scholar?.phdWork?.selected ? Number(scholar.phdWork.fee) || 0 : 0;
@@ -53,7 +55,7 @@ function phdFees(scholar) {
     if (p.status === 'verified') verified += Number(p.amount) || 0;
     else if (p.status !== 'rejected') pending += Number(p.amount) || 0;
   }
-  const total = admissionFee + phdWorkFee;
+  const total = admissionFee;
   return { admissionFee, phdWorkFee, total, verified, pending, paid: verified + pending, due: Math.max(0, total - verified - pending) };
 }
 

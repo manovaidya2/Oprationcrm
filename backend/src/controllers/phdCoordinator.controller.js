@@ -1,7 +1,7 @@
 // The PhD Coordinator's work on a PhD admission (every centre):
-//  1. checks a submitted admission (details, payment screenshot, documents PDF, PhD Work when asked)
+//  1. checks a submitted admission (details, payment screenshot, documents PDF)
 //     and either sends it back to the centre with a reason or sends it on to the PhD Accountant
-//  2. after that, makes the scholar's work and payment timeline (utils/phdTimeline.js)
+//  2. after that, makes the admission's timeline and, when PhD Work is asked for, the PhD Work's own timeline (utils/phdTimeline.js)
 // Lists: the timeline page (scholars under the phase they are in) and the PhD Work asked for after admission.
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
@@ -9,7 +9,7 @@ const PhdScholar = require('../models/PhdScholar');
 const User = require('../models/User');
 const { audit, notify, notifyRole } = require('../utils/helpers');
 const { phdFees, phdWorkText } = require('../utils/phdWork');
-const { PHD_TIMELINE_STATUSES, buildPhdTimeline, phdTimelineNow } = require('../utils/phdTimeline');
+const { PHD_TIMELINE_STATUSES, buildPhdTimeline, phdTimelines } = require('../utils/phdTimeline');
 const { view, fullScholar } = require('./phd.controller');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -50,7 +50,7 @@ exports.sendToAccountant = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   if (scholar.status !== 'Submitted') throw fail(400, 'Only an admission waiting for your check can be sent to the PhD Accountant');
   const checks = req.body?.checks || {};
-  const needed = ['details', 'payment', 'documents', ...(scholar.phdWork?.selected ? ['phdWork'] : [])];
+  const needed = ['details', 'payment', 'documents'];   // PhD Work is not part of this check: it is handled apart
   if (!needed.every(key => checks[key] === true)) throw fail(400, 'Tick every part after you check it, then send');
   scholar.status = 'With_Accountant';
   scholar.coordinatorCheck = { by: req.user._id, at: new Date() };
@@ -62,7 +62,7 @@ exports.sendToAccountant = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-// ── PUT /api/phd/scholars/:id/timeline { startDate, phaseDays, phases: [{ documents, amount }] x4 } ──
+// ── PUT /api/phd/scholars/:id/timeline { startDate, phaseDays } — 4 phases of these days ──
 exports.saveTimeline = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) {
@@ -75,28 +75,54 @@ exports.saveTimeline = asyncHandler(async (req, res) => {
     madeBy: first ? req.user._id : scholar.timeline.madeBy, madeAt: first ? new Date() : scholar.timeline.madeAt,
     updatedBy: req.user._id, updatedAt: new Date(),
   };
-  pushHistory(scholar, req.user, first ? `Work and timeline made: 4 phases of ${built.phaseDays} days` : `Work and timeline changed: 4 phases of ${built.phaseDays} days`);
+  pushHistory(scholar, req.user, first ? `Admission timeline made: 4 phases of ${built.phaseDays} days` : `Admission timeline changed: 4 phases of ${built.phaseDays} days`);
   await scholar.save();
-  await audit('phd_timeline_saved', 'PhdScholar', scholar._id, req.user, { phaseDays: built.phaseDays, first }, `Work and timeline ${first ? 'made' : 'changed'} for PhD scholar ${scholar.name}`);
-  if (first) await tellCentre(scholar, `The work and payment timeline of PhD scholar ${scholar.name} is made. Open the scholar to see the 4 phases.`);
+  await audit('phd_timeline_saved', 'PhdScholar', scholar._id, req.user, { phaseDays: built.phaseDays, first }, `Admission timeline ${first ? 'made' : 'changed'} for PhD scholar ${scholar.name}`);
+  if (first) await tellCentre(scholar, `The admission timeline of PhD scholar ${scholar.name} is made. Open the scholar to see the 4 phases.`);
   await done(res, scholar);
 });
 
-const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status submittedAt timeline cancelledAt cancelReason autoCancelled holdReason';
+// ── PUT /api/phd/scholars/:id/work-timeline { startDate, phaseDays } — PhD Work: 2 phases, apart from the admission ──
+exports.saveWorkTimeline = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (!scholar.phdWork?.selected) throw fail(400, 'PhD Work is not asked for this scholar');
+  if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) {
+    throw fail(400, scholar.status === 'Cancelled' ? 'This admission is cancelled' : 'Send the admission to the PhD Accountant first, then make the PhD Work timeline');
+  }
+  const first = !scholar.workTimeline?.startDate;
+  const built = buildPhdTimeline(req.body, { work: true });
+  scholar.workTimeline = {
+    ...built,
+    madeBy: first ? req.user._id : scholar.workTimeline.madeBy, madeAt: first ? new Date() : scholar.workTimeline.madeAt,
+    updatedBy: req.user._id, updatedAt: new Date(),
+  };
+  if (scholar.phdWork.status === 'Requested') scholar.phdWork.status = 'Accepted';   // applied for later: the coordinator has taken it up
+  pushHistory(scholar, req.user, `PhD Work timeline ${first ? 'made' : 'changed'}: 2 phases of ${built.phaseDays} days`);
+  await scholar.save();
+  await audit('phd_work_timeline_saved', 'PhdScholar', scholar._id, req.user, { phaseDays: built.phaseDays, first }, `PhD Work timeline ${first ? 'made' : 'changed'} for PhD scholar ${scholar.name}`);
+  if (first) await tellCentre(scholar, `The PhD Work timeline of PhD scholar ${scholar.name} is made. Open the scholar to see the 2 phases.`);
+  await done(res, scholar);
+});
+
+const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status submittedAt timeline workTimeline cancelledAt cancelReason autoCancelled holdReason enrollmentNumber coordinatorCheck.at accountantCheck.at';
 const light = s => {
   const { payments, ...rest } = s;
   const waitingPayments = (payments || []).filter(p => p.status === 'pending').length;   // still to be checked by the PhD Accountant
-  return { ...rest, fees: phdFees(s), waitingPayments, phdWorkText: phdWorkText(s.phdWork), timelineNow: phdTimelineNow(s.timeline) };
+  return { ...rest, fees: phdFees(s), waitingPayments, phdWorkText: phdWorkText(s.phdWork), ...phdTimelines(s) };
 };
 
 // ── GET /api/phd/timeline — the timeline page: every scholar with a timeline, plus who still needs one ──
+// work: the same for the PhD Work timelines, which are apart from the admission timelines
 exports.timeline = asyncHandler(async (_req, res) => {
-  const [withTimeline, waiting, cancelled] = await Promise.all([
+  const work = { status: { $in: PHD_TIMELINE_STATUSES }, 'phdWork.selected': true };
+  const [withTimeline, waiting, cancelled, workRows, workWaiting] = await Promise.all([
     PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES }, 'timeline.startDate': { $exists: true } }).select(LIGHT).populate('center', 'name city').sort({ 'timeline.cancelOn': 1 }).lean(),
     PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES }, 'timeline.startDate': { $exists: false } }).select(LIGHT).populate('center', 'name city').sort({ submittedAt: 1 }).lean(),
     PhdScholar.find({ status: 'Cancelled', autoCancelled: true }).select(LIGHT).populate('center', 'name city').sort({ cancelledAt: -1 }).limit(200).lean(),
+    PhdScholar.find({ ...work, 'workTimeline.startDate': { $exists: true } }).select(LIGHT).populate('center', 'name city').sort({ 'workTimeline.startDate': 1 }).lean(),
+    PhdScholar.find({ ...work, 'workTimeline.startDate': { $exists: false } }).select(LIGHT).populate('center', 'name city').sort({ 'phdWork.appliedAt': 1 }).lean(),
   ]);
-  res.json({ rows: withTimeline.map(light), waiting: waiting.map(light), cancelled: cancelled.map(light) });
+  res.json({ rows: withTimeline.map(light), waiting: waiting.map(light), cancelled: cancelled.map(light), work: { rows: workRows.map(light), waiting: workWaiting.map(light) } });
 });
 
 // ── GET /api/phd/students — PhD Students: every scholar the coordinator has checked and sent on ──
@@ -106,17 +132,17 @@ exports.students = asyncHandler(async (_req, res) => {
     { status: { $in: PHD_TIMELINE_STATUSES } },
     { status: 'Cancelled', $or: [{ 'coordinatorCheck.at': { $exists: true } }, { statusBeforeCancel: { $in: PHD_TIMELINE_STATUSES } }] },
   ] })
-    .select(LIGHT + ' enrollmentNumber coordinatorCheck.at accountantCheck.at')
+    .select(LIGHT)
     .populate('center', 'name city')
     .sort({ 'coordinatorCheck.at': -1, submittedAt: -1 })
     .lean();
   res.json(rows.map(light));
 });
 
-// ── GET /api/phd/work-requests — PhD Work asked for after the admission (not with it) ──
+// ── GET /api/phd/work-requests — every scholar PhD Work is asked for: with the admission or applied later ──
 exports.workRequests = asyncHandler(async (_req, res) => {
-  const rows = await PhdScholar.find({ status: { $ne: 'Draft' }, 'phdWork.selected': true, 'phdWork.appliedWith': 'later' })
-    .select(LIGHT + ' enrollmentNumber')
+  const rows = await PhdScholar.find({ status: { $ne: 'Draft' }, 'phdWork.selected': true })
+    .select(LIGHT)
     .populate('center', 'name city')
     .sort({ 'phdWork.appliedAt': -1 })
     .lean();

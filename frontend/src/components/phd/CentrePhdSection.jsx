@@ -150,7 +150,7 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
                       </div>
                       {fees.total > 0 && (
                         <div className="mt-1 text-xs text-slate-500">
-                          Total <span className="font-semibold tabular-nums text-slate-700">{rupee(fees.total)}</span>
+                          Fee <span className="font-semibold tabular-nums text-slate-700">{rupee(fees.total)}</span>
                           {' · '}Paid <span className="font-semibold tabular-nums text-slate-700">{rupee(fees.paid)}</span>
                           {' · '}Balance <span className={`font-semibold tabular-nums ${fees.due > 0 ? 'text-amber-700' : 'text-slate-700'}`}>{rupee(fees.due)}</span>
                         </div>

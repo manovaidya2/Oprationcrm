@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, Ban, Building2, Check, CheckCircle2, CircleAlert, FileText, Loader2, PauseCircle, Phone,
+  AlertTriangle, ArrowLeft, Ban, Building2, Check, CheckCircle2, CircleAlert, FileText, ListChecks, Loader2, PauseCircle, Phone,
   PlayCircle, Send, Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,11 +12,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { MEDIA, phdAccountantApi, phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
-  PHD_PAY_STATUS, phdDate, phdDetailGroups, phdEmptyDetails, phdIsImage, phdMoney, phdStatus, phdWorkNames, rupee,
+  PHD_PAY_STATUS, PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdStatus, rupee,
 } from '@/lib/phd';
-import { PhdTimelineView } from '../PhdTimelineView';
-import { PhdMoneyBar } from './PhdMoneyBar';
-import { PhdPaymentCheckDialog } from './PhdPaymentCheck';
+import { PhdCoordinatorCheck } from './PhdCoordinatorPanel';
+import { PhdTimelineFormDialog } from './PhdTimelineForm';
+import { PhdAreaSwitch } from './team/PhdAreaSwitch';
+import { PhdCard as Card, PhdProofThumb, PhdTimelineCard } from './team/PhdScholarParts';
+import { PhdItemsOverview } from './team/PhdItemLists';
+import { PhdWorkSide } from './team/PhdWorkSide';
+import { PhdMoneyBar } from './accountant/PhdMoneyBar';
+import { PhdPaymentCheckDialog } from './accountant/PhdPaymentCheck';
 
 // the decisions that ask something before they are saved
 const DECISIONS = {
@@ -44,18 +50,6 @@ const DECISIONS = {
   },
 };
 
-function Card({ id, title, aside, children, flush = false }) {
-  return (
-    <section id={id} className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-200 px-5 py-3.5">
-        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-        {aside}
-      </div>
-      <div className={flush ? '' : 'p-5'}>{children}</div>
-    </section>
-  );
-}
-
 // one line of "is it ready to approve": a tick, or a mark with what is left
 function Ready({ ok, children, action }) {
   return (
@@ -67,13 +61,20 @@ function Ready({ ok, children, action }) {
   );
 }
 
-const jump = id => document.getElementById(id)?.scrollIntoView({ block: 'start' });
 const linkBtn = 'shrink-0 text-sm font-medium text-teal-700 hover:text-teal-900 hover:underline';
 
-// One PhD scholar as the PhD Accountant works on it: the fee and how much of it has come, every payment with its proof
-// (checked one by one), the details that go to the university, and the decision: approve, hold, send back or cancel.
-// canAct false: the same page for looking only.
-export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'PhD Accounts', canAct = true }) {
+// One PhD scholar as the PhD team works on it. Its two sides are kept apart and open one at a time (area):
+//  - 'admission': the admission fee and its payments, the admission's timeline, the demands and deliverables, the details and documents, the history (section)
+//  - 'work':      the PhD Work the centre asked for, its fee and its own timeline
+// Beside the admission, the part of whoever is looking (mode):
+//  - 'coordinator': tick what was checked and send it to the PhD Accountant (or back to the centre); makes both timelines
+//  - 'accountant':  check each payment, then approve, hold, send back or cancel
+// canAct false (Admin): the same page for looking only. startArea / startSection: what the list it was opened from is about.
+export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD Admissions', mode = 'coordinator', canAct = false, startArea = 'admission', startSection = 'payments', startMaking = false }) {
+  const navigate = useNavigate();
+  const [area, setArea] = useState(startArea);
+  const [section, setSection] = useState(startSection);
+  const [formKind, setFormKind] = useState(startMaking ? startArea : '');    // the timeline being made or changed: '' | 'admission' | 'work'
   const [scholar, setScholar] = useState(null);
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState('');            // '' | a decision | 'resume'
@@ -126,6 +127,11 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
   const onHold = scholar.status === 'On_Hold';
   const opened = payments.find(p => p._id === payId) || null;
   const asking = DECISIONS[decision];
+  const accountant = mode === 'accountant';
+  const sentOn = PHD_TIMELINE_STATUSES.includes(scholar.status);                 // past the coordinator's check
+  const canMake = !accountant && canAct && sentOn;                                 // the coordinator makes the timelines
+  const showWork = area === 'work' && pw.selected;
+  const toCheck = !accountant && canAct && scholar.status === 'Submitted';       // the coordinator's turn
 
   function ask(kind) { setReason(''); setDecision(kind); }
   async function confirm() {
@@ -145,32 +151,67 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
     finally { setBusy(''); }
   }
 
+  // the saved timeline is shown where it belongs
+  function timelineSaved(fresh) {
+    setScholar(fresh);
+    setArea(formKind);
+    if (formKind === 'admission') setSection('timeline');
+  }
+  // the parts of the admission: [key, label, how many things wait there]
+  const sections = [
+    ['payments', 'Fee and payments', waiting.length || ''],
+    ['timeline', 'Timeline', ''],
+    ['inventory', 'Demands and deliverables', ''],
+    ['details', 'Details and documents', empty || ''],
+    ['history', 'History', ''],
+  ];
+
   // ── the decision: what is ready, then the buttons ──
   const decisionCard = (
-    <Card title={withMe ? 'Your decision' : 'Where it is now'}
+    <Card title={accountant ? (withMe ? 'Your decision' : 'Where it is now') : toCheck ? 'Check this request' : 'Where it is now'}
       aside={<span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>}>
       <ul className="-mt-2 divide-y divide-slate-100">
-        <Ready ok={waiting.length === 0}
-          action={waiting.length > 0 && <button type="button" onClick={() => setPayId(waiting[waiting.length - 1]._id)} className={linkBtn}>Check now</button>}>
-          {payments.length === 0 ? 'No payment is entered yet'
-            : waiting.length === 0 ? `All ${payments.length} payment${payments.length === 1 ? ' is' : 's are'} checked`
-            : `${waiting.length} payment${waiting.length === 1 ? ' waits' : 's wait'} for your check (${rupee(money.waiting)})`}
-        </Ready>
-        <Ready ok={empty === 0} action={empty > 0 && <button type="button" onClick={() => jump('phd-acc-details')} className={linkBtn}>See</button>}>
+        {accountant ? (
+          <Ready ok={waiting.length === 0}
+            action={waiting.length > 0 && canAct && <button type="button" onClick={() => setPayId(waiting[waiting.length - 1]._id)} className={linkBtn}>Check now</button>}>
+            {payments.length === 0 ? 'No payment is entered yet'
+              : waiting.length === 0 ? `All ${payments.length} payment${payments.length === 1 ? ' is' : 's are'} checked`
+              : `${waiting.length} payment${waiting.length === 1 ? ' waits' : 's wait'} for your check (${rupee(money.waiting)})`}
+          </Ready>
+        ) : (
+          <Ready ok={payments.length > 0} action={payments.length > 0 && <button type="button" onClick={() => setSection('payments')} className={linkBtn}>See</button>}>
+            {payments.length === 0 ? 'No payment is entered yet' : `${payments.length} payment${payments.length === 1 ? '' : 's'} entered (${rupee(fees.paid)} of ${rupee(money.total)})`}
+          </Ready>
+        )}
+        <Ready ok={empty === 0} action={empty > 0 && <button type="button" onClick={() => setSection('details')} className={linkBtn}>See</button>}>
           {empty === 0 ? 'All details for the university are filled' : `${empty} detail${empty === 1 ? ' is' : 's are'} empty`}
         </Ready>
         <Ready ok={documents.length > 0}
           action={documents[0] && <a href={`${MEDIA}${documents[0].fileUrl}`} target="_blank" rel="noreferrer" className={linkBtn}>Open PDF</a>}>
           {documents.length > 0 ? 'Documents PDF is uploaded' : 'No documents PDF is uploaded'}
         </Ready>
-        <Ready ok={!!scholar.coordinatorCheck?.at}>
+        {(accountant || scholar.coordinatorCheck?.at) && <Ready ok={!!scholar.coordinatorCheck?.at}>
           {scholar.coordinatorCheck?.at
             ? <>Checked by the PhD Coordinator{scholar.coordinatorCheck.by?.name ? ` (${scholar.coordinatorCheck.by.name})` : ''} on {phdDate(scholar.coordinatorCheck.at)}</>
             : 'Not checked by the PhD Coordinator yet'}
-        </Ready>
+        </Ready>}
       </ul>
 
-      {withMe && canAct && (
+      {toCheck && <PhdCoordinatorCheck scholar={scholar} apply={setScholar} />}
+      {!accountant && !toCheck && (
+        <div className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
+          <p>
+            {scholar.status === 'Submitted' && 'It waits for the PhD Coordinator\'s check.'}
+            {scholar.status === 'Changes_Requested' && 'It is with the centre for correction. It comes back to PhD Admissions when the centre sends it again.'}
+            {scholar.status === 'With_Accountant' && 'It is with the PhD Accountant, who checks the payments and approves it for the university.'}
+            {scholar.status === 'On_Hold' && 'The PhD Accountant has put it on hold.'}
+            {scholar.status === 'Sent_To_University' && `Approved by the PhD Accountant${scholar.accountantCheck?.at ? ` on ${phdDate(scholar.accountantCheck.at)}` : ''} and sent to the university.`}
+            {scholar.status === 'Enrolled' && 'The university has given the enrollment number.'}
+            {scholar.status === 'Cancelled' && 'This admission is cancelled.'}
+          </p>
+        </div>
+      )}
+      {accountant && withMe && canAct && (
         <div className="mt-3 space-y-2 border-t border-slate-100 pt-4">
           <Button onClick={() => ask('approve')} disabled={!!busy || waiting.length > 0} className="h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
             <Send className="mr-1.5 h-4 w-4" />Approve and send to university
@@ -195,7 +236,7 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
           </Button>
         </div>
       )}
-      {!withMe && (
+      {accountant && !withMe && (
         <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
           {scholar.status === 'Submitted' && 'It is with the PhD Coordinator. Your decision opens when it is sent to you.'}
           {scholar.status === 'Changes_Requested' && 'It is with the centre for correction. It comes to you again through the PhD Coordinator.'}
@@ -222,7 +263,6 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">{scholar.name}</h1>
               <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>
               {scholar.enrollmentNumber && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700">{scholar.enrollmentNumber}</span>}
             </div>
             <p className="mt-1 text-sm text-slate-700">
@@ -232,7 +272,7 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
               <span className="flex items-center gap-1.5 font-semibold text-slate-700"><Building2 className="h-3.5 w-3.5" />{[scholar.center?.name, scholar.center?.city].filter(Boolean).join(', ') || 'Centre not found'}</span>
               {scholar.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{scholar.phone}</span>}
               {scholar.submittedAt && <span>Submitted on {phdDate(scholar.submittedAt)}</span>}
-              {scholar.coordinatorCheck?.at && <span>Sent to you on {phdDate(scholar.coordinatorCheck.at)}</span>}
+              {scholar.coordinatorCheck?.at && <span>{accountant ? 'Sent to you' : 'Sent to the PhD Accountant'} on {phdDate(scholar.coordinatorCheck.at)}</span>}
             </div>
           </div>
         </div>
@@ -257,24 +297,37 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
         </div>
       )}
 
+      <PhdAreaSwitch scholar={scholar} area={showWork ? 'work' : 'admission'} onArea={setArea} canMake={canMake} onMake={setFormKind} />
+
+      {showWork ? <PhdWorkSide scholar={scholar} canMake={canMake} onMake={() => setFormKind('work')} /> : (
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+          {/* on a small screen the decision comes first */}
+          <div className="xl:order-2 xl:sticky xl:top-4">{decisionCard}</div>
+
+          <div className="min-w-0 space-y-4 xl:order-1 xl:col-span-2">
+            <div role="tablist" aria-label="Parts of the admission" className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1">
+              {sections.map(([key, label, mark]) => (
+                <button key={key} type="button" role="tab" aria-selected={section === key} onClick={() => setSection(key)}
+                  className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${section === key ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>
+                  {label}
+                  {mark && <span className={`rounded-full px-1.5 text-xs font-semibold tabular-nums ${section === key ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>{mark}</span>}
+                </button>
+              ))}
+            </div>
+
+            {section === 'payments' && (
+              <>
       {/* the money: the fee, and how much of it has come */}
       <section aria-labelledby="phd-acc-money" className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 id="phd-acc-money" className="text-sm font-semibold text-slate-900">Fee and payment</h2>
+            <h2 id="phd-acc-money" className="text-sm font-semibold text-slate-900">Admission fee</h2>
             <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <span className="text-4xl font-bold tabular-nums tracking-tight text-slate-900">{rupee(money.verified)}</span>
-              <span className="text-sm text-slate-600">verified of {rupee(money.total)} total fee</span>
+              <span className="text-sm text-slate-600">verified of {rupee(money.total)} total</span>
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-700">{money.percent}%</span>
             </p>
           </div>
-          <dl className="flex flex-wrap items-end gap-x-3 gap-y-2 text-sm">
-            <div><dt className="text-xs text-slate-500">Admission fee</dt><dd className="font-semibold tabular-nums text-slate-900">{rupee(fees.admissionFee)}</dd></div>
-            <span aria-hidden="true" className="pb-0.5 text-slate-400">+</span>
-            <div><dt className="text-xs text-slate-500">PhD Work fee</dt><dd className="font-semibold tabular-nums text-slate-900">{pw.selected ? rupee(fees.phdWorkFee) : 'Not taken'}</dd></div>
-            <span aria-hidden="true" className="pb-0.5 text-slate-400">=</span>
-            <div><dt className="text-xs text-slate-500">Total fee</dt><dd className="font-bold tabular-nums text-teal-800">{rupee(money.total)}</dd></div>
-          </dl>
         </div>
 
         <PhdMoneyBar fees={fees} legend={false} className="mt-4" />
@@ -303,11 +356,6 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
         </dl>
       </section>
 
-      {/* on a small screen the decision comes before the long parts */}
-      <div className="xl:hidden">{decisionCard}</div>
-
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
           <Card id="phd-acc-payments" title="Payments" flush
             aside={<span className="text-xs text-slate-500">{payments.length} entered{waiting.length ? ` · ${waiting.length} to check` : ''}</span>}>
             {payments.length === 0 ? (
@@ -322,7 +370,7 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
                     <li key={p._id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
                       <button type="button" onClick={() => setPayId(p._id)} aria-label={`Open the payment of ${rupee(p.amount)}`}
                         className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-                        {proof && phdIsImage(proof) ? <img src={proof} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileText className="h-6 w-6 text-slate-400" />}
+                        <PhdProofThumb src={proof} />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -340,9 +388,9 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
                         {p.status === 'verified' && <div className="mt-1 text-xs text-emerald-700">Verified{p.verifiedBy?.name ? ` by ${p.verifiedBy.name}` : ''}{p.verifiedAt ? ` on ${phdDate(p.verifiedAt)}` : ''}</div>}
                         {p.status === 'rejected' && <div className="mt-1 text-xs text-red-700">Rejected{p.verifiedAt ? ` on ${phdDate(p.verifiedAt)}` : ''}{p.statusNote ? `: ${p.statusNote}` : ''}</div>}
                       </div>
-                      <Button onClick={() => setPayId(p._id)} variant={p.status === 'pending' && canAct ? 'default' : 'outline'}
-                        className={`h-10 shrink-0 ${p.status === 'pending' && canAct ? 'bg-teal-700 text-white hover:bg-teal-800' : 'border-slate-300 text-slate-800'}`}>
-                        {p.status === 'pending' && canAct ? 'Check payment' : 'Open'}
+                      <Button onClick={() => setPayId(p._id)} variant={p.status === 'pending' && accountant && canAct ? 'default' : 'outline'}
+                        className={`h-10 shrink-0 ${p.status === 'pending' && accountant && canAct ? 'bg-teal-700 text-white hover:bg-teal-800' : 'border-slate-300 text-slate-800'}`}>
+                        {p.status === 'pending' && accountant && canAct ? 'Check payment' : 'Open proof'}
                       </Button>
                     </li>
                   );
@@ -350,7 +398,35 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
               </ul>
             )}
           </Card>
-
+              </>
+            )}
+            {section === 'timeline' && <PhdTimelineCard kind="admission" scholar={scholar} canMake={canMake} onMake={() => setFormKind('admission')} />}
+            {section === 'inventory' && (
+              <PhdItemsOverview scholar={scholar} aside={canMake && (
+                <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />Add or tick in PhD Inventory</Button>
+              )} />
+            )}
+            {section === 'details' && (
+              <>
+          <Card title="Documents from the centre">
+            {documents.length === 0 ? <p className="text-sm font-medium text-amber-700">No document is uploaded.</p> : (
+              <ul className="space-y-2">
+                {documents.map(d => (
+                  <li key={d._id}>
+                    <a href={`${MEDIA}${d.fileUrl}`} target="_blank" rel="noreferrer"
+                      className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 hover:border-teal-400 hover:bg-teal-50">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"><FileText className="h-4 w-4" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">{d.name || 'Documents'}</span>
+                        <span className="block truncate text-xs text-slate-500">{[d.fileName, d.sizeKb ? `${d.sizeKb} KB` : '', `uploaded ${phdDate(d.uploadedAt)}`].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium text-teal-700">Open</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
           <Card id="phd-acc-details" title="Details going to the university"
             aside={empty === 0
               ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700"><Check className="h-3 w-3" />All filled</span>
@@ -400,53 +476,9 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
               </div>
             </div>
           </Card>
-
-          <Card title="PhD Work" aside={pw.selected && <span className="text-sm font-bold tabular-nums text-slate-900">{rupee(pw.fee)}</span>}>
-            {pw.selected ? (
-              <>
-                <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {phdWorkNames(pw).map(name => (
-                    <li key={name} className="flex items-start gap-2 text-sm text-slate-800"><Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" /><span>{name}</span></li>
-                  ))}
-                </ul>
-                <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                  One fee for all of it: {rupee(pw.fee)}. {pw.appliedWith === 'later' ? 'Applied after the admission' : 'Taken with the admission'} on {phdDate(pw.appliedAt)}.
-                </p>
               </>
-            ) : <p className="text-sm text-slate-600">PhD Work is not taken. The fee is the admission fee only.</p>}
-          </Card>
-
-          <Card title="Work and payment timeline">
-            {scholar.timeline?.startDate
-              ? <PhdTimelineView timeline={scholar.timeline} now={scholar.timelineNow} fees={fees} cancelled={scholar.status === 'Cancelled'} />
-              : <p className="text-sm text-slate-600">The PhD Coordinator has not made the timeline yet. It shows here with the 4 phases and the money of each phase.</p>}
-          </Card>
-        </div>
-
-        {/* stays in view while the long parts scroll; scrolls inside itself on a short screen */}
-        <div className="space-y-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
-          <div className="hidden xl:block">{decisionCard}</div>
-
-          <Card title="Documents from the centre">
-            {documents.length === 0 ? <p className="text-sm font-medium text-amber-700">No document is uploaded.</p> : (
-              <ul className="space-y-2">
-                {documents.map(d => (
-                  <li key={d._id}>
-                    <a href={`${MEDIA}${d.fileUrl}`} target="_blank" rel="noreferrer"
-                      className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 hover:border-teal-400 hover:bg-teal-50">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"><FileText className="h-4 w-4" /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-slate-900">{d.name || 'Documents'}</span>
-                        <span className="block truncate text-xs text-slate-500">{[d.fileName, d.sizeKb ? `${d.sizeKb} KB` : '', `uploaded ${phdDate(d.uploadedAt)}`].filter(Boolean).join(' · ')}</span>
-                      </span>
-                      <span className="shrink-0 text-sm font-medium text-teal-700">Open</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
             )}
-          </Card>
-
+            {section === 'history' && (
           <Card title="History">
             <ol className="space-y-4 border-l border-slate-200 pl-4">
               {history.map((h, i) => (
@@ -458,10 +490,13 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
               ))}
             </ol>
           </Card>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
-      <PhdPaymentCheckDialog payment={opened} scholar={scholar} canCheck={canAct} onClose={() => setPayId(null)} onChecked={setScholar} />
+      <PhdTimelineFormDialog kind={canMake ? formKind : ''} scholar={scholar} onClose={() => setFormKind('')} onSaved={timelineSaved} />
+      <PhdPaymentCheckDialog payment={opened} scholar={scholar} canCheck={accountant && canAct} onClose={() => setPayId(null)} onChecked={setScholar} />
 
       <Dialog open={!!asking} onOpenChange={open => { if (!open && !busy) setDecision(''); }}>
         <DialogContent className="sm:max-w-md">
@@ -474,7 +509,7 @@ export default function PhdAccountantScholar({ scholarId, onBack, backLabel = 'P
               {decision === 'approve' ? (
                 <div className="space-y-2">
                   <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-4 text-sm">
-                    <div className="flex justify-between py-2"><dt className="text-slate-600">Total fee</dt><dd className="font-semibold tabular-nums text-slate-900">{rupee(money.total)}</dd></div>
+                    <div className="flex justify-between py-2"><dt className="text-slate-600">Admission fee</dt><dd className="font-semibold tabular-nums text-slate-900">{rupee(money.total)}</dd></div>
                     <div className="flex justify-between py-2"><dt className="text-slate-600">Verified</dt><dd className="font-semibold tabular-nums text-emerald-700">{rupee(money.verified)}</dd></div>
                     <div className="flex justify-between py-2"><dt className="text-slate-600">Not paid yet</dt><dd className="font-semibold tabular-nums text-slate-900">{rupee(money.notPaid)}</dd></div>
                   </dl>

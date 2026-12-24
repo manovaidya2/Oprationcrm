@@ -1,14 +1,14 @@
 import { useAuth } from '@/context/AuthContext';
-import PhdScholarDetail from './PhdScholarDetail';
-import { PhdCoordinatorPanel } from './PhdCoordinatorPanel';
+import PhdTeamScholarPage from './PhdTeamScholarPage';
 
-// A scholar's page as the PhD team opens it (every centre): the centre's page without the centre's buttons, with the
-// coordinator's part on top. Only the PhD Coordinator acts there; Admin looks.
-export default function PhdTeamScholar({ scholarId, onBack, backLabel }) {
+// A scholar's page as the PhD team opens it (every centre). Who is looking decides the part beside the details:
+// the PhD Coordinator checks and sends on and makes the timeline, the PhD Accountant checks the payments and decides,
+// Admin only looks. area / section: the side it opens on (the PhD Work list opens the PhD Work side); make: the timeline form of that side is open at once.
+export default function PhdTeamScholar({ scholarId, onBack, backLabel, area, section, make }) {
   const { user } = useAuth();
-  const canAct = user?.role === 'PhdCoordinator';
+  const role = user?.role;
   return (
-    <PhdScholarDetail key={scholarId} scholarId={scholarId} readOnly onBack={onBack} backLabel={backLabel}
-      teamPanel={(scholar, apply) => <PhdCoordinatorPanel scholar={scholar} apply={apply} canAct={canAct} />} />
+    <PhdTeamScholarPage key={scholarId} scholarId={scholarId} startArea={area} startSection={section} startMaking={make} onBack={onBack} backLabel={backLabel}
+      mode={role === 'PhdAccountant' ? 'accountant' : 'coordinator'} canAct={role === 'PhdCoordinator' || role === 'PhdAccountant'} />
   );
 }

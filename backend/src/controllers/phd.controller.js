@@ -12,10 +12,9 @@ const PhdBank = require('../models/PhdBank');
 const { audit } = require('../utils/helpers');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
-const { phdTimelineNow } = require('../utils/phdTimeline');
 const { notifyRole } = require('../utils/helpers');
 const { PHD_ROLES } = require('../utils/phdRoles');
-const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
+const { PHD_TIMELINE_STATUSES, phdTimelines } = require('../utils/phdTimeline');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -127,6 +126,7 @@ function applyPhdWorkOfForm(scholar, d, user, strict) {
     appliedBy:   clean.selected ? (keep && before.appliedBy ? before.appliedBy : user._id) : undefined,
     status:      clean.selected && keep ? (before.status || '') : '',
   };
+  if (!clean.selected) scholar.set('workTimeline', undefined);   // no PhD Work any more: its timeline goes too
 }
 
 // The scholar's documents: ONE PDF holding all of them (as in the regular admission form). A new PDF takes the place of
@@ -214,7 +214,7 @@ function markSubmitted(scholar, user) {
 // what the pages get: the scholar with its fee figures and the PhD Work as text
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), timelineNow: phdTimelineNow(obj.timeline) };
+  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
@@ -227,6 +227,7 @@ const fullScholar = id => PhdScholar.findById(id)
   .populate('payments.verifiedBy', 'name role')
   .populate('coordinatorCheck.by', 'name role')
   .populate('accountantCheck.by', 'name role')
+  .populate('demands.doneBy deliverables.doneBy', 'name role')
   .populate('statusHistory.changedBy', 'name role');
 // used by the PhD team's controller too
 exports.view = view;
@@ -249,13 +250,15 @@ exports.list = asyncHandler(async (req, res) => {
 // ── GET /api/phd/admissions — the PhD team's list: the PhD admissions of every centre (drafts are not in it) ──
 exports.listAll = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $ne: 'Draft' } })
-    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status center createdAt submittedAt')
+    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status center createdAt submittedAt statusHistory.status statusHistory.at')
     .populate('center', 'name city state')
     .sort({ submittedAt: -1, createdAt: -1 })
     .lean();
   res.json(rows.map(row => {
-    const { payments, ...rest } = row;
-    return { ...rest, fees: phdFees(row), phdWorkText: phdWorkText(row.phdWork) };
+    const { payments, statusHistory, ...rest } = row;
+    // when it last came to the coordinator, and whether that was after a correction
+    const sent = (statusHistory || []).filter(h => h.status === 'Submitted');
+    return { ...rest, fees: phdFees(row), phdWorkText: phdWorkText(row.phdWork), sentAt: sent.at(-1)?.at || row.submittedAt, sentAgain: sent.length > 1 };
   }));
 });
 

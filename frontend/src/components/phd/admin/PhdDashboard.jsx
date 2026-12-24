@@ -69,7 +69,7 @@ export default function PhdDashboard() {
         <Tile label="New to check" caption="With the PhD Coordinator" icon={ClipboardCheck} tone="bg-sky-50 text-sky-700" value={count(['Submitted'])} />
         <Tile label="In Process" caption="With accountant or university" icon={Hourglass} tone="bg-indigo-50 text-indigo-600" value={count(IN_PROCESS)} />
         <Tile label="Enrolled" caption="Enrollment number received" icon={GraduationCap} tone="bg-emerald-50 text-emerald-600" value={count(['Enrolled'])} />
-        <Tile label="Total PhD fee" caption="Admission fee and PhD Work" icon={IndianRupee} tone="bg-slate-100 text-slate-600" value={rupee(money.total)} />
+        <Tile label="Total PhD fee" caption="Admission fee of every PhD admission" icon={IndianRupee} tone="bg-slate-100 text-slate-600" value={rupee(money.total)} />
         <Tile label="Received (verified)" caption="Checked by the PhD team" icon={BadgeCheck} tone="bg-emerald-50 text-emerald-600" value={rupee(money.verified)} />
         <Tile label="Waiting for check" caption="Entered by centres, not checked yet" icon={AlertCircle} tone="bg-amber-50 text-amber-600" value={rupee(money.pending)} />
         <Tile label="Balance" caption="Still to come from centres" icon={Wallet} tone="bg-rose-50 text-rose-600" value={rupee(money.due)} />
@@ -143,7 +143,7 @@ export default function PhdDashboard() {
                 <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
                   <th scope="col" className="py-2 pr-3 font-semibold">Centre</th>
                   <th scope="col" className="py-2 pr-3 text-right font-semibold">Admissions</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-semibold">Total fee</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-semibold">Admission fee</th>
                   <th scope="col" className="py-2 pr-3 text-right font-semibold">Verified</th>
                   <th scope="col" className="py-2 pr-3 text-right font-semibold">Waiting</th>
                   <th scope="col" className="py-2 text-right font-semibold">Balance</th>

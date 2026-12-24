@@ -219,11 +219,9 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             action={!cancelled && !readOnly && (
               <Button size="sm" onClick={() => setPayOpen(true)} className="bg-teal-700 text-white hover:bg-teal-800"><Plus className="mr-1 h-4 w-4" />Add payment</Button>
             )}>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <dl className="grid grid-cols-3 gap-3">
               {[
                 ['Admission fee', rupee(fees.admissionFee), 'text-slate-800'],
-                ['PhD Work', pw.selected ? rupee(fees.phdWorkFee) : 'Not added', 'text-slate-800'],
-                ['Total', rupee(fees.total), 'text-teal-800'],
                 ['Paid', rupee(fees.paid), 'text-emerald-700'],
                 ['Balance', rupee(fees.due), fees.due > 0 ? 'text-amber-700' : 'text-slate-800'],
               ].map(([label, value, tone]) => (
@@ -296,9 +294,15 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
                 </ul>
                 {!phdWorkNames(pw).length && <p className="text-sm text-amber-700">No work is ticked yet. Open the form and tick what is needed.</p>}
                 <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
-                  PhD Work fee: <span className="font-bold tabular-nums text-slate-800">{rupee(pw.fee)}</span>
+                  PhD Work fee: <span className="font-bold tabular-nums text-slate-800">{rupee(pw.fee)}</span> <span className="text-slate-500">(apart from the admission fee)</span>
                   <span className="text-slate-400"> · {pw.appliedWith === 'later' ? 'applied' : 'added with the admission'} on {phdDate(pw.appliedAt)}</span>
                 </p>
+                {scholar.workTimeline?.startDate && (
+                  <div className="mt-4 border-t border-slate-100 pt-4">
+                    <h3 className="mb-3 text-sm font-semibold text-slate-800">PhD Work timeline</h3>
+                    <PhdTimelineView timeline={scholar.workTimeline} now={scholar.workTimelineNow} work cancelled={cancelled} />
+                  </div>
+                )}
               </>
             ) : (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -315,12 +319,12 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
           </Card>
 
           {!readOnly && (
-            <Card title={scholar.timeline?.startDate ? 'Work and payment timeline' : 'From the PhD team'}>
+            <Card title={scholar.timeline?.startDate ? 'Admission timeline' : 'From the PhD team'}>
               {scholar.timeline?.startDate ? (
                 <PhdTimelineView timeline={scholar.timeline} now={scholar.timelineNow} fees={fees} cancelled={cancelled} />
               ) : (
                 <p className="text-sm text-slate-500">
-                  After the PhD Coordinator checks this admission, the work and payment timeline (4 phases: the documents and the payment of each) will show here.
+                  After the PhD Coordinator checks this admission, the admission timeline (4 phases with their dates) will show here.
                 </p>
               )}
             </Card>

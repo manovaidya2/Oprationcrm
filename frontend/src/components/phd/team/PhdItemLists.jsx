@@ -1,0 +1,76 @@
+import { Check, Loader2, Trash2 } from 'lucide-react';
+import { PHD_LISTS, phdDate, phdItemsCount } from '@/lib/phd';
+import { PhdCard } from './PhdScholarParts';
+
+// how much of a list is ticked: "3 of 8 received" with a bar
+export function PhdItemsProgress({ list, items, className = '' }) {
+  const { done, total } = phdItemsCount(items);
+  if (!total) return <span className="text-xs text-slate-500">Nothing in the list</span>;
+  const all = done === total;
+  return (
+    <div className={className}>
+      <div className="whitespace-nowrap text-sm text-slate-700"><span className={`font-semibold tabular-nums ${all ? 'text-emerald-700' : 'text-slate-900'}`}>{done} of {total}</span> {PHD_LISTS[list].done.toLowerCase()}</div>
+      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className={`h-full rounded-full ${all ? 'bg-emerald-600' : 'bg-teal-600'}`} style={{ width: `${(done / total) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+// The lines of a list, each with its tick. canEdit: the coordinator ticks and removes; else only shown.
+// busy: the _id being saved
+export function PhdItemRows({ list, items = [], canEdit = false, busy = '', onTick, onRemove }) {
+  const words = PHD_LISTS[list];
+  return (
+    <ul className="divide-y divide-slate-100">
+      {items.map(item => {
+        const box = (
+          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${item.done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white'}`}>
+            {busy === item._id ? <Loader2 className={`h-3.5 w-3.5 animate-spin ${item.done ? '' : 'text-slate-500'}`} /> : item.done && <Check className="h-4 w-4" strokeWidth={3} />}
+          </span>
+        );
+        const text = (
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-sm font-medium text-slate-900">{item.name}</span>
+            <span className={`block text-xs ${item.done ? 'text-emerald-700' : 'text-slate-500'}`}>
+              {item.done ? `${words.done} on ${phdDate(item.doneAt)}${item.doneBy?.name ? ` · ${item.doneBy.name}` : ''}` : words.notDone}
+            </span>
+          </span>
+        );
+        return (
+          <li key={item._id} className="flex items-center">
+            {canEdit ? (
+              <button type="button" role="checkbox" aria-checked={!!item.done} aria-label={`${item.name}: ${words.done.toLowerCase()}`} disabled={!!busy} onClick={() => onTick(item)}
+                className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">{box}{text}</button>
+            ) : <div className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3">{box}{text}</div>}
+            {canEdit && !item.done && (
+              <button type="button" onClick={() => onRemove(item)} disabled={!!busy} aria-label={`Remove ${item.name}`} title="Remove"
+                className="mr-3 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"><Trash2 className="h-4 w-4" /></button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Both lists on the student's page, to look at; aside: the button that opens them in PhD Inventory
+export function PhdItemsOverview({ scholar, aside }) {
+  return (
+    <div className="space-y-3">
+      {aside && <div className="flex justify-end">{aside}</div>}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        {Object.entries(PHD_LISTS).map(([list, words]) => {
+          const items = scholar[list] || [];
+          const { done, total } = phdItemsCount(items);
+          return (
+            <PhdCard key={list} title={words.label} about={words.about} flush
+              aside={total > 0 && <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${done === total ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>{done} of {total}</span>}>
+              {total ? <PhdItemRows list={list} items={items} /> : <p className="px-5 py-8 text-center text-sm text-slate-500">Nothing in the list yet</p>}
+            </PhdCard>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

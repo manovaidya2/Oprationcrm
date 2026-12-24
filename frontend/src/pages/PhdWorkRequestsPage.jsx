@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, ChevronRight, ClipboardList, Loader2, Search } from 'lucide-react';
+import { BookOpenCheck, CalendarClock, ChevronRight, ClipboardList, FilePlus2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Input } from '@/components/ui/input';
+import { useAuth } from '@/context/AuthContext';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { phdDate, phdStatus, rupee } from '@/lib/phd';
+import { PHD_TIMELINE_STATUSES, phdDate, phdPhaseText, phdStatus, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
+import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
-// PhD Work asked for after the admission (not with it): the scholars whose centre applied for it later.
-// A scholar opens with the works that were ticked and the payments.
+// Every scholar PhD Work is asked for: taken with the admission, or applied for later by the centre.
+// PhD Work is apart from the admission: its fee is not in the admission fee, and it has its own timeline. A row opens the
+// PhD Work side of the scholar. Its payment comes later.
 // embedded: shown as a tab of Admin's PhD page, which has the heading already.
 export default function PhdWorkRequestsPage({ embedded = false }) {
+  const { user } = useAuth();
+  const coordinator = user?.role === 'PhdCoordinator';
   const [rows, setRows] = useState(null);   // null while the first load runs
   const [openId, setOpenId] = useState(null);
+  const [making, setMaking] = useState(false);   // opened with "Make timeline": its form is open at once
   const [search, setSearch] = useState('');
+  const [centre, setCentre] = useState('all');
+  const [tab, setTab] = useState('all');
 
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick(t => t + 1), []);
@@ -26,75 +33,80 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Work" onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} area="work" backLabel="PhD Work" make={making} onBack={() => { setOpenId(null); setMaking(false); load(); }} />;
 
-  const list = rows || [];
+  // the newest request on top
+  const when = s => new Date(s.phdWork?.appliedAt || s.submittedAt || 0);
+  const all = [...(rows || [])].sort((a, b) => when(b) - when(a));
+  const later = s => s.phdWork?.appliedWith === 'later';
+  // its timeline can be made once the admission is checked and sent on
+  const toMake = s => PHD_TIMELINE_STATUSES.includes(s.status) && !s.workTimeline?.startDate;
+  const groups = { all, make: all.filter(toMake), admission: all.filter(s => !later(s)), later: all.filter(later) };
+  const centres = [...new Map(all.filter(s => s.center?._id).map(s => [s.center._id, s.center])).values()]
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const q = search.trim().toLowerCase();
-  const filtered = q ? list.filter(s => [s.name, s.phone, s.subject, s.center?.name, s.phdWorkText].some(v => String(v || '').toLowerCase().includes(q))) : list;
+  const filtered = groups[tab].filter(s => (centre === 'all' || s.center?._id === centre)
+    && (!q || [s.name, s.phone, s.subject, s.center?.name, s.phdWorkText].some(v => String(v || '').toLowerCase().includes(q))));
+  const filtering = q || centre !== 'all';
+
+  const tiles = [
+    { label: 'PhD Work requests',  caption: 'Every scholar who asked for it', icon: ClipboardList, tone: 'bg-teal-50 text-teal-700',     value: all.length },
+    { label: 'With the admission', caption: 'Asked in the admission form',    icon: BookOpenCheck, tone: 'bg-indigo-50 text-indigo-700', value: groups.admission.length },
+    { label: 'Applied later',      caption: 'Asked after the admission',      icon: FilePlus2,     tone: 'bg-amber-50 text-amber-700',   value: groups.later.length },
+    { label: 'Timeline to make',   caption: 'PhD Work timeline not made',     icon: CalendarClock, tone: 'bg-violet-50 text-violet-700', value: groups.make.length },
+  ];
+  const tabs = [
+    { key: 'all',       label: 'All requests',       count: groups.all.length },
+    { key: 'make',      label: 'Timeline to make',   count: groups.make.length },
+    { key: 'admission', label: 'With the admission', count: groups.admission.length },
+    { key: 'later',     label: 'Applied later',      count: groups.later.length },
+  ];
 
   return (
     <div className="space-y-5">
-      {!embedded && (
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-800">PhD Work</h1>
-            <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">Scholars whose centre applied for PhD Work after the admission. PhD Work taken with the admission is on the scholar&apos;s page in PhD Admissions.</p>
-        </div>
-      )}
+      <PhdPageHead title="PhD Work" embedded={embedded}
+        about="Every PhD Work request from the centres: asked with the admission or applied for later. It has its own fee and its own timeline, apart from the admission." />
 
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <Input aria-label="Search PhD Work" className="h-10 border-slate-200 bg-white pl-10 text-sm placeholder:text-slate-400"
-          placeholder="Search by scholar, centre or work…" value={search} onChange={e => setSearch(e.target.value)} />
+      <PhdStatTiles tiles={tiles} loading={!rows} />
+
+      <div className="flex flex-col gap-3">
+        <PhdTabs work label="PhD Work requests by when they were asked" tabs={tabs} value={tab} onChange={setTab} loading={!rows} />
+        <PhdFilters search={search} onSearch={setSearch} label="Search PhD Work" placeholder="Search by scholar, centre or work…"
+          centres={centres} centre={centre} onCentre={setCentre} />
       </div>
 
-      {!rows ? (
-        <div className="flex h-40 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-teal-600" /></div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-slate-200 py-16 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50"><ClipboardList className="h-7 w-7 text-teal-700" /></div>
-          <p className="text-sm font-semibold text-slate-600">{q ? 'No results found' : 'No PhD Work applied later yet'}</p>
-          <p className="mt-1 text-xs text-slate-400">{q ? `No match for "${search}"` : 'A scholar shows here when the centre applies for PhD Work after the admission'}</p>
-        </div>
+      {!rows ? <PhdLoading /> : filtered.length === 0 ? (
+        <PhdEmpty icon={ClipboardList} title={filtering ? 'No results found' : all.length === 0 ? 'No PhD Work request yet' : 'No request in this tab'}
+          about={filtering ? 'Change the search or the centre' : all.length === 0 ? 'A scholar shows here when the centre asks for PhD Work, with the admission or later' : 'Look in the other tabs'} />
       ) : (
-        <ul className="space-y-2">
+        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Works asked' }, { label: 'Asked on' }, { label: 'Admission' }, { label: 'PhD Work fee', right: true }, { label: 'PhD Work timeline' }, { label: '' }]}>
           {filtered.map(s => {
             const st = phdStatus(s.status);
-            const fees = s.fees || {};
             return (
-              <li key={s._id} className="group relative rounded-xl border border-slate-200 bg-white transition-all hover:border-teal-300 hover:shadow-md">
-                <div className="flex items-center justify-between gap-3 p-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* the whole row opens the scholar: the button's click area is stretched over it */}
-                      <button type="button" onClick={() => setOpenId(s._id)}
-                        className="text-left text-sm font-semibold text-slate-800 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-teal-600">
-                        {s.name}
-                      </button>
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>
-                      {s.enrollmentNumber && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700">{s.enrollmentNumber}</span>}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
-                      <span className="flex items-center gap-1 font-semibold text-slate-600"><Building2 className="h-3 w-3" />{s.center?.name || 'Centre not found'}</span>
-                      {s.subject && <span>PhD in {s.subject}</span>}
-                      {s.phdWork?.appliedAt && <span>Applied on {phdDate(s.phdWork.appliedAt)}</span>}
-                    </div>
-                    <p className="mt-1.5 text-sm text-slate-700"><span className="text-xs font-semibold text-slate-500">Works asked: </span>{s.phdWorkText || '—'}</p>
-                    <div className="mt-1 text-xs text-slate-500">
-                      PhD Work fee <span className="font-semibold tabular-nums text-slate-700">{rupee(s.phdWork?.fee)}</span>
-                      {' · '}Total <span className="font-semibold tabular-nums text-slate-700">{rupee(fees.total)}</span>
-                      {' · '}Paid <span className="font-semibold tabular-nums text-slate-700">{rupee(fees.paid)}</span>
-                      {' · '}Balance <span className={`font-semibold tabular-nums ${fees.due > 0 ? 'text-amber-700' : 'text-slate-700'}`}>{rupee(fees.due)}</span>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-slate-500" />
-                </div>
-              </li>
+              <tr key={s._id} onClick={() => setOpenId(s._id)} className="cursor-pointer border-b border-slate-100 align-top last:border-0 hover:bg-teal-50/40">
+                <PhdNameCell scholar={s} onOpen={setOpenId} line={s.subject ? `PhD in ${s.subject}` : ''} />
+                <td className="max-w-80 px-4 py-3">
+                  <div className="line-clamp-3 text-sm text-slate-800" title={s.phdWorkText}>{s.phdWorkText || '—'}</div>
+                  <div className="mt-1 text-xs text-slate-500">{(s.phdWork?.items || []).length} work{(s.phdWork?.items || []).length === 1 ? '' : 's'} ticked</div>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="whitespace-nowrap text-slate-800">{phdDate(s.phdWork?.appliedAt || s.submittedAt)}</div>
+                  <div className={`whitespace-nowrap text-xs font-medium ${later(s) ? 'text-amber-700' : 'text-slate-500'}`}>{later(s) ? 'Applied later' : 'With the admission'}</div>
+                </td>
+                <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span></td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{rupee(s.phdWork?.fee)}</td>
+                <td className="px-4 py-3">
+                  {s.workTimeline?.startDate ? <span className="whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-800">{phdPhaseText(s.workTimeline, s.workTimelineNow)}</span>
+                    : toMake(s) ? (coordinator
+                      ? <button type="button" onClick={e => { e.stopPropagation(); setMaking(true); setOpenId(s._id); }} className="whitespace-nowrap rounded-lg bg-violet-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-1">Make timeline</button>
+                      : <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">To make</span>)
+                    : <span className="text-xs text-slate-500">{s.status === 'Cancelled' ? 'Admission cancelled' : 'After the admission is checked'}</span>}
+                </td>
+                <td className="px-2 py-3 text-slate-300"><ChevronRight className="h-4 w-4" /></td>
+              </tr>
             );
           })}
-        </ul>
+        </PhdTable>
       )}
     </div>
   );

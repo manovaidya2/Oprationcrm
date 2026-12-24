@@ -134,6 +134,7 @@ const NAV_CONFIG = {
     { to: '/phd-students',   label: 'PhD Students',   icon: GraduationCap },
     { to: '/phd-work',       label: 'PhD Work',       icon: ClipboardCheck },
     { to: '/phd-timeline',   label: 'PhD Timeline',   icon: CalendarClock },
+    { to: '/phd-inventory',  label: 'PhD Inventory',  icon: ListChecks },
   ],
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
   PhdAccountant: [

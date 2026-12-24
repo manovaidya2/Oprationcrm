@@ -7,7 +7,7 @@ import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import { phdDate, phdMoney, phdStatus, rupee } from '@/lib/phd';
 import { PhdMoneyBar } from '@/components/phd/accountant/PhdMoneyBar';
-import PhdAccountantScholar from '@/components/phd/accountant/PhdAccountantScholar';
+import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 
 // the tabs: which statuses each one holds
 const TABS = [
@@ -38,7 +38,7 @@ export default function PhdAccountsPage() {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdAccountantScholar key={openId} scholarId={openId} onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Accounts" onBack={() => { setOpenId(null); load(); }} />;
 
   const list = rows || [];
   const running = list.filter(s => s.status !== 'Cancelled');
@@ -143,7 +143,7 @@ export default function PhdAccountsPage() {
               <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
                 <th scope="col" className="px-4 py-2.5 font-semibold">Student and centre</th>
                 <th scope="col" className="px-4 py-2.5 font-semibold">Stage</th>
-                <th scope="col" className="px-4 py-2.5 text-right font-semibold">Total fee</th>
+                <th scope="col" className="px-4 py-2.5 text-right font-semibold">Admission fee</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-semibold">Verified</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-semibold">Waiting</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-semibold">Not paid</th>
@@ -159,7 +159,7 @@ export default function PhdAccountsPage() {
                     <td className="px-4 py-3">
                       <button type="button" onClick={e => { e.stopPropagation(); setOpenId(s._id); }} className="text-left font-semibold text-slate-900 hover:text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">{s.name}</button>
                       <div className="text-xs text-slate-600">{s.center?.name || 'Centre not found'}{s.subject ? ` · PhD in ${s.subject}` : ''}</div>
-                      <div className="text-xs text-slate-500">{s.coordinatorCheck?.at ? `Sent to you on ${phdDate(s.coordinatorCheck.at)}` : ''}{s.phdWork?.selected ? `${s.coordinatorCheck?.at ? ' · ' : ''}with PhD Work` : ''}</div>
+                      <div className="text-xs text-slate-500">{s.coordinatorCheck?.at ? `Sent to you on ${phdDate(s.coordinatorCheck.at)}` : ''}{s.phdWork?.selected ? `${s.coordinatorCheck?.at ? ' · ' : ''}PhD Work asked` : ''}</div>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>

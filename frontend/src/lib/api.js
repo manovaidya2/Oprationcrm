@@ -456,9 +456,15 @@ export const phdTeamApi = {
   sendBack:         (id, reason) => request(`/phd/scholars/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
   sendToAccountant: (id, checks) => request(`/phd/scholars/${id}/send-to-accountant`, { method: 'POST', body: JSON.stringify({ checks }) }),
   saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
+  saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // PhD Work, apart from the admission
   timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled
-  workRequests:     () => request('/phd/work-requests'),   // PhD Work applied for after the admission
+  workRequests:     () => request('/phd/work-requests'),   // every PhD Work request
   students:         () => request('/phd/students'),        // every scholar checked and sent on by the coordinator
+  // PhD Inventory: the two lists of a student (list: 'demands' | 'deliverables')
+  inventory:        () => request('/phd/inventory'),
+  addItems:         (id, list, names)        => request(`/phd/scholars/${id}/items/${list}`, { method: 'POST', body: JSON.stringify({ names }) }),
+  tickItem:         (id, list, itemId, done) => request(`/phd/scholars/${id}/items/${list}/${itemId}`, { method: 'PATCH', body: JSON.stringify({ done }) }),
+  removeItem:       (id, list, itemId)       => request(`/phd/scholars/${id}/items/${list}/${itemId}`, { method: 'DELETE' }),
 };
 
 // Admin's PhD pages (read only): the PhD dashboard and every PhD payment, counted apart from the regular admissions

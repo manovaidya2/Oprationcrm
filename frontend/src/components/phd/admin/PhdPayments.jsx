@@ -16,8 +16,8 @@ const day = d => (d ? new Date(d).toLocaleDateString('en-CA') : '');   // YYYY-M
 // the admission.
 //  - Admin (a tab of the PhD page): for looking only
 //  - canCheck (the PhD Accountant's page): the waiting payments first, and each one opens to be verified or rejected
-// heading: the page's own heading. renderScholar(id, onBack): the scholar page a row's name opens.
-export default function PhdPayments({ canCheck = false, heading = null, renderScholar }) {
+// heading: the page's own heading.
+export default function PhdPayments({ canCheck = false, heading = null }) {
   const [rows, setRows] = useState(null);   // null while the first load runs
   const [openId, setOpenId] = useState(null);
   const [params, setParams] = useSearchParams();
@@ -39,10 +39,7 @@ export default function PhdPayments({ canCheck = false, heading = null, renderSc
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) {
-    const back = () => { setOpenId(null); load(); };
-    return renderScholar ? renderScholar(openId, back) : <PhdTeamScholar scholarId={openId} backLabel="PhD Payments" onBack={back} />;
-  }
+  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Payments" onBack={() => { setOpenId(null); load(); }} />;
 
   const setBank = value => setParams(value === 'all' ? {} : { bank: value }, { replace: true });
   const list = rows || [];
