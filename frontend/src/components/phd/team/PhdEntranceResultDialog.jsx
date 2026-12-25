@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Input } from '@/components/ui/input';
+import { PhdLetterEditor } from './PhdLetterEditor';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { phdTeamApi } from '@/lib/api';
@@ -17,21 +17,7 @@ export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClos
 
   function startEdit() {
     const values = { name: letter.name, childOf: letter.childOf, subject: letter.subject, marks: String(saved.marks), date: saved.date };
-    setEdit({ values, original: values, savedAt: saved.savedAt ?? null });
-  }
-
-  async function saveChanges(event) {
-    event.preventDefault();
-    const changes = Object.fromEntries(Object.entries(edit.values).filter(([field, value]) => value !== edit.original[field]));
-    if (!Object.keys(changes).length) { setEdit(null); return; }
-    if ('marks' in changes) changes.marks = Number(changes.marks);
-    setBusy(true);
-    try {
-      onSaved(await phdTeamApi.editEntranceResult(student._id, { ...changes, savedAt: edit.savedAt }));
-      setEdit(null);
-      toast.success('Letter updated');
-    } catch (err) { toast.error(err.message || 'Could not update the letter'); }
-    finally { setBusy(false); }
+    setEdit({ values, savedAt: saved.savedAt ?? null });
   }
 
   async function generate() {
@@ -56,22 +42,10 @@ export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClos
         )}
 
         {canEditLetter && edit && (
-          <form onSubmit={saveChanges} className="space-y-3">
-            {[
-              ['name', 'Student name', 'text'], ['childOf', 'Parent / guardian line', 'text'],
-              ['subject', 'Subject / discipline', 'text'], ['marks', 'Marks out of 100', 'number'], ['date', 'Result date', 'date'],
-            ].map(([field, label, type]) => (
-              <label key={field} className="block text-sm font-medium">{label}
-                <Input type={type} required={field !== 'childOf'} disabled={busy} maxLength={200}
-                  min={type === 'number' ? 0 : undefined} max={type === 'number' ? 100 : undefined} step="any"
-                  value={edit.values[field]} onChange={e => setEdit({ ...edit, values: { ...edit.values, [field]: e.target.value } })} />
-              </label>
-            ))}
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy}>Save changes</Button>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setEdit(null)}>Cancel</Button>
-            </div>
-          </form>
+          <PhdLetterEditor initial={edit.values} busy={busy} setBusy={setBusy} onClose={() => setEdit(null)}
+            fields={[['name', 'Student name', 'text'], ['childOf', 'Parent / guardian line', 'text'],
+              ['subject', 'Subject / discipline', 'text'], ['marks', 'Marks out of 100', 'number'], ['date', 'Result date', 'date']]}
+            onSave={async changes => onSaved(await phdTeamApi.editEntranceResult(student._id, { ...changes, savedAt: edit.savedAt }))} />
         )}
 
         {letter && !edit && (

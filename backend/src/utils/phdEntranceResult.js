@@ -44,16 +44,24 @@ function entranceLetter(s) {
   };
 }
 
+function offerDates(resultDate) {
+  const base = ist(resultDate);
+  const dates = [8, 9, 10].map(days => new Date(+base + days * 86400000));
+  const weekdays = dates.slice(0, 2).filter(day => ![0, 6].includes(day.getUTCDay()));
+  return weekdays.length ? weekdays : dates.slice(2);
+}
+
 function admissionOffer(s, letter) {
-  const date = ist(s.entranceResult.date);
-  date.setUTCDate(date.getUTCDate() + 8);
-  while ([0, 6].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() + 1);
+  const edits = s.entranceResult.offerEdits || {};
+  const dates = offerDates(s.entranceResult.date);
+  const date = dates.find(d => +d - +ist(s.entranceResult.date) === edits.dayOffset * 86400000) || dates[0];
   const number = String(s.entranceResult.number).padStart(4, '0');
   return {
     date: date.toISOString().slice(0, 10).split('-').reverse().join('/'),
     ref: `Ph.D/${date.getUTCFullYear()}/${number}`,
-    name: letter.name, childOf: letter.childOf, subject: letter.subject,
-    address: [s.address, s.city, s.state, s.pinCode].filter(Boolean).join(', '),
+    name: edits.name ?? letter.name, childOf: edits.childOf ?? letter.childOf, subject: edits.subject ?? letter.subject,
+    address: edits.address ?? [s.address, s.city, s.state, s.pinCode].filter(Boolean).join(', '),
+    dateOptions: dates.map(d => d.toISOString().slice(0, 10)), savedAt: edits.savedAt ?? null,
   };
 }
 

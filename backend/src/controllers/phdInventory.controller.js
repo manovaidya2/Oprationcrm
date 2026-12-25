@@ -98,6 +98,25 @@ exports.tick = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
+exports.editAdmissionOffer = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, 'subject fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceResult');
+  const result = entranceResultView(scholar);
+  if (!result) throw fail(409, 'Generate the entrance result first');
+  const { savedAt, sourceSavedAt, date, ...changes } = req.body;
+  if (date && !result.offer.dateOptions.includes(date)) throw fail(400, 'Select an available offer date');
+  if (date) changes.dayOffset = (Date.parse(date) - Date.parse(result.date)) / 86400000;
+  const prefix = 'entranceResult.offerEdits.';
+  const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
+  for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
+  const updated = await PhdScholar.updateOne({
+    _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, 'entranceResult.savedAt': sourceSavedAt,
+    'entranceResult.number': scholar.entranceResult.number, [prefix + 'savedAt']: savedAt,
+  }, { $set: set }, { runValidators: true });
+  if (!updated.modifiedCount) throw fail(409, 'Letter changed. Refresh Inventory and try again');
+  await audit('phd_admission_offer_edited', 'PhdScholar', scholar._id, req.user, { before: result.offer, changes }, 'Admission offer corrected for ' + scholar.name);
+  await done(res, scholar);
+});
+
 exports.editEntranceResult = asyncHandler(async (req, res) => {
   const scholar = await studentFor(req, 'subject fatherName motherName gender entranceForm.maritalStatus entranceResult');
   const before = entranceResultView(scholar);

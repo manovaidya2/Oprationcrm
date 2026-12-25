@@ -192,6 +192,10 @@ const phdScholarSchema = new mongoose.Schema({
 
   // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
   entranceResult: {
+    offerEdits: {
+      name: String, childOf: String, subject: String, address: String,
+      dayOffset: Number, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
     name: String,
     childOf: String,
     subject: String,

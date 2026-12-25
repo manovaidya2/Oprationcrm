@@ -10,6 +10,8 @@ import { PHD_LISTS, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
 import { PhdEntranceResultDialog } from './PhdEntranceResultDialog';
+import { PhdLetterEditor } from './PhdLetterEditor';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const LIST_ICONS = { demands: Inbox, deliverables: PackageCheck };
 
@@ -21,6 +23,10 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
   const [text, setText] = useState({ demands: '', deliverables: '' });
   const [busy, setBusy] = useState('');   // '' | 'add' | the _id of the line being saved
   const [resultOpen, setResultOpen] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerEdit, setOfferEdit] = useState(null);
+  const [savingOffer, setSavingOffer] = useState(false);
+  const offer = student.entranceResult?.offer;
   const words = PHD_LISTS[list];
   const items = student[list] || [];
   const st = phdStatus(student.status);
@@ -43,10 +49,9 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
   // the letters made in the CRM: a button beside their line
   const letterButton = item => {
     if (item._id === 'admission_offer_letter') {
-      const offer = student.entranceResult?.offer;
       return offer ? (
-        <Button size="sm" variant="outline" onClick={() => openAdmissionOfferLetter(offer)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800">
-          <FileText className="mr-1.5 h-4 w-4" />Open offer letter
+        <Button size="sm" variant="outline" onClick={() => setOfferOpen(true)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800">
+          <FileText className="mr-1.5 h-4 w-4" />Offer letter
         </Button>
       ) : <span className="mr-4 text-xs text-slate-500">Generate the entrance result first</span>;
     }
@@ -135,6 +140,45 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
         )}
       </div>
 
+      {offerOpen && offer && <Dialog open onOpenChange={open => {
+        if (!open && !savingOffer) { setOfferEdit(null); setOfferOpen(false); }
+      }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Admission offer letter</DialogTitle>
+            <DialogDescription>{student.name} / Session {student.session || 'unspecified'}</DialogDescription>
+          </DialogHeader>
+          {canEditLetter && offerEdit ? <PhdLetterEditor initial={offerEdit.values} busy={savingOffer} setBusy={setSavingOffer} onClose={() => setOfferEdit(null)}
+            fields={[['name', 'Student name', 'text'], ['childOf', 'Parent / guardian line', 'text'],
+              ['address', 'Address', 'text'], ['subject', 'Research area', 'text'], ['date', 'Offer date', 'date', offerEdit.dates]]}
+            onSave={async changes => onChanged(await phdTeamApi.editAdmissionOffer(student._id, {
+              ...changes, savedAt: offerEdit.savedAt, sourceSavedAt: offerEdit.sourceSavedAt,
+            }))} /> : (
+            <section aria-label="On the letter" className="rounded-xl border border-slate-200">
+              <dl className="divide-y divide-slate-100 px-4 text-sm">
+                {[
+                  ['Student', offer.name], ['Parent / guardian', offer.childOf], ['Address', offer.address],
+                  ['Research area', offer.subject], ['Ref No.', offer.ref], ['Offer date', offer.date],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-4 py-2">
+                    <dt className="shrink-0 text-slate-500">{label}</dt>
+                    <dd className="min-w-0 break-words text-right font-medium text-slate-900">{value || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="border-t border-slate-200 p-4">
+                {canEditLetter && <Button variant="outline" className="mb-2 w-full" onClick={() => setOfferEdit({
+                  values: { name: offer.name, childOf: offer.childOf, subject: offer.subject, address: offer.address, date: offer.date.split('/').reverse().join('-') },
+                  dates: offer.dateOptions, savedAt: offer.savedAt, sourceSavedAt: student.entranceResult.savedAt ?? null,
+                })}>Edit letter details</Button>}
+                <Button variant="outline" className="h-11 w-full border-teal-600 text-teal-800" onClick={() => openAdmissionOfferLetter(offer)}>
+                  <FileText className="mr-1.5 h-4 w-4" />Open letter
+                </Button>
+              </div>
+            </section>
+          )}
+        </DialogContent>
+      </Dialog>}
       {resultOpen && <PhdEntranceResultDialog canEditLetter={canEditLetter} student={student} canAct={canAct} onClose={() => setResultOpen(false)} onSaved={onChanged} />}
     </div>
   );
