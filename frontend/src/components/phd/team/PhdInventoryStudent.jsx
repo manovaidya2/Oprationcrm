@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
+import { openAdmissionOfferLetter } from '@/lib/phdLetters';
 import { PHD_LISTS, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
@@ -40,11 +41,21 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
   }
 
   // the letters made in the CRM: a button beside their line
-  const letterButton = item => item._id === 'entrance_exam_letter' && (canAct || student.entranceResult) && (
+  const letterButton = item => {
+    if (item._id === 'admission_offer_letter') {
+      const offer = student.entranceResult?.offer;
+      return offer ? (
+        <Button size="sm" variant="outline" onClick={() => openAdmissionOfferLetter(offer)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800">
+          <FileText className="mr-1.5 h-4 w-4" />Open offer letter
+        </Button>
+      ) : <span className="mr-4 text-xs text-slate-500">Generate the entrance result first</span>;
+    }
+    return item._id === 'entrance_exam_letter' && (canAct || student.entranceResult) && (
     <Button size="sm" variant="outline" onClick={() => setResultOpen(true)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800 hover:bg-teal-50">
       <FileText className="mr-1.5 h-4 w-4" />{student.entranceResult ? 'Result letter' : 'Entrance result'}
     </Button>
-  );
+    );
+  };
 
   return (
     <div className="space-y-4">

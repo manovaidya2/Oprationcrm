@@ -44,12 +44,24 @@ function entranceLetter(s) {
   };
 }
 
-// what the pages get of a scholar's result: what was typed, by whom, and the letter
+function admissionOffer(s, letter) {
+  const date = ist(s.entranceResult.date);
+  date.setUTCDate(date.getUTCDate() + 8);
+  while ([0, 6].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() + 1);
+  const number = String(s.entranceResult.number).padStart(4, '0');
+  return {
+    date: date.toISOString().slice(0, 10).split('-').reverse().join('/'),
+    ref: `Ph.D/${date.getUTCFullYear()}/${number}`,
+    name: letter.name, childOf: letter.childOf, subject: letter.subject,
+    address: [s.address, s.city, s.state, s.pinCode].filter(Boolean).join(', '),
+  };
+}
+
 function entranceResultView(s) {
   const letter = entranceLetter(s);
   if (!letter) return undefined;
   const { marks, date, savedBy, savedAt } = s.entranceResult;
-  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter };
+  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer: admissionOffer(s, letter) };
 }
 
 module.exports = { FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };

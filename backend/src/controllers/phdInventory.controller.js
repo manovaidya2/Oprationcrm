@@ -51,7 +51,7 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 exports.list = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES } })
-    .select('name phone subject universityName session status enrollmentNumber center demands deliverables coordinatorCheck.at gender fatherName motherName entranceForm.maritalStatus entranceResult')
+    .select('name phone subject universityName session status enrollmentNumber center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult')
     .populate('center', 'name city')
     .populate('entranceResult.savedBy', 'name')
     .populate('demands.doneBy deliverables.doneBy', 'name')

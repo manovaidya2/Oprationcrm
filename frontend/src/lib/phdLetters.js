@@ -25,10 +25,40 @@ const STYLE = `
   .sign-images img { display: block; height: auto; }
   .seal { width: 26mm; } .signature { width: 38mm; }
   .sign-caption { margin-left: 2mm; }
+  .offer { position: relative; margin: 61mm 14mm 0; font-size: 12pt; line-height: 5.9mm; overflow-wrap: anywhere; }
+  .offer h1 { font: bold 14pt/7mm Arial, sans-serif; }
+  .offer .line { margin: 20mm 19mm 11mm 0; }
+  .offer address { white-space: pre-line; font-style: normal; }
+  .offer .postal-address { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: .25em; max-width: 55ch; white-space: normal; overflow-wrap: anywhere; }
+  .offer p { margin: 6mm 0 0; }
+  .offer .greeting { margin-bottom: 3mm; }
+  .offer .greeting + p { margin-top: 0; }
+  .offer-sign { position: relative; margin: 2mm 6mm 0 auto; width: 46mm; text-align: center; font-weight: bold; }
+  .offer-sign img { height: 22mm; width: auto; vertical-align: middle; }
   @page { size: A4; margin: 0; }
   @media print { body { background: #fff; } .actions { display: none; } .page { margin: 0; box-shadow: none; } }`;
 
 const file = name => `${window.location.origin}/phd-letter/${name}`;
+
+export function openAdmissionOfferLetter(l) {
+  const greeting = l.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, '');
+  show(page(`Admission Offer Letter ${l.ref} ${l.name}`, `
+  <article class="offer">
+    <h1>ADMISSION OFFER LETTER</h1>
+    <div class="line"><span>Date: ${esc(l.date)}</span><span>Ref: ${esc(l.ref)}</span></div>
+    <address>${[l.name, l.childOf].filter(Boolean).map(esc).join('<br>')}${l.address ? `<div class="postal-address"><span>Address-</span><span>${esc(l.address)}</span></div>` : ''}</address>
+    <p>Subject: Admission Offer for Doctorate Program.</p>
+    <p class="greeting"><b>Dear ${esc(greeting)},</b></p>
+    <p>Based on academic credentials, performance in the entrance examination and interview we are delighted to offer you admission to the Doctorate program in <b>Research Area: ${esc(l.subject)}</b> here at North East Christian University.</p>
+    <p><b>Submission of Documents:</b> Original and photocopies of all academic transcripts and certificates.<br>
+    Two passport-sized photographs.<br>A copy of your identification proof (Aadhaar Card/Passport/Driver's License).</p>
+    <p><b>Payment of Fees:</b> The admission fee shall be paid by the time of enrolment.</p>
+    <p>You are expected to report to the university as soon as you receive the offer letter.<br>
+    We believe that your dedication and passion for your field of study will greatly contribute to the academic community at our University.<br>
+    We look forward to welcoming you to our campus and supporting you throughout your academic journey.</p>
+    <div class="offer-sign"><img src="${file('stamp.png')}" alt="University seal"><img src="${file('red-signature.png')}" alt="Admissions Officer's signature"><div>Admissions Officer</div></div>
+  </article>`));
+}
 
 function page(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLE}</style></head><body>
@@ -43,6 +73,18 @@ function show(html) {
   win.document.open();
   win.document.write(html);
   win.document.close();
+  const offer = win.document.querySelector('.offer');
+  if (offer) {
+    const fit = () => {
+      const available = win.document.querySelector('.foot').offsetTop - offer.offsetTop - 8;
+      if (available > 0 && offer.offsetHeight > available) {
+        offer.style.transformOrigin = 'top left';
+        offer.style.transform = `scale(${available / offer.offsetHeight})`;
+      }
+    };
+    if (win.document.readyState === 'complete') fit();
+    else win.addEventListener('load', fit, { once: true });
+  }
 }
 
 // Ph.D. Entrance Exam Result. The space above "Controller of Examinations" is for the university's signature and stamp.
