@@ -69,9 +69,20 @@ exports.saveFaculty = asyncHandler(async (req, res) => {
   if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
   const faculty = str(req.body?.faculty, 120);
   if (!faculty) throw fail(400, 'Write the faculty of registration');
+  const { registrationMode, enrollmentNumber } = req.body;
+  if (registrationMode !== undefined) {
+    if (!['Full-Time', 'Part-Time'].includes(registrationMode)) throw fail(400, 'Select a registration mode');
+    scholar.registrationMode = registrationMode;
+  }
+  if (enrollmentNumber !== undefined) {
+    if (typeof enrollmentNumber !== 'string' || !/^[^\r\n]{0,76}\d{4}$/.test(enrollmentNumber.trim())) {
+      throw fail(400, 'University enrollment number must end in four digits');
+    }
+    scholar.enrollmentNumber = enrollmentNumber.trim();
+  }
   scholar.set('entranceForm.faculty', faculty);
   await scholar.save();
-  await audit('phd_faculty_saved', 'PhdScholar', scholar._id, req.user, { faculty }, `Faculty of registration of ${scholar.name}: ${faculty}`);
+  await audit('phd_faculty_saved', 'PhdScholar', scholar._id, req.user, { faculty, registrationMode, enrollmentNumber }, 'Registration details saved for ' + scholar.name);
   await done(res, scholar);
 });
 

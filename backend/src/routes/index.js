@@ -385,6 +385,10 @@ const letterFields = {
   subject: z.string().trim().min(1).max(200).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 };
+router.patch('/phd/scholars/:id/registration-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  ...letterFields, sourceSavedAt: z.string().datetime().nullable(), offerSavedAt: z.string().datetime().nullable(),
+  faculty: z.string().trim().min(1).max(120).optional(), mode: z.enum(['Full-Time', 'Part-Time']).optional(),
+}).strict()), phdInvC.editRegistration);
 router.patch('/phd/scholars/:id/admission-offer', protect, requireRole('PhdAccountant'), val(z.object({
   ...letterFields, sourceSavedAt: z.string().datetime().nullable(), address: z.string().trim().max(1000).optional(),
 }).strict()), phdInvC.editAdmissionOffer);

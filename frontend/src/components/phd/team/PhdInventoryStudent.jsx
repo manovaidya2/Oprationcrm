@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
-import { openAdmissionOfferLetter } from '@/lib/phdLetters';
+import { openAdmissionOfferLetter, openRegistrationLetter } from '@/lib/phdLetters';
 import { PHD_LISTS, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
@@ -23,10 +23,41 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
   const [text, setText] = useState({ demands: '', deliverables: '' });
   const [busy, setBusy] = useState('');   // '' | 'add' | the _id of the line being saved
   const [resultOpen, setResultOpen] = useState(false);
-  const [offerOpen, setOfferOpen] = useState(false);
-  const [offerEdit, setOfferEdit] = useState(null);
-  const [savingOffer, setSavingOffer] = useState(false);
-  const offer = student.entranceResult?.offer;
+  const [letterKind, setLetterKind] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [savingLetter, setSavingLetter] = useState(false);
+  const registration = letterKind === 'registration';
+  const letter = student.entranceResult?.[letterKind];
+  const missing = [];
+  if (registration && letter) {
+    if (!letter.ref) missing.push('university enrollment number ending in four digits');
+    if (!letter.faculty) missing.push('faculty');
+    if (!letter.mode) missing.push('registration mode');
+    if (!letter.subject) missing.push('subject');
+  }
+
+  function startEdit() {
+    const fields = [
+      ['name', 'Student name', 'text'], ['childOf', 'Parent / guardian line', 'text'],
+      ...(registration ? [
+        ['faculty', 'Faculty / department', 'text'],
+        ['mode', 'Mode of registration', 'text', ['Full-Time', 'Part-Time']],
+      ] : [['address', 'Address', 'text']]),
+      ['subject', registration ? 'Subject / discipline' : 'Research area', 'text'],
+      ['date', registration ? 'Registration date' : 'Offer date', 'date', letter.dateOptions],
+    ];
+    const values = Object.fromEntries(fields.map(([key]) => [key, letter[key]]));
+    values.date = letter.date.split('/').reverse().join('-');
+    const versions = { savedAt: letter.savedAt, sourceSavedAt: student.entranceResult.savedAt ?? null };
+    if (registration) versions.offerSavedAt = student.entranceResult.offer.savedAt;
+    setEdit({ values, fields, versions });
+  }
+
+  async function saveLetter(changes) {
+    const save = registration ? phdTeamApi.editRegistration : phdTeamApi.editAdmissionOffer;
+    onChanged(await save(student._id, { ...changes, ...edit.versions }));
+  }
+
   const words = PHD_LISTS[list];
   const items = student[list] || [];
   const st = phdStatus(student.status);
@@ -48,10 +79,11 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
 
   // the letters made in the CRM: a button beside their line
   const letterButton = item => {
-    if (item._id === 'admission_offer_letter') {
-      return offer ? (
-        <Button size="sm" variant="outline" onClick={() => setOfferOpen(true)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800">
-          <FileText className="mr-1.5 h-4 w-4" />Offer letter
+    if (item._id === 'admission_offer_letter' || item._id === 'registration_letter') {
+      const kind = item._id === 'registration_letter' ? 'registration' : 'offer';
+      return student.entranceResult?.[kind] ? (
+        <Button size="sm" variant="outline" onClick={() => setLetterKind(kind)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800">
+          <FileText className="mr-1.5 h-4 w-4" />{kind === 'registration' ? 'Registration letter' : 'Offer letter'}
         </Button>
       ) : <span className="mr-4 text-xs text-slate-500">Generate the entrance result first</span>;
     }
@@ -140,25 +172,27 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
         )}
       </div>
 
-      {offerOpen && offer && <Dialog open onOpenChange={open => {
-        if (!open && !savingOffer) { setOfferEdit(null); setOfferOpen(false); }
+      {letter && <Dialog open onOpenChange={open => {
+        if (!open && !savingLetter) { setEdit(null); setLetterKind(null); }
       }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Admission offer letter</DialogTitle>
+            <DialogTitle>{registration ? 'PhD registration letter' : 'Admission offer letter'}</DialogTitle>
             <DialogDescription>{student.name} / Session {student.session || 'unspecified'}</DialogDescription>
           </DialogHeader>
-          {canEditLetter && offerEdit ? <PhdLetterEditor initial={offerEdit.values} busy={savingOffer} setBusy={setSavingOffer} onClose={() => setOfferEdit(null)}
-            fields={[['name', 'Student name', 'text'], ['childOf', 'Parent / guardian line', 'text'],
-              ['address', 'Address', 'text'], ['subject', 'Research area', 'text'], ['date', 'Offer date', 'date', offerEdit.dates]]}
-            onSave={async changes => onChanged(await phdTeamApi.editAdmissionOffer(student._id, {
-              ...changes, savedAt: offerEdit.savedAt, sourceSavedAt: offerEdit.sourceSavedAt,
-            }))} /> : (
+          {canEditLetter && edit ? (
+            <PhdLetterEditor initial={edit.values} fields={edit.fields} busy={savingLetter} setBusy={setSavingLetter}
+              onClose={() => setEdit(null)} onSave={saveLetter} />
+          ) : (
             <section aria-label="On the letter" className="rounded-xl border border-slate-200">
               <dl className="divide-y divide-slate-100 px-4 text-sm">
                 {[
-                  ['Student', offer.name], ['Parent / guardian', offer.childOf], ['Address', offer.address],
-                  ['Research area', offer.subject], ['Ref No.', offer.ref], ['Offer date', offer.date],
+                  ['Student', letter.name], ['Parent / guardian', letter.childOf],
+                  ...(registration ? [
+                    ['Enrollment number', letter.enrollmentNumber], ['Faculty / department', letter.faculty],
+                    ['Mode', letter.mode], ['Subject / discipline', letter.subject],
+                  ] : [['Address', letter.address], ['Research area', letter.subject]]),
+                  ['Ref No.', letter.ref], [registration ? 'Registration date' : 'Offer date', letter.date],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-4 py-2">
                     <dt className="shrink-0 text-slate-500">{label}</dt>
@@ -167,11 +201,10 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
                 ))}
               </dl>
               <div className="border-t border-slate-200 p-4">
-                {canEditLetter && <Button variant="outline" className="mb-2 w-full" onClick={() => setOfferEdit({
-                  values: { name: offer.name, childOf: offer.childOf, subject: offer.subject, address: offer.address, date: offer.date.split('/').reverse().join('-') },
-                  dates: offer.dateOptions, savedAt: offer.savedAt, sourceSavedAt: student.entranceResult.savedAt ?? null,
-                })}>Edit letter details</Button>}
-                <Button variant="outline" className="h-11 w-full border-teal-600 text-teal-800" onClick={() => openAdmissionOfferLetter(offer)}>
+                {missing.length > 0 && <p className="mb-3 text-sm text-amber-800">Required before printing: {missing.join(', ')}.</p>}
+                {canEditLetter && !missing.length && <Button variant="outline" className="mb-2 w-full" onClick={startEdit}>Edit letter details</Button>}
+                <Button variant="outline" disabled={missing.length > 0} className="h-11 w-full border-teal-600 text-teal-800"
+                  onClick={() => registration ? openRegistrationLetter(letter) : openAdmissionOfferLetter(letter)}>
                   <FileText className="mr-1.5 h-4 w-4" />Open letter
                 </Button>
               </div>

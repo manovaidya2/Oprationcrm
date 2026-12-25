@@ -51,7 +51,7 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 exports.list = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES } })
-    .select('name phone subject universityName session status enrollmentNumber center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult')
+    .select('name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult')
     .populate('center', 'name city')
     .populate('entranceResult.savedBy', 'name')
     .populate('demands.doneBy deliverables.doneBy', 'name')
@@ -98,24 +98,33 @@ exports.tick = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-exports.editAdmissionOffer = asyncHandler(async (req, res) => {
-  const scholar = await studentFor(req, 'subject fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceResult');
-  const result = entranceResultView(scholar);
-  if (!result) throw fail(409, 'Generate the entrance result first');
-  const { savedAt, sourceSavedAt, date, ...changes } = req.body;
-  if (date && !result.offer.dateOptions.includes(date)) throw fail(400, 'Select an available offer date');
-  if (date) changes.dayOffset = (Date.parse(date) - Date.parse(result.date)) / 86400000;
-  const prefix = 'entranceResult.offerEdits.';
-  const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
-  for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
-  const updated = await PhdScholar.updateOne({
-    _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, 'entranceResult.savedAt': sourceSavedAt,
-    'entranceResult.number': scholar.entranceResult.number, [prefix + 'savedAt']: savedAt,
-  }, { $set: set }, { runValidators: true });
-  if (!updated.modifiedCount) throw fail(409, 'Letter changed. Refresh Inventory and try again');
-  await audit('phd_admission_offer_edited', 'PhdScholar', scholar._id, req.user, { before: result.offer, changes }, 'Admission offer corrected for ' + scholar.name);
-  await done(res, scholar);
-});
+function editLetter(kind) {
+  return asyncHandler(async (req, res) => {
+    const scholar = await studentFor(req, 'subject fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult');
+    const result = entranceResultView(scholar);
+    if (!result) throw fail(409, 'Generate the entrance result first');
+    const registration = kind === 'registration';
+    const { savedAt, sourceSavedAt, offerSavedAt, date, ...changes } = req.body;
+    const letter = result[kind];
+    if (date && !letter.dateOptions.includes(date)) throw fail(400, 'Select an available letter date');
+    const base = registration ? result.offer.isoDate : result.date;
+    if (date) changes.dayOffset = (Date.parse(date) - Date.parse(base)) / 86400000;
+    const prefix = 'entranceResult.' + kind + 'Edits.';
+    const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
+    for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
+    const updated = await PhdScholar.updateOne({
+      _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, 'entranceResult.savedAt': sourceSavedAt,
+      'entranceResult.number': scholar.entranceResult.number, [prefix + 'savedAt']: savedAt,
+      ...(registration ? { 'entranceResult.offerEdits.savedAt': offerSavedAt } : {}),
+    }, { $set: set }, { runValidators: true });
+    if (!updated.modifiedCount) throw fail(409, 'Letter changed. Refresh Inventory and try again');
+    const event = registration ? 'phd_registration_letter_edited' : 'phd_admission_offer_edited';
+    await audit(event, 'PhdScholar', scholar._id, req.user, { before: letter, changes }, (registration ? 'Registration letter' : 'Admission offer') + ' corrected for ' + scholar.name);
+    await done(res, scholar);
+  });
+}
+exports.editAdmissionOffer = editLetter('offer');
+exports.editRegistration = editLetter('registration');
 
 exports.editEntranceResult = asyncHandler(async (req, res) => {
   const scholar = await studentFor(req, 'subject fatherName motherName gender entranceForm.maritalStatus entranceResult');

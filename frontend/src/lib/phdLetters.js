@@ -35,10 +35,43 @@ const STYLE = `
   .offer .greeting + p { margin-top: 0; }
   .offer-sign { position: relative; margin: 2mm 6mm 0 auto; width: 46mm; text-align: center; font-weight: bold; }
   .offer-sign img { height: 22mm; width: auto; vertical-align: middle; }
+  .registration { margin: 59mm 19mm 0 24mm; font-size: 11pt; line-height: 6.8mm; }
+  .registration h1 { font-size: 12.5pt; }
+  .registration .line { margin: 17mm 8mm 10mm 0; }
+  .registration address { line-height: 8mm; }
+  .registration h2 { font-size: inherit; text-decoration: underline; margin-left: 5mm; }
+  .registration ul { margin: 0; padding-left: 5mm; font-weight: bold; }
+  .registration .offer-sign { margin: 0 0 0 15mm; }
+  .registration .offer-sign img { height: 25mm; }
+  .registration .offer-sign img + img { margin-left: -5mm; }
   @page { size: A4; margin: 0; }
   @media print { body { background: #fff; } .actions { display: none; } .page { margin: 0; box-shadow: none; } }`;
 
 const file = name => `${window.location.origin}/phd-letter/${name}`;
+
+export function openRegistrationLetter(letter) {
+  const name = letter.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, '');
+  show(page(`Ph.D. Registration Letter ${letter.enrollmentNumber}`, `
+  <article class="offer registration">
+    <h1>Ph.D. REGISTRATION LETTER</h1>
+    <div class="line"><span>Date: ${esc(letter.date)}</span><span>Ref: ${esc(letter.ref)}</span></div>
+    <address>${[letter.name, letter.childOf].filter(Boolean).map(esc).join('<br>')}</address>
+    <p>Subject: Confirmation of Registration to the Doctor of Philosophy (Ph.D.) Programme</p>
+    <p class="greeting"><b>Dear ${esc(name)},</b></p>
+    <p>We are pleased to inform you that, based on your application, fulfillment of the prescribed eligibility criteria, performance in the Entrance Examination and Interview, and approval of the Competent Authority, you have been provisionally registered for the Degree of <b>Doctor of Philosophy (Ph.D.)</b> at North East Christian University.</p>
+    <h2>Registration Details</h2>
+    <ul>
+      <li>Name of Research Scholar: ${esc(name)}</li>
+      <li>Enrollment Number: ${esc(letter.enrollmentNumber)}</li>
+      <li>Faculty/Department: ${esc(letter.faculty)}</li>
+      <li>Subject/Discipline: ${esc(letter.subject)}</li>
+      <li>Date of Registration: ${esc(letter.date)}</li>
+      <li>Mode of Registration: ${esc(letter.mode)}</li>
+    </ul>
+    <p>The above registration is subject to compliance with the provisions of the University Ph.D. Ordinance, applicable UGC Regulations, and all rules, notifications, and guidelines issued by the University from time to time.</p>
+    <div class="offer-sign"><img src="${file('stamp.png')}" alt="University seal"><img src="${file('red-signature.png')}" alt="Signature"></div>
+  </article>`));
+}
 
 export function openAdmissionOfferLetter(l) {
   const greeting = l.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, '');

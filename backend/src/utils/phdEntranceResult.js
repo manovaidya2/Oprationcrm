@@ -44,16 +44,15 @@ function entranceLetter(s) {
   };
 }
 
-function offerDates(resultDate) {
-  const base = ist(resultDate);
+function letterDates(base, registration = false) {
   const dates = [8, 9, 10].map(days => new Date(+base + days * 86400000));
-  const weekdays = dates.slice(0, 2).filter(day => ![0, 6].includes(day.getUTCDay()));
+  const weekdays = dates.slice(0, registration ? 3 : 2).filter(day => ![0, 6].includes(day.getUTCDay()));
   return weekdays.length ? weekdays : dates.slice(2);
 }
 
 function admissionOffer(s, letter) {
   const edits = s.entranceResult.offerEdits || {};
-  const dates = offerDates(s.entranceResult.date);
+  const dates = letterDates(ist(s.entranceResult.date));
   const date = dates.find(d => +d - +ist(s.entranceResult.date) === edits.dayOffset * 86400000) || dates[0];
   const number = String(s.entranceResult.number).padStart(4, '0');
   return {
@@ -61,7 +60,25 @@ function admissionOffer(s, letter) {
     ref: `Ph.D/${date.getUTCFullYear()}/${number}`,
     name: edits.name ?? letter.name, childOf: edits.childOf ?? letter.childOf, subject: edits.subject ?? letter.subject,
     address: edits.address ?? [s.address, s.city, s.state, s.pinCode].filter(Boolean).join(', '),
+    isoDate: date.toISOString().slice(0, 10),
     dateOptions: dates.map(d => d.toISOString().slice(0, 10)), savedAt: edits.savedAt ?? null,
+  };
+}
+
+function registrationLetter(s, offer) {
+  const edits = s.entranceResult.registrationEdits || {};
+  const base = new Date(offer.isoDate);
+  const dates = letterDates(base, true);
+  const date = dates.find(day => +day - +base === edits.dayOffset * 86400000) || dates[0];
+  const enrollmentNumber = s.enrollmentNumber?.trim() || '';
+  const suffix = enrollmentNumber.match(/\d{4}$/)?.[0];
+  return {
+    name: edits.name ?? offer.name, childOf: edits.childOf ?? offer.childOf,
+    subject: edits.subject ?? offer.subject, enrollmentNumber,
+    faculty: edits.faculty ?? s.entranceForm?.faculty ?? '', mode: edits.mode ?? s.registrationMode ?? '',
+    ref: suffix ? `NECU/Ph.D/${date.getUTCFullYear()}/${suffix}` : '',
+    date: date.toISOString().slice(0, 10).split('-').reverse().join('/'),
+    dateOptions: dates.map(day => day.toISOString().slice(0, 10)), savedAt: edits.savedAt ?? null,
   };
 }
 
@@ -69,7 +86,8 @@ function entranceResultView(s) {
   const letter = entranceLetter(s);
   if (!letter) return undefined;
   const { marks, date, savedBy, savedAt } = s.entranceResult;
-  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer: admissionOffer(s, letter) };
+  const offer = admissionOffer(s, letter);
+  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration: registrationLetter(s, offer) };
 }
 
 module.exports = { FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };

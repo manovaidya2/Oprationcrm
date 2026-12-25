@@ -455,7 +455,8 @@ export const phdTeamApi = {
   // the PhD Coordinator's work on a submitted admission
   sendBack:         (id, reason) => request(`/phd/scholars/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
   sendToAccountant: (id, checks) => request(`/phd/scholars/${id}/send-to-accountant`, { method: 'POST', body: JSON.stringify({ checks }) }),
-  saveFaculty:      (id, faculty) => request(`/phd/scholars/${id}/faculty`, { method: 'PUT', body: JSON.stringify({ faculty }) }),   // on the Entrance Exam Form
+  saveFaculty: (id, faculty, registrationMode, enrollmentNumber) => request(`/phd/scholars/${id}/faculty`, { method: 'PUT', body: JSON.stringify({ faculty, registrationMode, enrollmentNumber }) }),
+  editRegistration: (id, changes) => request(`/phd/scholars/${id}/registration-letter`, { method: 'PATCH', body: JSON.stringify(changes) }),
   saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
   saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // PhD Work, apart from the admission
   timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled

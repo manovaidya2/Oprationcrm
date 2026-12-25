@@ -96,6 +96,7 @@ const phdScholarSchema = new mongoose.Schema({
   researchTopic:    { type: String, trim: true },
   guideName:        { type: String, trim: true },
   enrollmentNumber: { type: String, trim: true },
+  registrationMode: { type: String, enum: ['Full-Time', 'Part-Time'] },
 
   center: { type: mongoose.Schema.Types.ObjectId, ref: 'Center', required: true },
 
@@ -192,6 +193,10 @@ const phdScholarSchema = new mongoose.Schema({
 
   // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
   entranceResult: {
+    registrationEdits: {
+      name: String, childOf: String, subject: String, faculty: String, mode: String,
+      dayOffset: Number, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
     offerEdits: {
       name: String, childOf: String, subject: String, address: String,
       dayOffset: Number, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
