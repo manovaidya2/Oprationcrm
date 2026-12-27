@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronRight, Download, GraduationCap, Loader2 } from 'lucide-react';
+import { ChevronRight, Download, GraduationCap, ImageDown, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { phdUniversityApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import { phdDate } from '@/lib/phd';
 import { downloadPhdUniversityExcel } from '@/lib/phdUniversityExcel';
+import { PHD_SCHOLAR_IMAGES, downloadPhdScholarImages } from '@/lib/phdScholarFiles';
 import { PhdUniversityScholar } from '@/components/phd/university/PhdUniversityScholar';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
 const TABS = { pending: { label: 'To enroll', status: 'Sent_To_University', file: 'to-enroll' }, enrolled: { label: 'Enrolled', status: 'Enrolled', file: 'enrolled' } };
 
 // The university's PhD admissions: what is approved and sent to it (To enroll), and what it has enrolled. A row opens the
-// scholar (?scholar=id) with every detail, and there the university gives the enrollment number. Export: the open tab.
+// scholar (?scholar=id) with every detail, and there the university gives the enrollment number. Export Excel (every field of
+// both forms) and Photos and signatures (a ZIP file) take the open tab, as searched.
 export default function PhdUniversityPage() {
   const [params, setParams] = useSearchParams();
   const openId = params.get('scholar');
@@ -21,6 +23,7 @@ export default function PhdUniversityPage() {
   const [tab, setTab] = useState('pending');
   const [search, setSearch] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [zipping, setZipping] = useState(false);
 
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick(t => t + 1), []);
@@ -53,6 +56,18 @@ export default function PhdUniversityPage() {
     finally { setExporting(false); }
   }
 
+  async function photosOfTab() {
+    setZipping(true);
+    try {
+      const done = await downloadPhdScholarImages(filtered, TABS[tab].file);
+      if (done.failed) toast.warning(`${done.files} files of ${done.scholars} scholar${done.scholars === 1 ? '' : 's'} downloaded. ${done.failed} could not be read: download again.`);
+      else toast.success(`${done.files} photos and signatures of ${done.scholars} scholar${done.scholars === 1 ? '' : 's'} downloaded`);
+    }
+    catch (e) { toast.error(e.message || 'Could not download the photos and signatures'); }
+    finally { setZipping(false); }
+  }
+  const anyImage = filtered.some(s => PHD_SCHOLAR_IMAGES.some(([field]) => s[field]));
+
   return (
     <div className="space-y-5">
       <PhdPageHead title="PhD Admissions" about="PhD admissions sent to you for enrollment. Open a scholar to see every detail and give the enrollment number." />
@@ -60,9 +75,14 @@ export default function PhdUniversityPage() {
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PhdTabs label="PhD admissions" value={tab} onChange={setTab} tabs={Object.entries(TABS).map(([key, t]) => ({ key, label: t.label, count: inTab(key).length }))} />
-          <Button variant="outline" onClick={exportTab} disabled={exporting || filtered.length === 0} className="h-9 border-slate-300 text-slate-800">
-            {exporting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}Export Excel
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={photosOfTab} disabled={zipping || !anyImage} title="The photograph and the signatures of every scholar in this list, in one ZIP file" className="h-9 border-slate-300 text-slate-800">
+              {zipping ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ImageDown className="mr-1.5 h-4 w-4" />}Photos and signatures
+            </Button>
+            <Button variant="outline" onClick={exportTab} disabled={exporting || filtered.length === 0} title="Every field of the Application Form and the Entrance Exam Form" className="h-9 border-slate-300 text-slate-800">
+              {exporting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}Export Excel
+            </Button>
+          </div>
         </div>
         <PhdFilters search={search} onSearch={setSearch} label="Search PhD admissions" placeholder="Search by name, phone, subject or enrollment number…" />
       </div>

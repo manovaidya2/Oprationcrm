@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, BadgeCheck, FileText, Loader2, Pencil, Phone } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Download, FileText, Loader2, Pencil, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { MEDIA, phdUniversityApi } from '@/lib/api';
 import { phdDate, phdDetailGroups } from '@/lib/phd';
 import { monthText } from '@/lib/phdForms';
+import { PHD_SCHOLAR_IMAGES, downloadPhdScholarImage, downloadPhdScholarImages } from '@/lib/phdScholarFiles';
 import PhdFormsView from '@/components/phd/forms/PhdFormsView';
 import { PhdCard } from '@/components/phd/team/PhdScholarParts';
 
@@ -17,6 +18,18 @@ export function PhdUniversityScholar({ scholar, onBack, onChanged }) {
   const [correcting, setCorrecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const asking = !enrolled || correcting;
+  const [saving, setSaving] = useState('');   // the image being downloaded, or 'all'
+  const images = PHD_SCHOLAR_IMAGES.filter(([field]) => scholar[field]);
+
+  async function download(field) {
+    setSaving(field);
+    try {
+      if (field === 'all') { const done = await downloadPhdScholarImages([scholar], 'scholar'); if (done.failed) toast.warning(`${done.failed} could not be read: download again`); }
+      else await downloadPhdScholarImage(scholar, field);
+    }
+    catch (err) { toast.error(err.message || 'Could not download'); }
+    finally { setSaving(''); }
+  }
 
   async function save(e) {
     e.preventDefault();
@@ -103,6 +116,32 @@ export function PhdUniversityScholar({ scholar, onBack, onChanged }) {
           </PhdCard>
 
           <PhdCard title="Forms" about="Open a form to read every answer, with the photograph and the signatures."><PhdFormsView scholar={scholar} /></PhdCard>
+
+          <PhdCard title="Photograph and signatures" about="As uploaded with the forms."
+            aside={images.length > 1 && (
+              <Button type="button" variant="outline" disabled={!!saving} onClick={() => download('all')} className="h-9 shrink-0 border-slate-300 text-slate-800">
+                {saving === 'all' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}Download all
+              </Button>
+            )}>
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {PHD_SCHOLAR_IMAGES.map(([field, label]) => (
+                <li key={field} className="flex flex-col rounded-xl border border-slate-200 p-3">
+                  <div className="flex h-36 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
+                    {scholar[field]
+                      ? <img src={`${MEDIA}${scholar[field]}`} alt={label} className="max-h-full max-w-full object-contain" />
+                      : <span className="text-xs text-slate-400">Not uploaded</span>}
+                  </div>
+                  <p className="mt-2 text-sm font-semibold text-slate-900">{label}</p>
+                  {scholar[field] && (
+                    <button type="button" disabled={!!saving} onClick={() => download(field)} aria-label={`Download: ${label}`}
+                      className="mt-1.5 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-teal-300 text-sm font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-60">
+                      {saving === field ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}Download
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </PhdCard>
 
           <PhdCard title="Documents">
             {(scholar.documents || []).length === 0 ? <p className="text-sm text-slate-500">No document is uploaded.</p> : (

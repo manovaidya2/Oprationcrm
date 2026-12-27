@@ -1,23 +1,27 @@
 import { Check, ImagePlus, PenLine } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
 import { PAPER_UNIVERSITY, getAt, monthText, paperId, phdImageProblem, usePaper } from '@/lib/phdForms';
 import { phdDate } from '@/lib/phd';
 
 // The pieces of the university's paper forms, drawn on screen: the sheet, numbered lines, tick boxes, tables, photo and
 // signature places. Each one is a field while the centre fills the form, and plain text when the sheet is only read.
 
+// The centre is not shown whose forms these are: for its login the sheet has no university heading (logo, name, Act, address).
 export function PaperSheet({ title, children }) {
+  const { user } = useAuth();
+  const centre = user?.role === 'Center';
   return (
     <div className="mx-auto w-full max-w-5xl rounded-sm border border-slate-300 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08),0_12px_32px_-12px_rgba(15,23,42,0.18)]">
-      <header className="flex items-center gap-4 border-b-2 border-[#35627F] px-4 py-4 sm:gap-6 sm:px-10 sm:py-6">
+      {!centre && <header className="flex items-center gap-4 border-b-2 border-[#35627F] px-4 py-4 sm:gap-6 sm:px-10 sm:py-6">
         <img src="/necu-logo.png" alt="NECU logo" width="58" height="92" className="h-[72px] w-auto shrink-0 sm:h-[92px]" />
         <div className="min-w-0 flex-1 text-[#35627F] sm:text-center">
           <p className="font-serif text-lg font-bold leading-tight sm:text-3xl">{PAPER_UNIVERSITY.name}</p>
           <p className="mt-1 text-[11px] leading-snug sm:text-xs">{PAPER_UNIVERSITY.act}</p>
           <p className="mt-0.5 text-[11px] font-semibold sm:text-sm">{PAPER_UNIVERSITY.address}</p>
         </div>
-      </header>
-      <div className="px-4 pb-8 pt-5 sm:px-10">
+      </header>}
+      <div className={`px-4 pb-8 sm:px-10 ${centre ? 'pt-6 sm:pt-8' : 'pt-5'}`}>
         <h2 className="mx-auto w-fit border-b border-slate-900 pb-0.5 text-center text-base font-bold tracking-wide text-slate-900 sm:text-lg">{title}</h2>
         {children}
       </div>
