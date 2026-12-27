@@ -129,6 +129,8 @@ exports.approve = asyncHandler(async (req, res) => {
   await audit('phd_approved', 'PhdScholar', scholar._id, req.user, {}, `PhD scholar ${scholar.name} approved and sent to the university`);
   await tellCentre(scholar, `PhD admission of ${scholar.name} is approved by the PhD Accountant and sent to the university.`);
   await tellCoordinators(`PhD admission of ${scholar.name} is approved by the PhD Accountant and sent to the university.`);
+  const uniUsers = scholar.university ? await User.find({ role: 'University', universityId: scholar.university, isActive: true }).select('_id').lean() : [];
+  if (uniUsers.length) await notify(uniUsers.map(u => u._id), { message: `PhD admission of ${scholar.name} is sent to you for enrollment. Open PhD Admissions to see the details and give the enrollment number.`, type: 'general', role: 'University' });
   await done(res, scholar);
 });
 

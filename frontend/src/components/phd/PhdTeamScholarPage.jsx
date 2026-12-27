@@ -518,6 +518,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
               {decision === 'approve' ? (
                 <div className="space-y-2">
                   <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-4 text-sm">
+                    <div className="flex justify-between gap-4 py-2"><dt className="shrink-0 text-slate-600">Goes to</dt><dd className="text-right font-semibold text-slate-900">{universityName || 'University not chosen'}</dd></div>
                     <div className="flex justify-between py-2"><dt className="text-slate-600">Admission fee</dt><dd className="font-semibold tabular-nums text-slate-900">{rupee(money.total)}</dd></div>
                     <div className="flex justify-between py-2"><dt className="text-slate-600">Verified</dt><dd className="font-semibold tabular-nums text-emerald-700">{rupee(money.verified)}</dd></div>
                     <div className="flex justify-between py-2"><dt className="text-slate-600">Not paid yet</dt><dd className="font-semibold tabular-nums text-slate-900">{rupee(money.notPaid)}</dd></div>

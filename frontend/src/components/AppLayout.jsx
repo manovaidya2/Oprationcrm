@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   LayoutDashboard, Building2, GraduationCap, UserCog, Settings, Activity,
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
@@ -18,6 +18,9 @@ import { connectRealtime, disconnectRealtime, onRealtime } from '@/lib/realtime'
 import { toast } from 'sonner';
 import { clearStudentListFilters } from '@/lib/studentListState';
 import { prefetchPages } from '@/lib/prefetchPages';
+
+// the PhD Coordinator's popup of new enrollment numbers (loaded for that login only)
+const PhdEnrollmentAlerts = lazy(() => import('@/components/phd/team/PhdEnrollmentAlerts'));
 
 // Role-based nav config
 const NAV_CONFIG = {
@@ -99,6 +102,7 @@ const NAV_CONFIG = {
   ],
   University: [
     { to: '/university', label: 'Student Records', icon: BookOpen },
+    { to: '/university-phd', label: 'PhD Admissions', icon: GraduationCap },
   ],
   // Dispatch couriers what is ready to the centres; the New Inventory is view-only for it
   Dispatch: [
@@ -442,6 +446,7 @@ export function AppLayout() {
             : collapsed ? 'max-w-6xl lg:max-w-[1400px]' : 'max-w-6xl')}>
           <Outlet />
         </main>
+        {user?.role === 'PhdCoordinator' && <Suspense fallback={null}><PhdEnrollmentAlerts /></Suspense>}
       </div>
     </div>
     </TooltipProvider>

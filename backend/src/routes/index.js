@@ -371,6 +371,8 @@ router.put   ('/phd/scholars/:id/timeline',           protect, requireRole('PhdC
 router.put   ('/phd/scholars/:id/work-timeline',      protect, requireRole('PhdCoordinator'), phdCoordC.saveWorkTimeline);
 router.get   ('/phd/timeline',                        protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.timeline);
 router.get   ('/phd/work-requests',                   protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.workRequests);
+router.get   ('/phd/enrollment-alerts',                protect, requireRole('PhdCoordinator'), phdCoordC.enrollmentAlerts);
+router.post  ('/phd/enrollment-alerts/seen',           protect, requireRole('PhdCoordinator'), phdCoordC.enrollmentAlertsSeen);
 router.get   ('/phd/students',                        protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdCoordC.students);
 // PhD Inventory: the demands and deliverables of every PhD student
 const phdInvC = require('../controllers/phdInventory.controller');
@@ -406,6 +408,10 @@ router.post  ('/phd/scholars/:id/hold',                  protect, requireRole('P
 router.post  ('/phd/scholars/:id/resume',                protect, requireRole('PhdAccountant'), phdAccC.resume);
 router.post  ('/phd/scholars/:id/return',                protect, requireRole('PhdAccountant'), phdAccC.sendBack);
 router.post  ('/phd/scholars/:id/cancel',                protect, requireRole('PhdAccountant'), phdAccC.cancel);
+// The university's own login: the PhD admissions approved for it, and the enrollment number it gives
+const phdUniC = require('../controllers/phdUniversity.controller');
+router.get   ('/phd/university',                protect, requireRole('University'), phdUniC.list);
+router.post  ('/phd/university/:id/enrollment', protect, requireRole('University'), phdUniC.enroll);
 // Admin's PhD pages (read only): the PhD dashboard and every PhD payment — counted apart from the regular admissions
 const phdAdminC = require('../controllers/phdAdmin.controller');
 router.get   ('/phd/dashboard', protect, requireRole('Admin'), phdAdminC.dashboard);

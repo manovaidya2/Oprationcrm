@@ -148,7 +148,7 @@ export function phdDetailGroups(s) {
       ['Phone', t(s.phone)], ['Email', t(s.email)], ['Address', t(s.address)], ['PIN code', t(s.pinCode)], ['State of domicile', t(s.applicationForm?.domicileState || s.state)],
     ] },
     { title: 'PhD', rows: [
-      ['University', t(s.university?.name || s.universityName)], ['PhD subject', t(s.subject)], ['Faculty of registration', t(s.entranceForm?.faculty)], ['Session', t(s.session)],
+      ['University', t(s.university?.name || s.universityName)], ['PhD subject', t(s.subject)], ['Faculty of registration', t(s.entranceForm?.faculty)], ['Mode of registration', t(s.registrationMode)], ['Session', t(s.session)],
     ] },
   ];
 }

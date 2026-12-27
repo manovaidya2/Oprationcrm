@@ -69,21 +69,33 @@ exports.saveFaculty = asyncHandler(async (req, res) => {
   if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
   const faculty = str(req.body?.faculty, 120);
   if (!faculty) throw fail(400, 'Write the faculty of registration');
-  const { registrationMode, enrollmentNumber } = req.body;
+  const { registrationMode } = req.body;
   if (registrationMode !== undefined) {
     if (!['Full-Time', 'Part-Time'].includes(registrationMode)) throw fail(400, 'Select a registration mode');
     scholar.registrationMode = registrationMode;
   }
-  if (enrollmentNumber !== undefined) {
-    if (typeof enrollmentNumber !== 'string' || !/^[^\r\n]{0,76}\d{4}$/.test(enrollmentNumber.trim())) {
-      throw fail(400, 'University enrollment number must end in four digits');
-    }
-    scholar.enrollmentNumber = enrollmentNumber.trim();
-  }
   scholar.set('entranceForm.faculty', faculty);
   await scholar.save();
-  await audit('phd_faculty_saved', 'PhdScholar', scholar._id, req.user, { faculty, registrationMode, enrollmentNumber }, 'Registration details saved for ' + scholar.name);
+  await audit('phd_faculty_saved', 'PhdScholar', scholar._id, req.user, { faculty, registrationMode }, 'Registration details saved for ' + scholar.name);
   await done(res, scholar);
+});
+
+// ── GET /api/phd/enrollment-alerts — the enrollments this coordinator has not pressed OK on (the popup) ──
+// A number the university gave before this login was made is not shown.
+exports.enrollmentAlerts = asyncHandler(async (req, res) => {
+  const rows = await PhdScholar.find({ status: 'Enrolled', enrollmentNumber: { $nin: [null, ''] }, 'enrollment.at': { $gte: req.user.createdAt || new Date(0) }, 'enrollment.seenBy': { $ne: req.user._id } })
+    .select('name subject enrollmentNumber enrollment.at enrollment.correctedAt center').populate('center', 'name city').sort({ 'enrollment.at': 1 }).limit(50).lean();
+  res.json(rows.map(s => ({ _id: s._id, name: s.name, subject: s.subject, centre: [s.center?.name, s.center?.city].filter(Boolean).join(', '), enrollmentNumber: s.enrollmentNumber, at: s.enrollment.correctedAt || s.enrollment.at, corrected: !!s.enrollment.correctedAt })));
+});
+
+// ── POST /api/phd/enrollment-alerts/seen { items: [{ id, enrollmentNumber }] } — OK pressed: not shown to this login again ──
+// (the number is part of it: a number corrected after the popup opened is shown again)
+exports.enrollmentAlertsSeen = asyncHandler(async (req, res) => {
+  const items = (Array.isArray(req.body?.items) ? req.body.items : []).filter(i => mongoose.isValidObjectId(i?.id) && typeof i.enrollmentNumber === 'string').slice(0, 100);
+  if (items.length) {
+    await PhdScholar.bulkWrite(items.map(i => ({ updateOne: { filter: { _id: i.id, status: 'Enrolled', enrollmentNumber: i.enrollmentNumber }, update: { $addToSet: { 'enrollment.seenBy': req.user._id } } } })));
+  }
+  res.json({ ok: true });
 });
 
 // ── PUT /api/phd/scholars/:id/timeline { startDate, phaseDays } — 4 phases of these days ──

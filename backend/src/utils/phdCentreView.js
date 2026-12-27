@@ -16,7 +16,7 @@ function centreText(text) {
 function forCentre(obj, user) {
   if (!CENTRE_SIDE.includes(user?.role)) return obj;
   const { accountantCheck: _check, entranceResult: _result, ...rest } = obj;   // the letter reaches the centre when the PhD team sends it
-  const own = role => role !== 'PhdAccountant';
+  const own = role => !['PhdAccountant', 'University'].includes(role);
   return {
     ...rest,
     cancelReason: centreText(obj.cancelReason),

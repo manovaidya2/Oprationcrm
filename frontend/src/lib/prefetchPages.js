@@ -33,6 +33,7 @@ const PAGE_CODE = {
   '/phd-inventory': () => import('@/pages/PhdInventoryPage'),
   '/phd-accounts': () => Promise.all([import('@/pages/PhdAccountsPage'), import('@/components/phd/PhdTeamScholar')]),
   '/phd-payments': () => import('@/pages/PhdAccountantPaymentsPage'),
+  '/university-phd': () => import('@/pages/PhdUniversityPage'),
   '/counselor': () => import('@/pages/CounselorPage'),
   '/center': () => import('@/pages/CenterPortalPage'),
   '/center/phd': () => Promise.all([import('@/pages/CenterPortalPage'), import('@/components/phd/CentrePhdSection')]),

@@ -38,6 +38,7 @@ const PhdTimelinePage           = lazy(() => import('@/pages/PhdTimelinePage'));
 const PhdInventoryPage          = lazy(() => import('@/pages/PhdInventoryPage'));
 const PhdAccountsPage           = lazy(() => import('@/pages/PhdAccountsPage'));
 const PhdAccountantPaymentsPage = lazy(() => import('@/pages/PhdAccountantPaymentsPage'));
+const PhdUniversityPage = lazy(() => import('@/pages/PhdUniversityPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
 const ChatPage             = lazy(() => import('@/pages/ChatPage'));
@@ -79,7 +80,7 @@ const ROLE_HOME = {
 const ROLE_ALLOWED = {
   Center:     ['/center', '/students/', '/help'],
   Accountant: ['/admission-timeline', '/accountant', '/payment-queries', '/admissions-sent', '/payment-record', '/bank-reconciliation', '/expenses', '/students', '/students/', '/centers', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/payment-adjust', '/chat'],
-  University: ['/university', '/students/'],
+  University: ['/university', '/students/', '/university-phd'],
   Dispatch:   ['/dispatch', '/students', '/students/', '/new-inventory', '/chat'],
   Inventory:  ['/inventory-desk', '/marksheet-requests', '/marksheet-record', '/university-corrections', '/students', '/students/', '/new-inventory', '/inventory-pending', '/chat'],
   Payment:    ['/payment-adjust', '/chat'],
@@ -174,6 +175,7 @@ export default function App() {
           <Route path="phd-inventory"       element={<W><PhdInventoryPage /></W>} />
           {/* the PhD Accountant's pages */}
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
+          <Route path="university-phd"      element={<W><PhdUniversityPage /></W>} />
           <Route path="phd-payments"        element={<W><PhdAccountantPaymentsPage /></W>} />
           <Route path="chat"                element={<W><ChatPage /></W>} />
           <Route path="centre-billing"           element={<W><CentreBillingPage /></W>} />

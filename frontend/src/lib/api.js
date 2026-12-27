@@ -455,12 +455,15 @@ export const phdTeamApi = {
   // the PhD Coordinator's work on a submitted admission
   sendBack:         (id, reason) => request(`/phd/scholars/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
   sendToAccountant: (id, checks) => request(`/phd/scholars/${id}/send-to-accountant`, { method: 'POST', body: JSON.stringify({ checks }) }),
-  saveFaculty: (id, faculty, registrationMode, enrollmentNumber) => request(`/phd/scholars/${id}/faculty`, { method: 'PUT', body: JSON.stringify({ faculty, registrationMode, enrollmentNumber }) }),
+  saveFaculty: (id, faculty, registrationMode) => request(`/phd/scholars/${id}/faculty`, { method: 'PUT', body: JSON.stringify({ faculty, registrationMode }) }),
   editRegistration: (id, changes) => request(`/phd/scholars/${id}/registration-letter`, { method: 'PATCH', body: JSON.stringify(changes) }),
   saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
   saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // PhD Work, apart from the admission
   timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled
   workRequests:     () => request('/phd/work-requests'),   // every PhD Work request
+  // the popup of new enrollment numbers: what this coordinator has not pressed OK on, and OK ({ id, enrollmentNumber } each)
+  enrollmentAlerts:     () => request('/phd/enrollment-alerts'),
+  enrollmentAlertsSeen: items => request('/phd/enrollment-alerts/seen', { method: 'POST', body: JSON.stringify({ items }) }),
   students:         () => request('/phd/students'),        // every scholar checked and sent on by the coordinator
   editAdmissionOffer: (id, changes) => request(`/phd/scholars/${id}/admission-offer`, { method: 'PATCH', body: JSON.stringify(changes) }),
   editEntranceResult: (id, changes) => request(`/phd/scholars/${id}/entrance-result`, { method: 'PATCH', body: JSON.stringify(changes) }),
@@ -480,6 +483,12 @@ export const phdAdminApi = {
 
 // The PhD Accountant's work on an admission the coordinator sent on. Every call answers with the fresh scholar.
 const phdAct = (id, action, body) => request(`/phd/scholars/${id}/${action}`, { method: 'POST', body: JSON.stringify(body || {}) });
+// the university's login: the PhD admissions approved for it
+export const phdUniversityApi = {
+  list:   () => request('/phd/university'),
+  enroll: (id, enrollmentNumber) => request(`/phd/university/${id}/enrollment`, { method: 'POST', body: JSON.stringify({ enrollmentNumber }) }),   // gives the number, or corrects it
+};
+
 export const phdAccountantApi = {
   // decision: 'verified' | 'rejected' (with a reason) | 'pending' (take the check back)
   checkPayment: (id, payId, decision, reason) => phdAct(id, `payments/${payId}/check`, { decision, reason }),

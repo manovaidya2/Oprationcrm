@@ -95,7 +95,13 @@ const phdScholarSchema = new mongoose.Schema({
   // filled later by the PhD team
   researchTopic:    { type: String, trim: true },
   guideName:        { type: String, trim: true },
-  enrollmentNumber: { type: String, trim: true },
+  enrollmentNumber: { type: String, trim: true },   // given by the university (phdUniversity.controller.js)
+  enrollment: {
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date },
+    correctedAt: { type: Date },
+    seenBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],   // the PhD Coordinators who pressed OK on its popup
+  },
   registrationMode: { type: String, enum: ['Full-Time', 'Part-Time'] },
 
   center: { type: mongoose.Schema.Types.ObjectId, ref: 'Center', required: true },

@@ -11,17 +11,15 @@ export default function PhdFacultyBox({ scholar, apply }) {
   const saved = scholar.entranceForm?.faculty || '';
   const [value, setValue] = useState(saved);
   const [mode, setMode] = useState(scholar.registrationMode || '');
-  const [number, setNumber] = useState(scholar.enrollmentNumber || '');
   const [busy, setBusy] = useState(false);
-  const numberChanged = number.trim() !== (scholar.enrollmentNumber || '');
-  const changed = value.trim() !== saved || mode !== (scholar.registrationMode || '') || numberChanged;
+  const changed = value.trim() !== saved || mode !== (scholar.registrationMode || '');
 
   async function save(e) {
     e.preventDefault();
     if (!value.trim()) return toast.error('Write the faculty of registration');
     setBusy(true);
     try {
-      apply(await phdTeamApi.saveFaculty(scholar._id, value.trim(), mode || undefined, numberChanged ? number.trim() : undefined));
+      apply(await phdTeamApi.saveFaculty(scholar._id, value.trim(), mode || undefined));
       toast.success('Registration details saved');
     }
     catch (err) { toast.error(err.message || 'Could not save'); }
@@ -39,8 +37,6 @@ export default function PhdFacultyBox({ scholar, apply }) {
           <option value="" disabled>Select mode</option>
           <option>Full-Time</option><option>Part-Time</option>
         </select>
-        <Label htmlFor="phd-enrollment">University enrollment number</Label>
-        <Input id="phd-enrollment" value={number} onChange={e => setNumber(e.target.value)} maxLength={80} placeholder="Enter when issued by the university" className="h-10 border-slate-300 bg-white" />
         <Button type="submit" disabled={busy || !changed} className="h-10 shrink-0 bg-teal-700 text-white hover:bg-teal-800">{busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Save</Button>
       </div>
     </form>

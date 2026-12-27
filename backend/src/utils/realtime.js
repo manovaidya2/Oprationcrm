@@ -20,7 +20,7 @@ const TOPICS = [
   { topic: 'students', test: p => /^\/api\/(students|admission-cancel-list|admission-university-cancel)(\/|$)/.test(p), roles: ['Admin', 'Counselor', 'ViewerCounselor', 'Center', 'AdmissionMarker', 'Accountant', 'University'] },
   { topic: 'documents', test: p => /^\/api\/(documents|new-inventory|marksheet-requests|marksheet-record|document-inventory|bank-reconciliation\/verify)/.test(p), roles: ['Admin', 'Inventory', 'Dispatch', 'Counselor', 'University', 'Monitoring', 'Accountant'] },
   // a PhD admission changed (its own flow): the centre panel's PhD section
-  { topic: 'phd', test: p => p.startsWith('/api/phd/'), roles: ['Admin', 'Center', 'Counselor', 'AdmissionMarker', 'PhdCoordinator', 'PhdAccountant'] },
+  { topic: 'phd', test: p => p.startsWith('/api/phd/'), roles: ['Admin', 'Center', 'Counselor', 'AdmissionMarker', 'PhdCoordinator', 'PhdAccountant', 'University'] },
 ];
 
 function initRealtime(httpServer) {
@@ -63,7 +63,7 @@ function announceChange(path) {
 }
 
 // Express middleware: every successful POST / PUT / PATCH / DELETE under /api announces its change when it finishes
-const ONLY_READS = /^\/api\/(payments-bulk|centre-billing\/[^/]+\/preview)(\/|$)/;   // POSTs that change nothing
+const ONLY_READS = /^\/api\/(payments-bulk|centre-billing\/[^/]+\/preview|phd\/enrollment-alerts\/seen)(\/|$)/;   // POSTs that change nothing a page shows
 function announceChanges(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || ONLY_READS.test(req.originalUrl.split('?')[0])) return next();
   res.on('finish', () => {

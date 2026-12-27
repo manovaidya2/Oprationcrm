@@ -94,7 +94,7 @@ export function PhdEmpty(props) {
 // a table in a card; heads: [{ label, right }] ('' label = a column without a heading, e.g. the open arrow)
 export function PhdTable({ heads, minWidth = 'min-w-[900px]', children }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
       <table className={`w-full text-sm ${minWidth}`}>
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
