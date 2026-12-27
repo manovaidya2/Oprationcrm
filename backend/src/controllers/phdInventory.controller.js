@@ -5,7 +5,8 @@
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
-const { audit } = require('../utils/helpers');
+const { audit, notifyRole } = require('../utils/helpers');
+const { PHD_CHECKED, phdCheckMissing } = require('../utils/phdChecks');
 const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
 const { PHD_FIXED_ITEMS, savedOf, phdItemList, phdItemLists } = require('../utils/phdItems');
 const { generateEntranceResult, entranceResultView, FIRST_NUMBER } = require('../utils/phdEntranceResult');
@@ -51,7 +52,7 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 exports.list = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES } })
-    .select('name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult')
+    .select('name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks')
     .populate('center', 'name city')
     .populate('entranceResult.savedBy', 'name')
     .populate('demands.doneBy deliverables.doneBy', 'name')
@@ -118,7 +119,7 @@ exports.saveCourseMarks = asyncHandler(async (req, res) => {
 });
 
 async function courseRecord(req) {
-  const scholar = await studentFor(req, 'enrollmentNumber entranceResult.courseMarks');
+  const scholar = await studentFor(req, 'enrollmentNumber entranceResult.courseMarks deliverableChecks.course_work_marksheet');
   const marks = scholar.entranceResult?.courseMarks;
   if (!marks?.savedAt || marks.scores?.length !== 4) throw fail(400, 'Save all four course marks first');
   if (!scholar.enrollmentNumber || marks.enrollmentNumber !== scholar.enrollmentNumber) {
@@ -130,6 +131,21 @@ async function courseRecord(req) {
 exports.verifyCourseMarks = asyncHandler(async (req, res) => {
   const { scholar, marks } = await courseRecord(req);
   if (+marks.savedAt !== Date.parse(req.body.savedAt)) throw fail(409, 'Marks changed. Refresh and review again');
+  // a request of the PhD Coordinator is answered by this verification (utils/phdChecks.js); without a request only the marks are verified
+  const sent = scholar.deliverableChecks?.course_work_marksheet || {};
+  const answer = verifiedAt => (sent.requestedAt ? {
+    'deliverableChecks.course_work_marksheet.verifiedAt': verifiedAt, 'deliverableChecks.course_work_marksheet.verifiedBy': req.user._id,
+    'deliverableChecks.course_work_marksheet.verifiedByName': req.user.name,
+  } : {});
+  if (marks.verifiedAt && sent.requestedAt && !sent.verifiedAt) {   // marks verified before they were sent: verified again for the request
+    const verifiedAt = new Date();
+    const updated = await PhdScholar.updateOne({
+      _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, 'entranceResult.courseMarks.savedAt': marks.savedAt, 'entranceResult.courseMarks.verifiedAt': marks.verifiedAt,
+    }, { $set: answer(verifiedAt) });
+    if (!updated.modifiedCount) throw fail(409, 'Record changed. Refresh and review again');
+    await audit('phd_deliverable_verified', 'PhdScholar', scholar._id, req.user, { deliverable: 'course_work_marksheet', verifiedAt }, 'Course work marksheet of PhD scholar ' + scholar.name + ' verified by the PhD Accountant');
+    await tellVerified(PHD_CHECKED.course_work_marksheet, scholar);
+  }
   if (!marks.verifiedAt) {
     const verifiedAt = new Date();
     const updated = await PhdScholar.updateOne({
@@ -137,19 +153,70 @@ exports.verifyCourseMarks = asyncHandler(async (req, res) => {
       'entranceResult.courseMarks.savedAt': marks.savedAt, 'entranceResult.courseMarks.verifiedAt': null,
     }, { $set: {
       'entranceResult.courseMarks.verifiedAt': verifiedAt, 'entranceResult.courseMarks.verifiedBy': req.user._id,
+      ...answer(verifiedAt),
     } });
     if (!updated.modifiedCount) throw fail(409, 'Record changed. Refresh and review again');
     await audit('phd_course_marks_verified', 'PhdScholar', scholar._id, req.user,
       { marks, verifiedAt }, 'Course work marks verified for ' + scholar.name);
+    if (sent.requestedAt) await tellVerified(PHD_CHECKED.course_work_marksheet, scholar);
   }
   await done(res, scholar);
 });
 
 exports.verifiedCourseMarks = asyncHandler(async (req, res) => {
-  const { marks } = await courseRecord(req);
+  const { scholar, marks } = await courseRecord(req);
+  const sent = scholar.deliverableChecks?.course_work_marksheet;
   if (!marks.verifiedAt || !marks.verifiedBy) throw fail(409, 'Accountant verification required');
+  // the PhD Coordinator: only what was sent to the accountant and verified for that
+  if (req.user.role === 'PhdCoordinator' && !(sent?.requestedAt && sent?.verifiedAt)) throw fail(409, 'Accountant verification required');
   const signature = await require('node:fs/promises').readFile(require.resolve('../utils/phdRegistrarSignature.png'), 'base64');
   res.set('Cache-Control', 'private, no-store').json({ marks, signature });
+});
+
+// ── Verification of the documents made here (utils/phdChecks.js) ──
+const CHECK_FIELDS = 'subject session fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult deliverableChecks';
+const tellVerified = (doc, scholar) => notifyRole('PhdCoordinator', { message: `${doc.name} of PhD scholar ${scholar.name} is verified by the PhD Accountant. It can be opened in PhD Inventory.`, type: 'general' });
+async function checkFor(req) {
+  const key = req.params.key;
+  if (!Object.hasOwn(PHD_CHECKED, key)) throw fail(404, 'This deliverable has no document to verify');
+  const scholar = await studentFor(req, CHECK_FIELDS);
+  const result = entranceResultView(scholar);
+  if (!result) throw fail(400, 'Generate the entrance result first');
+  const missing = phdCheckMissing(key, result, scholar);
+  if (missing.length) throw fail(400, `Needed first: ${missing.join(', ')}`);
+  return { doc: PHD_CHECKED[key], scholar, check: result.checks[key], at: `deliverableChecks.${key}.` };
+}
+
+// ── POST /api/phd/scholars/:id/deliverables/:key/request — the PhD Coordinator sends a document to the PhD Accountant ──
+exports.requestCheck = asyncHandler(async (req, res) => {
+  const { doc, scholar, check, at } = await checkFor(req);
+  if (check.state === 'none') {
+    const saved = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, [`${at}requestedAt`]: null },
+      { $set: { [`${at}requestedAt`]: new Date(), [`${at}requestedBy`]: req.user._id, [`${at}requestedByName`]: req.user.name } });
+    if (saved.modifiedCount) {
+      await audit('phd_deliverable_sent_for_verification', 'PhdScholar', scholar._id, req.user, { deliverable: req.params.key }, `${doc.name} of PhD scholar ${scholar.name} sent to the PhD Accountant for verification`);
+      await notifyRole('PhdAccountant', { message: `${doc.name} of PhD scholar ${scholar.name} is sent to you for verification. Open Deliverable Verification.`, type: 'general' });
+    }
+  }
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/deliverables/:key/verify { hash } — the PhD Accountant read the letter and it is correct ──
+// hash: of the letter as the accountant saw it, so a letter changed meanwhile is not verified unread.
+// (The marksheet is verified in its own window: POST …/course-marks/verify.)
+exports.verifyCheck = asyncHandler(async (req, res) => {
+  const { doc, scholar, check, at } = await checkFor(req);
+  if (!doc.printed) throw fail(400, 'Open the marksheet and verify it there');
+  if (check.state === 'none') throw fail(400, 'The PhD Coordinator has not sent it for verification');
+  if (req.body.hash !== check.hash) throw fail(409, 'The letter changed. Read it again, then verify.');
+  if (check.state !== 'verified') {
+    const saved = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES } },
+      { $set: { [`${at}verifiedAt`]: new Date(), [`${at}verifiedBy`]: req.user._id, [`${at}verifiedByName`]: req.user.name, [`${at}verifiedHash`]: check.hash } });
+    if (!saved.modifiedCount) throw fail(409, 'This admission was changed just now. Refresh and try again.');
+    await audit('phd_deliverable_verified', 'PhdScholar', scholar._id, req.user, { deliverable: req.params.key, hash: check.hash }, `${doc.name} of PhD scholar ${scholar.name} verified by the PhD Accountant`);
+    await tellVerified(doc, scholar);
+  }
+  await done(res, scholar);
 });
 
 function editLetter(kind) {

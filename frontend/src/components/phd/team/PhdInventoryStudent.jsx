@@ -1,64 +1,29 @@
 import { useState } from 'react';
-import { ArrowLeft, Building2, FileText, Inbox, Loader2, PackageCheck, Phone, Plus } from 'lucide-react';
+import { ArrowLeft, Building2, FileText, Inbox, Loader2, PackageCheck, Phone, Plus, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
-import { openAdmissionOfferLetter, openRegistrationInstructions, openRegistrationLetter } from '@/lib/phdLetters';
-import { PHD_LISTS, phdItemsCount, phdStatus } from '@/lib/phd';
+import { PHD_CHECK_KEYS, PHD_LISTS, phdCheckOf, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
-import { PhdEntranceResultDialog } from './PhdEntranceResultDialog';
-import { PhdLetterEditor } from './PhdLetterEditor';
-import { PhdCourseMarksDialog } from './PhdCourseMarksDialog';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { PhdCheckChip } from './PhdCheckParts';
+import { PhdDeliverableDialog } from './PhdDeliverableDialog';
 
 const LIST_ICONS = { demands: Inbox, deliverables: PackageCheck };
+const DOC_BUTTON = { entrance_exam_letter: 'Result letter', admission_offer_letter: 'Offer letter', registration_letter: 'Registration letter', course_work_marksheet: 'Course marksheet' };
 
 // One student's inventory: two tabs, Demands (what we take) and Deliverables (what we give). The coordinator adds the lines
-// and ticks them; canAct false (Admin): to look at.
+// and ticks them; canAct false (Admin, PhD Accountant): to look at.
+// A document made in the CRM (the letters, the marksheet) has its step beside its line: the coordinator sends it to the
+// PhD Accountant for verification and can open it after it is verified; the accountant (canEditLetter) opens it any time.
 // suggestions: { demands: [names], deliverables: [names] } used for other students, to add with one click
 export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAct, onBack, onChanged }) {
   const [list, setList] = useState('demands');
   const [text, setText] = useState({ demands: '', deliverables: '' });
-  const [busy, setBusy] = useState('');   // '' | 'add' | the _id of the line being saved
-  const [resultOpen, setResultOpen] = useState(false);
-  const [marksOpen, setMarksOpen] = useState(false);
-  const [letterKind, setLetterKind] = useState(null);
-  const [edit, setEdit] = useState(null);
-  const [savingLetter, setSavingLetter] = useState(false);
-  const registration = letterKind === 'registration';
-  const letter = student.entranceResult?.[letterKind];
-  const missing = [];
-  if (registration && letter) {
-    if (!letter.ref) missing.push('university enrollment number ending in four digits');
-    if (!letter.faculty) missing.push('faculty');
-    if (!letter.mode) missing.push('registration mode');
-    if (!letter.subject) missing.push('subject');
-  }
-
-  function startEdit() {
-    const fields = [
-      ['name', 'Student name', 'text'], ['childOf', 'Parent / guardian line', 'text'],
-      ...(registration ? [
-        ['faculty', 'Faculty / department', 'text'],
-        ['mode', 'Mode of registration', 'text', ['Full-Time', 'Part-Time']],
-      ] : [['address', 'Address', 'text']]),
-      ['subject', registration ? 'Subject / discipline' : 'Research area', 'text'],
-      ['date', registration ? 'Registration date' : 'Offer date', 'date', letter.dateOptions],
-    ];
-    const values = Object.fromEntries(fields.map(([key]) => [key, letter[key]]));
-    values.date = letter.date.split('/').reverse().join('-');
-    const versions = { savedAt: letter.savedAt, sourceSavedAt: student.entranceResult.savedAt ?? null };
-    if (registration) versions.offerSavedAt = student.entranceResult.offer.savedAt;
-    setEdit({ values, fields, versions });
-  }
-
-  async function saveLetter(changes) {
-    const save = registration ? phdTeamApi.editRegistration : phdTeamApi.editAdmissionOffer;
-    onChanged(await save(student._id, { ...changes, ...edit.versions }));
-  }
+  const [busy, setBusy] = useState('');   // '' | 'add' | the _id of the line being saved | 'send:' + the document being sent
+  const [doc, setDoc] = useState(null);   // the deliverable key of the document that is open
 
   const words = PHD_LISTS[list];
   const items = student[list] || [];
@@ -78,29 +43,44 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
     if (!names.length) return toast.error(`Write the ${words.label.toLowerCase()} to add`);
     if (await add(names)) setText(t => ({ ...t, [list]: '' }));
   }
+  async function send(key) {
+    if (await run(`send:${key}`, () => phdTeamApi.requestCheck(student._id, key))) toast.success('Sent to the PhD Accountant for verification');
+  }
 
-  // the letters made in the CRM: a button beside their line
-  const letterButton = item => {
-    if (item._id === 'course_work_marksheet') {
-      if (!student.entranceResult?.courseMarks || !student.enrollmentNumber) {
-        return <span className="mr-4 text-xs text-slate-500">Registration and enrollment number required</span>;
-      }
-      return <Button size="sm" variant="outline" onClick={() => setMarksOpen(true)} className="mr-4 border-teal-600 text-teal-800">
-        <FileText className="mr-1.5 h-4 w-4" />Course marksheet
-      </Button>;
+  // the documents made in the CRM: their step beside their line
+  const note = label => <span className="mr-4 max-w-44 shrink-0 text-right text-xs text-slate-500">{label}</span>;
+  const docButton = item => {
+    const key = item._id;
+    if (!PHD_CHECK_KEYS.includes(key)) return null;
+    const open = label => (
+      <Button size="sm" variant="outline" onClick={() => setDoc(key)} className="h-9 shrink-0 border-teal-600 text-teal-800 hover:bg-teal-50">
+        <FileText className="mr-1.5 h-4 w-4" />{label}
+      </Button>
+    );
+    const check = phdCheckOf(student, key);
+    if (!check) {   // no entrance result yet: every document starts from it
+      if (key !== 'entrance_exam_letter') return note('Generate the entrance result first');
+      return canAct ? <span className="mr-4 shrink-0">{open('Entrance result')}</span> : null;
     }
-    if (item._id === 'admission_offer_letter' || item._id === 'registration_letter') {
-      const kind = item._id === 'registration_letter' ? 'registration' : 'offer';
-      return student.entranceResult?.[kind] ? (
-        <Button size="sm" variant="outline" onClick={() => setLetterKind(kind)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800">
-          <FileText className="mr-1.5 h-4 w-4" />{kind === 'registration' ? 'Registration letter' : 'Offer letter'}
-        </Button>
-      ) : <span className="mr-4 text-xs text-slate-500">Generate the entrance result first</span>;
+    if (canAct) {   // the coordinator: send it, wait, then open it
+      return (
+        <span className="mr-4 flex shrink-0 flex-col items-end gap-1.5 py-2">
+          {check.state !== 'none' && <PhdCheckChip check={check} />}
+          {check.state === 'none' && (
+            <Button size="sm" disabled={!!busy} onClick={() => send(key)} className="h-9 bg-teal-700 text-white hover:bg-teal-800">
+              {busy === `send:${key}` ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send for verification
+            </Button>
+          )}
+          {check.state === 'verified' && open(DOC_BUTTON[key])}
+        </span>
+      );
     }
-    return item._id === 'entrance_exam_letter' && (canAct || student.entranceResult) && (
-    <Button size="sm" variant="outline" onClick={() => setResultOpen(true)} className="mr-4 h-9 shrink-0 border-teal-600 text-teal-800 hover:bg-teal-50">
-      <FileText className="mr-1.5 h-4 w-4" />{student.entranceResult ? 'Result letter' : 'Entrance result'}
-    </Button>
+    if (key === 'course_work_marksheet' && (!student.entranceResult?.courseMarks || !student.enrollmentNumber)) return note('Registration and enrollment number required');
+    return (
+      <span className="mr-4 flex shrink-0 flex-col items-end gap-1.5 py-2">
+        {check.state !== 'none' && <PhdCheckChip check={check} />}
+        {open(DOC_BUTTON[key])}
+      </span>
     );
   };
 
@@ -146,7 +126,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
         <div className="xl:col-span-2">
           <PhdCard title={words.label} about={canAct ? words.tickHint : ''} flush>
             {items.length ? (
-              <PhdItemRows list={list} items={items} canEdit={canAct} busy={busy} extra={list === 'deliverables' ? letterButton : undefined}
+              <PhdItemRows list={list} items={items} canEdit={canAct} busy={busy} extra={list === 'deliverables' ? docButton : undefined}
                 onTick={item => run(item._id, () => phdTeamApi.tickItem(student._id, list, item._id, !item.done))}
                 onRemove={item => run(item._id, () => phdTeamApi.removeItem(student._id, list, item._id))} />
             ) : (
@@ -182,54 +162,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
         )}
       </div>
 
-      {letter && <Dialog open onOpenChange={open => {
-        if (!open && !savingLetter) { setEdit(null); setLetterKind(null); }
-      }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{registration ? 'PhD registration letter' : 'Admission offer letter'}</DialogTitle>
-            <DialogDescription>{student.name} / Session {student.session || 'unspecified'}</DialogDescription>
-          </DialogHeader>
-          {canEditLetter && edit ? (
-            <PhdLetterEditor initial={edit.values} fields={edit.fields} busy={savingLetter} setBusy={setSavingLetter}
-              onClose={() => setEdit(null)} onSave={saveLetter} />
-          ) : (
-            <section aria-label="On the letter" className="rounded-xl border border-slate-200">
-              <dl className="divide-y divide-slate-100 px-4 text-sm">
-                {[
-                  ['Student', letter.name], ['Parent / guardian', letter.childOf],
-                  ...(registration ? [
-                    ['Enrollment number', letter.enrollmentNumber], ['Faculty / department', letter.faculty],
-                    ['Mode', letter.mode], ['Subject / discipline', letter.subject],
-                  ] : [['Address', letter.address], ['Research area', letter.subject]]),
-                  ['Ref No.', letter.ref], [registration ? 'Registration date' : 'Offer date', letter.date],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-4 py-2">
-                    <dt className="shrink-0 text-slate-500">{label}</dt>
-                    <dd className="min-w-0 break-words text-right font-medium text-slate-900">{value || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="border-t border-slate-200 p-4">
-                {missing.length > 0 && <p className="mb-3 text-sm text-amber-800">Required before printing: {missing.join(', ')}.</p>}
-                {canEditLetter && !missing.length && <Button variant="outline" className="mb-2 w-full" onClick={startEdit}>Edit letter details</Button>}
-                <Button variant="outline" disabled={missing.length > 0} className="h-11 w-full border-teal-600 text-teal-800"
-                  onClick={() => registration ? openRegistrationLetter(letter) : openAdmissionOfferLetter(letter)}>
-                  <FileText className="mr-1.5 h-4 w-4" />{registration ? 'Open registration letter' : 'Open letter'}
-                </Button>
-                {registration && (
-                  <Button variant="outline" disabled={missing.length > 0} className="mt-2 h-11 w-full border-teal-600 text-teal-800"
-                    onClick={() => openRegistrationInstructions(letter)}>
-                    <FileText className="mr-1.5 h-4 w-4" />Open scholar instructions
-                  </Button>
-                )}
-              </div>
-            </section>
-          )}
-        </DialogContent>
-      </Dialog>}
-      {marksOpen && student.entranceResult?.courseMarks && <PhdCourseMarksDialog student={student} canEdit={canEditLetter} onClose={() => setMarksOpen(false)} onSaved={onChanged} />}
-      {resultOpen && <PhdEntranceResultDialog canEditLetter={canEditLetter} student={student} canAct={canAct} onClose={() => setResultOpen(false)} onSaved={onChanged} />}
+      {doc && <PhdDeliverableDialog key={doc} student={student} itemKey={doc} canAct={canAct} canEditLetter={canEditLetter} onClose={() => setDoc(null)} onChanged={onChanged} />}
     </div>
   );
 }

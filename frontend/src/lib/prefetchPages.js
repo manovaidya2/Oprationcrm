@@ -31,6 +31,7 @@ const PAGE_CODE = {
   '/phd-work': () => import('@/pages/PhdWorkRequestsPage'),
   '/phd-timeline': () => import('@/pages/PhdTimelinePage'),
   '/phd-inventory': () => import('@/pages/PhdInventoryPage'),
+  '/phd-verification': () => import('@/pages/PhdVerificationPage'),
   '/phd-accounts': () => Promise.all([import('@/pages/PhdAccountsPage'), import('@/components/phd/PhdTeamScholar')]),
   '/phd-payments': () => import('@/pages/PhdAccountantPaymentsPage'),
   '/university-phd': () => import('@/pages/PhdUniversityPage'),

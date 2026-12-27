@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PhdLetterEditor } from './PhdLetterEditor';
+import { PhdCheckActions } from './PhdCheckParts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { phdTeamApi } from '@/lib/api';
@@ -11,7 +12,7 @@ import { openEntranceResultLetter } from '@/lib/phdLetters';
 export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClose, onSaved }) {
   const saved = student.entranceResult;
   const [busy, setBusy] = useState(false);
-  const letter = saved?.letter;
+  const letter = saved?.letter;   // the PhD Coordinator gets it only after the PhD Accountant verified it
 
   const [edit, setEdit] = useState(null);
 
@@ -22,7 +23,7 @@ export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClos
 
   async function generate() {
     setBusy(true);
-    try { onSaved(await phdTeamApi.saveEntranceResult(student._id)); toast.success('Result saved. The letter is ready.'); }
+    try { onSaved(await phdTeamApi.saveEntranceResult(student._id)); toast.success('The result letter is made. Send it for verification.'); }
     catch (err) { toast.error(err.message || 'Could not save the result'); }
     finally { setBusy(false); }
   }
@@ -35,10 +36,17 @@ export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClos
           <DialogDescription>{student.name} / Session {student.session || "unspecified"}</DialogDescription>
         </DialogHeader>
 
-        {canAct && !letter && (
+        {canAct && !saved && (
           <Button type="button" disabled={busy} onClick={generate}>
             {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Generate result letter
           </Button>
+        )}
+
+        {saved && !letter && (
+          <>
+            <p className="text-sm font-medium text-slate-900">The result letter is made.</p>
+            <PhdCheckActions student={student} itemKey="entrance_exam_letter" canAct={canAct} onChanged={onSaved} />
+          </>
         )}
 
         {canEditLetter && edit && (
@@ -49,6 +57,7 @@ export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClos
         )}
 
         {letter && !edit && (
+          <>
           <section aria-label="On the letter" className="rounded-xl border border-slate-200">
             <dl className="divide-y divide-slate-100 px-4 text-sm">
               {[['Student', [letter.name, letter.childOf].filter(Boolean).join(', ')], ['Subject', letter.subject], ['Ref No.', letter.ref], ['Application No.', letter.applicationNo],
@@ -67,6 +76,8 @@ export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClos
               <p className="mt-2 text-xs text-slate-600">{`Saved${saved.savedBy?.name ? ' by ' + saved.savedBy.name : ''} on ${phdDate(saved.savedAt)}. The university signs and stamps it.`}</p>
             </div>
           </section>
+          <PhdCheckActions student={student} itemKey="entrance_exam_letter" canAct={canAct} canVerify={canEditLetter} onChanged={onSaved} />
+          </>
         )}
       </DialogContent>
     </Dialog>

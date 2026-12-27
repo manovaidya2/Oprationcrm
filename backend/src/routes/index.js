@@ -340,6 +340,8 @@ router.use('/payment-desk', require('./paymentDesk.routes'));
 
 // ── PhD ADMISSIONS — a separate flow (its own collection, PhdScholar). The centre's side: the centre, and the logins
 //    that can open the centre's panel ──
+// a PhD Coordinator is answered without the documents the PhD Accountant has not verified yet (utils/phdChecks.js)
+router.use('/phd', require('../utils/phdChecks').phdCoordinatorAnswers);
 const phdC = require('../controllers/phd.controller');
 const PHD_CENTRE = ['Admin','Center','Counselor','AdmissionMarker'];
 router.get   ('/phd/scholars/count',              protect, requireRole(...PHD_CENTRE), phdC.count);
@@ -380,6 +382,9 @@ router.get   ('/phd/inventory',                       protect, requireRole('Admi
 router.post  ('/phd/scholars/:id/items/:list',         protect, requireRole('PhdCoordinator'), phdInvC.add);
 router.patch ('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.tick);
 router.delete('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.remove);
+// a document made here is sent for verification by the coordinator and verified by the accountant
+router.post('/phd/scholars/:id/deliverables/:key/request', protect, requireRole('PhdCoordinator'), phdInvC.requestCheck);
+router.post('/phd/scholars/:id/deliverables/:key/verify',  protect, requireRole('PhdAccountant'), val(z.object({ hash: z.string().length(40) }).strict()), phdInvC.verifyCheck);
 const courseDate = z.string().date();
 const courseText = z.string().trim().min(1).max(200);
 router.post('/phd/scholars/:id/course-marks/verify', protect, requireRole('PhdAccountant'),

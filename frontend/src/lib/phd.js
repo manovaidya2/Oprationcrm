@@ -117,6 +117,22 @@ export const PHD_LISTS = {
 };
 export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done).length, total: (items || []).length });
 
+// ── Verification of the documents made in the CRM: the coordinator sends one to the PhD Accountant, and can open it only
+// after it is verified. A check: { state, requestedAt, requestedByName, verifiedAt, verifiedByName, hash } ──
+export const PHD_CHECK_KEYS = ['entrance_exam_letter', 'admission_offer_letter', 'registration_letter', 'course_work_marksheet'];
+export const PHD_CHECK_STATES = {
+  none:      { label: 'Not sent',              color: 'bg-slate-100 text-slate-700' },
+  requested: { label: 'With PhD Accountant',   color: 'bg-amber-100 text-amber-800' },
+  changed:   { label: 'Changed: verify again', color: 'bg-orange-100 text-orange-800' },
+  verified:  { label: 'Verified',              color: 'bg-emerald-100 text-emerald-700' },
+};
+export const phdCheckOf = (student, key) => student?.entranceResult?.checks?.[key] || null;
+export const phdCheckWaiting = check => check?.state === 'requested' || check?.state === 'changed';
+// every document that was sent for verification, one line each: { student, key, name, check }
+export const phdCheckLines = students => (students || []).flatMap(student => PHD_CHECK_KEYS
+  .map(key => ({ student, key, check: phdCheckOf(student, key), name: (student.deliverables || []).find(i => i._id === key)?.name || key }))
+  .filter(line => line.check && line.check.state !== 'none'));
+
 // ── the PhD Accountant's pages ──
 // a payment can be checked once the coordinator sent the admission on (money that came is counted after a cancel too)
 export const PHD_PAYMENT_CHECK_STATUSES = [...PHD_TIMELINE_STATUSES, 'Cancelled'];

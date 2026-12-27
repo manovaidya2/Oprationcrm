@@ -1,4 +1,5 @@
 const { randomInt } = require('node:crypto');
+const { phdChecksView } = require('./phdChecks');
 
 const FIRST_NUMBER = 1034;
 const MAX_MARKS = 100;
@@ -112,7 +113,8 @@ function entranceResultView(s) {
   const offer = admissionOffer(s, letter);
   const registration = registrationLetter(s, offer);
   const courseMarks = courseMarksView(registration, s.entranceResult.courseMarks);
-  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks };
+  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks,
+    checks: phdChecksView(s, { letter, offer, registration, courseMarks }) };   // each document's verification
 }
 
 module.exports = { FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };

@@ -471,6 +471,9 @@ export const phdTeamApi = {
   editAdmissionOffer: (id, changes) => request(`/phd/scholars/${id}/admission-offer`, { method: 'PATCH', body: JSON.stringify(changes) }),
   editEntranceResult: (id, changes) => request(`/phd/scholars/${id}/entrance-result`, { method: 'PATCH', body: JSON.stringify(changes) }),
   saveEntranceResult: id => request(`/phd/scholars/${id}/entrance-result`, { method: 'PUT' }),
+  // a document made in the CRM (key: its deliverable): the coordinator sends it for verification, the accountant verifies it
+  requestCheck: (id, key) => request(`/phd/scholars/${id}/deliverables/${key}/request`, { method: 'POST' }),
+  verifyCheck:  (id, key, hash) => request(`/phd/scholars/${id}/deliverables/${key}/verify`, { method: 'POST', body: JSON.stringify({ hash }) }),
   // PhD Inventory: the two lists of a student (list: 'demands' | 'deliverables')
   inventory:        () => request('/phd/inventory'),
   addItems:         (id, list, names)        => request(`/phd/scholars/${id}/items/${list}`, { method: 'POST', body: JSON.stringify({ names }) }),

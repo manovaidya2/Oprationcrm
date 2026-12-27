@@ -7,6 +7,8 @@ import { phdTeamApi } from '@/lib/api';
 import { courseSummary } from '@/lib/phdCourseMarks';
 import { FileText, Pencil } from 'lucide-react';
 import { openVerifiedCourseMarks } from '@/lib/phdLetters';
+import { phdCheckOf, phdCheckWaiting } from '@/lib/phd';
+import { PhdCheckActions } from './PhdCheckParts';
 
 const fields = [
   ['name', 'Student'], ['childOf', 'Parent / guardian'], ['enrollmentNumber', 'Enrollment number'],
@@ -28,6 +30,9 @@ export function PhdCourseMarksDialog({ student, canEdit, onSaved, onClose }) {
   const [busy, setBusy] = useState(false);
   const data = edit || saved;
   const { rows, cgpa, ref } = courseSummary(data);
+  // the coordinator's request waits for the accountant: verified marks are verified again for it
+  const check = phdCheckOf(student, 'course_work_marksheet');
+  const toVerify = canEdit && (!saved.verifiedAt || phdCheckWaiting(check));
 
 
   async function generate(verify) {
@@ -120,7 +125,8 @@ export function PhdCourseMarksDialog({ student, canEdit, onSaved, onClose }) {
             </select> : <span className="block text-lg">{saved.result || 'Awaiting marks'}</span>}
             </div>
           </div>
-          {saved.verifiedAt && <p className="text-sm text-teal-800">{edit ? 'Saving changes requires fresh verification.' : 'Verified on ' + new Date(saved.verifiedAt).toLocaleDateString('en-IN')}</p>}
+          {!edit && check && check.state !== 'none' && <PhdCheckActions student={student} itemKey="course_work_marksheet" onChanged={onSaved} />}
+          {saved.verifiedAt && !phdCheckWaiting(check) && <p className="text-sm text-teal-800">{edit ? 'Saving changes requires fresh verification.' : 'Verified on ' + new Date(saved.verifiedAt).toLocaleDateString('en-IN')}</p>}
           {/* Keep the clicked Edit button from becoming a submit button during the same click. */}
           <div key={edit ? 'editing' : 'review'} className="grid gap-2 border-t pt-4 sm:grid-flow-col sm:auto-cols-fr">
             {edit ? <>
@@ -129,8 +135,8 @@ export function PhdCourseMarksDialog({ student, canEdit, onSaved, onClose }) {
             </> : <>
               {canEdit && <Button type="button" disabled={busy} variant="outline" onClick={() => setEdit(editableMarks(saved))}><Pencil className="h-4 w-4" />{!saved.savedAt ? 'Enter marks' : 'Edit marksheet'}</Button>}
               {saved.savedAt && (canEdit || saved.verifiedAt) && (
-                <Button type="button" disabled={busy} className="bg-teal-700 text-white hover:bg-teal-800" onClick={() => generate(!saved.verifiedAt)}>
-                  <FileText className="h-4 w-4" />{saved.verifiedAt ? 'Open marksheet' : 'Verify & Generate'}
+                <Button type="button" disabled={busy} className="bg-teal-700 text-white hover:bg-teal-800" onClick={() => generate(toVerify)}>
+                  <FileText className="h-4 w-4" />{toVerify ? 'Verify & Generate' : 'Open marksheet'}
                 </Button>
               )}
             </>}

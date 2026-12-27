@@ -46,6 +46,13 @@ const courseMarksFields = {
   savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 };
 
+// one document's verification (utils/phdChecks.js): sent by the PhD Coordinator, verified by the PhD Accountant
+const checkFields = {
+  requestedAt: Date, requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, requestedByName: String,
+  verifiedAt: Date, verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, verifiedByName: String,
+  verifiedHash: String,   // of everything printed on the letter when it was verified
+};
+
 const phdScholarSchema = new mongoose.Schema({
   // Personal
   name:         { type: String, required: true, trim: true },
@@ -206,6 +213,8 @@ const phdScholarSchema = new mongoose.Schema({
   // PhD Inventory (phdInventory.controller.js): what we take from the student, and what we give to the student
   demands:      [phdItemSchema],
   deliverables: [phdItemSchema],
+  // the documents made in the CRM, by their deliverable key: who sent each for verification and who verified it
+  deliverableChecks: { entrance_exam_letter: checkFields, admission_offer_letter: checkFields, registration_letter: checkFields, course_work_marksheet: checkFields },
 
   // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
   entranceResult: {
