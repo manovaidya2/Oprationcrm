@@ -459,6 +459,7 @@ export const phdTeamApi = {
   saveCourseMarks: (id, data) => request(`/phd/scholars/${id}/course-marks`, { method: 'PUT', body: JSON.stringify(data) }),
   verifyCourseMarks: (id, savedAt) => request(`/phd/scholars/${id}/course-marks/verify`, { method: 'POST', body: JSON.stringify({ savedAt }) }),
   verifiedCourseMarks: id => request(`/phd/scholars/${id}/course-marks/verified`),
+  verifiedCourseCertificate: id => request(`/phd/scholars/${id}/course-certificate/verified`),
   editRegistration: (id, changes) => request(`/phd/scholars/${id}/registration-letter`, { method: 'PATCH', body: JSON.stringify(changes) }),
   saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
   saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // PhD Work, apart from the admission
@@ -474,6 +475,7 @@ export const phdTeamApi = {
   // a document made in the CRM (key: its deliverable): the coordinator sends it for verification, the accountant verifies it
   requestCheck: (id, key) => request(`/phd/scholars/${id}/deliverables/${key}/request`, { method: 'POST' }),
   verifyCheck:  (id, key, hash) => request(`/phd/scholars/${id}/deliverables/${key}/verify`, { method: 'POST', body: JSON.stringify({ hash }) }),
+  editCourseCertificate: (id, changes) => request(`/phd/scholars/${id}/course-certificate`, { method: 'PATCH', body: JSON.stringify(changes) }),   // the PhD Accountant's corrections
   // PhD Inventory: the two lists of a student (list: 'demands' | 'deliverables')
   inventory:        () => request('/phd/inventory'),
   addItems:         (id, list, names)        => request(`/phd/scholars/${id}/items/${list}`, { method: 'POST', body: JSON.stringify({ names }) }),

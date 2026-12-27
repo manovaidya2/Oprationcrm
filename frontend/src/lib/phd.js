@@ -119,7 +119,7 @@ export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done)
 
 // ── Verification of the documents made in the CRM: the coordinator sends one to the PhD Accountant, and can open it only
 // after it is verified. A check: { state, requestedAt, requestedByName, verifiedAt, verifiedByName, hash } ──
-export const PHD_CHECK_KEYS = ['entrance_exam_letter', 'admission_offer_letter', 'registration_letter', 'course_work_marksheet'];
+export const PHD_CHECK_KEYS = ['entrance_exam_letter', 'admission_offer_letter', 'registration_letter', 'course_work_marksheet', 'course_work_certificate'];
 export const PHD_CHECK_STATES = {
   none:      { label: 'Not sent',              color: 'bg-slate-100 text-slate-700' },
   requested: { label: 'With PhD Accountant',   color: 'bg-amber-100 text-amber-800' },

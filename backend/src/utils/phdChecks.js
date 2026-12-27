@@ -14,12 +14,13 @@ const PARTS = {
   admission_offer_letter: { part: 'offer',        printed: ['date', 'ref', 'name', 'childOf', 'subject', 'address'] },
   registration_letter:    { part: 'registration', printed: ['date', 'ref', 'name', 'childOf', 'subject', 'enrollmentNumber', 'faculty', 'mode'] },
   course_work_marksheet:  { part: 'courseMarks' },
+  course_work_certificate: { part: 'certificate', printed: ['date', 'ref', 'name', 'scholarName', 'enrollmentNumber', 'faculty', 'subject', 'session', 'registrationDate', 'credits', 'cgpa'] },
 };
 const PHD_CHECKED = Object.fromEntries(Object.entries(PARTS).map(([key, def]) => [key, { ...def, name: PHD_FIXED_ITEMS.deliverables.find(f => f.key === key).name }]));
 
 const fingerprint = (key, content) => createHash('sha1').update(JSON.stringify([key, ...PHD_CHECKED[key].printed.map(k => content?.[k] ?? null)])).digest('hex');
 
-// parts: { letter, offer, registration, courseMarks } as entranceResultView makes them
+// parts: { letter, offer, registration, courseMarks, certificate } as entranceResultView makes them
 // -> { key: { state: 'none' | 'requested' | 'changed' | 'verified', requestedAt, requestedByName, verifiedAt, verifiedByName, hash } }
 function phdChecksView(scholar, parts) {
   const out = {};
@@ -48,6 +49,7 @@ function phdCheckMissing(key, result, scholar) {
     if (!r.mode) missing.push('the mode of registration');
     if (!r.subject) missing.push('the subject');
   }
+  if (key === 'course_work_certificate' && !result.certificate) missing.push('the course work marksheet, verified by the PhD Accountant with the result Pass');
   if (key === 'course_work_marksheet' && !number) missing.push('the university enrollment number (ending in four digits)');
   return missing;
 }

@@ -386,6 +386,13 @@ router.delete('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('Phd
 router.post('/phd/scholars/:id/deliverables/:key/request', protect, requireRole('PhdCoordinator'), phdInvC.requestCheck);
 router.post('/phd/scholars/:id/deliverables/:key/verify',  protect, requireRole('PhdAccountant'), val(z.object({ hash: z.string().length(40) }).strict()), phdInvC.verifyCheck);
 const courseDate = z.string().date();
+router.patch('/phd/scholars/:id/course-certificate', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(),
+  name: z.string().trim().min(1).max(200).optional(), scholarName: z.string().trim().min(1).max(200).optional(),
+  faculty: z.string().trim().min(1).max(200).optional(), subject: z.string().trim().min(1).max(200).optional(),
+  session: z.string().trim().min(1).max(40).optional(), registrationDate: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/).optional(),
+}).strict()), phdInvC.editCourseCertificate);
+router.get('/phd/scholars/:id/course-certificate/verified', protect, requireRole('PhdAccountant', 'PhdCoordinator', 'Admin'), phdInvC.verifiedCourseCertificate);
 const courseText = z.string().trim().min(1).max(200);
 router.post('/phd/scholars/:id/course-marks/verify', protect, requireRole('PhdAccountant'),
   val(z.object({ savedAt: z.string().datetime() }).strict()), phdInvC.verifyCourseMarks);

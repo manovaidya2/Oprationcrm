@@ -45,6 +45,15 @@ const STYLE = `
   .registration .offer-sign { margin: 0 0 0 15mm; }
   .registration .offer-sign img { height: 25mm; }
   .registration .offer-sign img + img { margin-left: -5mm; }
+  .cert { position: absolute; left: 25.4mm; right: 28.67mm; top: 52.68mm; font-size: 11pt; line-height: 6.89mm; }
+  .cert h1 { margin-right: -3.27mm; font-size: 13.8pt; line-height: 6.89mm; white-space: nowrap; text-underline-offset: .6mm; text-decoration-thickness: .4mm; }
+  .cert .line, .cert .totals { display: grid; justify-content: start; padding: 0; font-weight: 700; white-space: nowrap; }
+  .cert .line { grid-template-columns: 91.2mm auto; margin-top: 3.43mm; }
+  .cert p { margin: 4.45mm 0 0; } .cert p.first { margin-top: 12.22mm; } .cert p.details { margin-top: 3.13mm; font-weight: 700; }
+  .cert ul { margin: 7.75mm 0 0; padding-left: 12.7mm; font-weight: 700; list-style: none; }
+  .cert li { position: relative; } .cert li::before { content: '•'; position: absolute; left: -6.35mm; font-weight: 400; }
+  .cert .totals { grid-template-columns: 105.7mm auto; margin-top: 4.96mm; } .cert .totals + p { margin-top: 5.24mm; } .cert p:last-child { margin-top: 5.05mm; }
+  .cert + .registrar { top: 240mm; right: 14mm; bottom: auto; display: flex; flex-direction: column; justify-content: flex-end; }
   .course { margin: 16mm 17mm 0; text-align: center; }
   .course h1 { font: bold 15pt Cambria, Georgia, serif; }
   .course .line { margin: 6mm 0 11mm; padding: 0; font-size: 11pt; }
@@ -144,8 +153,35 @@ function courseBody(data, signature) {
       <p class="academic">${passed ? 'On the basis of the evaluation of the scholar’s progress and PowerPoint presentation on the Ph.D. course work by the Research Committee, the scholar was allowed to proceed further with research work leading to the Ph.D. degree in the ' : 'Faculty: '}
         <b>${esc(data.faculty)}, Research Area: ${esc(data.subject)}</b>${passed ? ' at North East Christian University.' : ''}</p>
     </article>
-    <div class="registrar"><img class="seal" src="${file('stamp.png')}" alt="University seal">
-      <img class="ink" src="data:image/png;base64,${esc(signature)}" alt="Signature">DEPUTY REGISTRAR</div>`;
+    ${registrarBlock(signature)}`;
+}
+
+function registrarBlock(signature) {
+  const images = signature ? `<img class="seal" src="${file('stamp.png')}" alt="University seal">
+      <img class="ink" src="data:image/png;base64,${esc(signature)}" alt="Signature">` : '';
+  return `<div class="registrar">${images}DEPUTY REGISTRAR</div>`;
+}
+
+export function openCourseCertificate(c, signature, win) {
+  show(page(`Course Work Completion Certificate ${c.enrollmentNumber}`, `
+  <div class="cert">
+    <h1>COURSE WORK COMPLETION CERTIFICATE&nbsp;</h1>
+    <div class="line"><span>Date: ${esc(c.date)}</span><span>Ref. No.: ${esc(c.ref)}</span></div>
+    <p class="first">This is to certify that <b>${esc(c.name)}, Enrollment No. ${esc(c.enrollmentNumber)}</b> registered as a Research Scholar in the Faculty of ${esc(c.faculty)}, has successfully completed the prescribed Ph.D. Course Work of North East Christian University in accordance with the provisions of the applicable UGC Regulations for Ph.D. Programmes and the University Ph.D. Ordinance.</p>
+    <p>The scholar has completed the Course Work requirements during the Academic Session ${esc(c.session)} and has secured satisfactory performance in all prescribed papers/subjects.</p>
+    <p class="details">Scholar Details</p>
+    <ul>
+      <li>Name of Research Scholar: ${esc(c.scholarName)}</li>
+      <li>Enrollment Number: ${esc(c.enrollmentNumber)}</li>
+      <li>Department/Faculty: ${esc(c.faculty)}</li>
+      <li>Subject/Discipline: ${esc(c.subject)}</li>
+      <li>Date of Ph.D. Registration: ${esc(c.registrationDate)}</li>
+    </ul>
+    <div class="totals"><span>Total Credits Earned: &nbsp;${esc(c.credits)}</span><span>Overall CGPA: &nbsp;${esc(c.cgpa)}</span></div>
+    <p>The Research Scholar is hereby declared to have <b>successfully completed the Ph.D. Course Work</b> and is eligible to proceed with the research work as per the University Regulations.</p>
+    <p>This certificate is issued upon the recommendation of the concerned Department/Research Advisory Committee and approval of the Competent Authority.</p>
+  </div>
+  ${registrarBlock(signature)}`), win);
 }
 
 export function openRegistrationInstructions(letter) {
@@ -169,7 +205,7 @@ function show(html, win = window.open('', '_blank')) {
   win.document.open();
   win.document.write(html);
   win.document.close();
-  const offer = win.document.querySelector('.offer');
+  const offer = win.document.querySelector('.offer, .cert');
   if (offer) {
     const registrar = win.document.querySelector('.registrar');
     const fit = () => {

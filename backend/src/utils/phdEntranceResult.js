@@ -106,6 +106,35 @@ function courseMarksView(registration, saved) {
   };
 }
 
+// The Course Work Completion Certificate. It is made from the marksheet once the PhD Accountant verified it with the
+// result Pass (null before that): the scholar, the credits and the CGPA are the marksheet's, the registration date is the
+// registration letter's, the academic session is the admission's one year. Its date is one week after the marksheet's
+// (never a Saturday or Sunday) until the accountant sets another. certificateEdits: what the accountant corrected.
+const COURSE_CREDITS = [4, 4, 2, 2];   // of a row that has none, as the marksheet prints them (frontend lib/phdCourseMarks.js)
+function courseCertificateView(s, registration, marks) {
+  if (!marks?.verifiedAt || marks.result !== 'Pass' || marks.scores?.length !== 4) return null;
+  const edits = s.entranceResult.certificateEdits || {};
+  const day = new Date(edits.date || +new Date(marks.issued) + 7 * 86400000);
+  if (!edits.date) while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  const isoDate = day.toISOString().slice(0, 10);
+  const suffix = String(marks.enrollmentNumber || '').match(/\d{4}$/)?.[0];
+  const year = String(s.session || '').match(/\b(20\d{2})\b/)?.[1];
+  const title = registration.name.match(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i)?.[0] || '';
+  // the same sums as the marksheet
+  const hundredths = marks.scores.reduce((n, x) => n + Math.round(Number((Number(x.external) + Number(x.internal)).toFixed(2)) * 100), 0);
+  const credits = marks.scores.reduce((n, x, i) => n + (x.credits ?? COURSE_CREDITS[i]), 0);
+  return {
+    date: isoDate.split('-').reverse().join('/'), isoDate, minDate: marks.issued,
+    ref: suffix ? `NECU/Ph.D./CW/${isoDate.slice(0, 4)}/${suffix}` : '',
+    name: edits.name ?? title + marks.name, scholarName: edits.scholarName ?? marks.name, enrollmentNumber: marks.enrollmentNumber,
+    faculty: (edits.faculty ?? marks.faculty ?? '').replace(/^faculty\s+of\s+/i, ''), subject: edits.subject ?? marks.subject,
+    session: edits.session ?? (year ? `${year} - ${Number(year) + 1}` : String(s.session || '')),
+    registrationDate: edits.registrationDate ?? registration.date,
+    credits: Number(credits.toFixed(2)), cgpa: (Math.round(hundredths / 40) / 100).toFixed(2),
+    savedAt: edits.savedAt ?? null,
+  };
+}
+
 function entranceResultView(s) {
   const letter = entranceLetter(s);
   if (!letter) return undefined;
@@ -113,8 +142,9 @@ function entranceResultView(s) {
   const offer = admissionOffer(s, letter);
   const registration = registrationLetter(s, offer);
   const courseMarks = courseMarksView(registration, s.entranceResult.courseMarks);
-  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks,
-    checks: phdChecksView(s, { letter, offer, registration, courseMarks }) };   // each document's verification
+  const certificate = courseCertificateView(s, registration, s.entranceResult.courseMarks);
+  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks, certificate,
+    checks: phdChecksView(s, { letter, offer, registration, courseMarks, certificate }) };   // each document's verification
 }
 
 module.exports = { FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };

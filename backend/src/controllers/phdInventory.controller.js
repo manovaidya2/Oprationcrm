@@ -163,18 +163,29 @@ exports.verifyCourseMarks = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
+const registrarSignature = () => require('node:fs/promises').readFile(require.resolve('../utils/phdRegistrarSignature.png'), 'base64');
+
 exports.verifiedCourseMarks = asyncHandler(async (req, res) => {
   const { scholar, marks } = await courseRecord(req);
   const sent = scholar.deliverableChecks?.course_work_marksheet;
   if (!marks.verifiedAt || !marks.verifiedBy) throw fail(409, 'Accountant verification required');
   // the PhD Coordinator: only what was sent to the accountant and verified for that
   if (req.user.role === 'PhdCoordinator' && !(sent?.requestedAt && sent?.verifiedAt)) throw fail(409, 'Accountant verification required');
-  const signature = await require('node:fs/promises').readFile(require.resolve('../utils/phdRegistrarSignature.png'), 'base64');
+  const signature = await registrarSignature();
   res.set('Cache-Control', 'private, no-store').json({ marks, signature });
 });
 
 // ── Verification of the documents made here (utils/phdChecks.js) ──
 const CHECK_FIELDS = 'subject session fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult deliverableChecks';
+exports.verifiedCourseCertificate = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, CHECK_FIELDS);
+  const result = entranceResultView(scholar);
+  if (!result?.certificate || result.checks.course_work_certificate.state !== 'verified') {
+    throw fail(409, 'Certificate verification required. Refresh and review again.');
+  }
+  res.set('Cache-Control', 'private, no-store').json({ certificate: result.certificate, signature: await registrarSignature() });
+});
+
 const tellVerified = (doc, scholar) => notifyRole('PhdCoordinator', { message: `${doc.name} of PhD scholar ${scholar.name} is verified by the PhD Accountant. It can be opened in PhD Inventory.`, type: 'general' });
 async function checkFor(req) {
   const key = req.params.key;
@@ -216,6 +227,31 @@ exports.verifyCheck = asyncHandler(async (req, res) => {
     await audit('phd_deliverable_verified', 'PhdScholar', scholar._id, req.user, { deliverable: req.params.key, hash: check.hash }, `${doc.name} of PhD scholar ${scholar.name} verified by the PhD Accountant`);
     await tellVerified(doc, scholar);
   }
+  await done(res, scholar);
+});
+
+// ── PATCH /api/phd/scholars/:id/course-certificate { savedAt, date?, name?, … } — the PhD Accountant corrects the certificate ──
+// savedAt: of the corrections the accountant had on screen (null: none yet)
+exports.editCourseCertificate = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, CHECK_FIELDS);
+  const certificate = entranceResultView(scholar)?.certificate;
+  if (!certificate) throw fail(409, 'The certificate is made after the marksheet is verified with the result Pass');
+  const { savedAt, ...changes } = req.body;
+  const realDay = iso => { const d = new Date(iso + 'T00:00:00Z'); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? d : null; };
+  if (changes.date) {
+    const day = realDay(changes.date);
+    if (!day) throw fail(400, 'Choose a valid certificate date');
+    if ([0, 6].includes(day.getUTCDay())) throw fail(400, 'Choose a weekday for the certificate date');
+    if (changes.date < certificate.minDate) throw fail(400, 'The certificate cannot be dated before the marksheet');
+  }
+  if (changes.registrationDate && !realDay(changes.registrationDate.split('/').reverse().join('-'))) throw fail(400, 'Write the registration date as DD/MM/YYYY');
+  if (!Object.keys(changes).length) return done(res, scholar);
+  const prefix = 'entranceResult.certificateEdits.';
+  const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
+  for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
+  const updated = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, [prefix + 'savedAt']: savedAt }, { $set: set }, { runValidators: true });
+  if (!updated.modifiedCount) throw fail(409, 'The certificate changed. Refresh and try again');
+  await audit('phd_course_certificate_edited', 'PhdScholar', scholar._id, req.user, { before: certificate, changes }, 'Course work certificate corrected for ' + scholar.name);
   await done(res, scholar);
 });
 
