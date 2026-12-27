@@ -1,8 +1,22 @@
 // The fixed lists of PhD Inventory: these stand in every PhD student's inventory from the start, the PhD Coordinator only
-// ticks them. phase: the phase of the admission they belong to (only a heading: a tick is not tied to the timeline's dates).
+// ticks them. phase (deliverables): the phase of the admission they belong to (only a heading: a tick is not tied to the
+// timeline's dates); the demands have no phases.
 // The key is what is saved with a tick, so a name can be corrected here later; never reuse or change a key.
 const PHD_FIXED_ITEMS = {
-  demands: [],   // the list is still to come from the office
+  demands: [
+    { key: 'guide',                        name: 'Guide' },
+    { key: 'topics',                       name: 'Topics' },
+    { key: 'synopsis',                     name: 'Synopsis' },
+    { key: 'thesis',                       name: 'Thesis' },
+    { key: 'plagiarism_report',            name: 'Plagiarism report' },
+    { key: 'ai_report',                    name: 'AI report' },
+    { key: 'research_paper_indian',        name: 'Research paper publication (Indian)' },
+    { key: 'research_paper_international', name: 'Research paper publication (International)' },
+    { key: 'orcid_id',                     name: 'Research ORCID ID' },
+    { key: 'progress_report',              name: 'Research progress periodic report' },
+    { key: 'seminar_certificate',          name: 'Seminar certificate' },
+    { key: 'shodhganga',                   name: 'Shodhganga' },
+  ],
   deliverables: [
     { key: 'entrance_exam_letter',    phase: 1, name: 'Entrance exam result' },
     { key: 'admission_offer_letter',  phase: 1, name: 'Admission offer letter' },
