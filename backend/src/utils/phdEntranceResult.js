@@ -82,12 +82,37 @@ function registrationLetter(s, offer) {
   };
 }
 
+function addMonths(day, months) {
+  const date = new Date(day);
+  const original = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + months, 1);
+  const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
+  date.setUTCDate(Math.min(original, last.getUTCDate()));
+  return date;
+}
+
+function courseMarksView(registration, saved) {
+  if (saved?.savedAt) return saved;
+  const base = registration.date.split('/').reverse().join('-');
+  const start = addMonths(base, 1);
+  const issued = addMonths(base, 10);
+  while ([0, 6].includes(issued.getUTCDay())) issued.setUTCDate(issued.getUTCDate() + 1);
+  const iso = date => date.toISOString().slice(0, 10);
+  const { name, childOf, faculty, subject, enrollmentNumber } = registration;
+  return {
+    name: name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, ''), childOf, faculty, subject, enrollmentNumber,
+    start: iso(start), end: iso(addMonths(start, 8)), issued: iso(issued), savedAt: null,
+  };
+}
+
 function entranceResultView(s) {
   const letter = entranceLetter(s);
   if (!letter) return undefined;
   const { marks, date, savedBy, savedAt } = s.entranceResult;
   const offer = admissionOffer(s, letter);
-  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration: registrationLetter(s, offer) };
+  const registration = registrationLetter(s, offer);
+  const courseMarks = courseMarksView(registration, s.entranceResult.courseMarks);
+  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks };
 }
 
 module.exports = { FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };

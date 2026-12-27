@@ -1,6 +1,7 @@
 // The PhD letters as printable A4 pages in a new window (Print / Save as PDF). What stands on them comes ready from the
 // server (backend utils/phdEntranceResult.js); the letterhead's pictures are in public/phd-letter/.
 import { toast } from 'sonner';
+import { courseSummary } from './phdCourseMarks';
 
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
@@ -44,6 +45,27 @@ const STYLE = `
   .registration .offer-sign { margin: 0 0 0 15mm; }
   .registration .offer-sign img { height: 25mm; }
   .registration .offer-sign img + img { margin-left: -5mm; }
+  .course { margin: 16mm 17mm 0; text-align: center; }
+  .course h1 { font: bold 15pt Cambria, Georgia, serif; }
+  .course .line { margin: 6mm 0 11mm; padding: 0; font-size: 11pt; }
+  .course table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 7mm auto; font-size: 10pt; line-height: 4.2mm; font-weight: bold; }
+  .course th, .course td { padding: 1.6mm .7mm; border: .25mm solid; }
+  .course .summary { width: 53%; font-size: 14pt; margin: 9mm auto; }
+  .course .summary :is(th,td) { padding: 3mm; }
+  .course .identity { font-size: 16pt; line-height: 7.6mm; margin: 3mm 0; }
+  .course .period { display: block; margin-top: 3mm; font-size: 14pt; }
+  .course .academic { text-align: left; line-height: 7mm; border-top: .3mm solid #64748b; padding-top: 4mm; }
+  .course.verified { position: absolute; inset: 51mm 17mm auto; margin: 0; font-size: 11pt; line-height: 6mm; }
+  .verified .line { margin: 5mm 0 8mm; }
+  .verified p { margin-top: 3mm; }
+  .verified table { margin: 5mm auto; }
+  .verified th, .verified td { padding-block: 1.2mm; }
+  .verified .summary { margin: 7mm auto; }
+  .verified .summary :is(th,td) { padding: 2.5mm; }
+  .verified .academic { border: 0; padding: 0; }
+  .registrar { position: absolute; right: 20mm; bottom: 15mm; width: 54mm; height: 32mm; text-align: right; font: bold 11pt/6mm Cambria, Georgia, serif; }
+  .registrar .seal { display: block; width: 25mm; height: 26mm; object-fit: contain; }
+  .registrar .ink { position: absolute; width: 46mm; height: 25mm; left: 0; top: 1mm; object-fit: contain; }
   @page { size: A4; margin: 0; }
   @media print { body { background: #fff; } .actions { display: none; } .page { margin: 0; box-shadow: none; } }`;
 
@@ -93,6 +115,39 @@ export function openAdmissionOfferLetter(l) {
   </article>`));
 }
 
+export function openVerifiedCourseMarks(win, data, signature) {
+  if (!data.verifiedAt || !data.verifiedBy || !signature) throw new Error('Verification required');
+  show(page(`Course Work Marks ${data.enrollmentNumber}`, courseBody(data, signature)), win);
+}
+
+function courseBody(data, signature) {
+  const { rows, ref, cgpa } = courseSummary(data);
+  const date = value => esc(value.split('-').reverse().join('/'));
+  const passed = data.result === 'Pass';
+  return `<article class="offer course verified">
+      <h1>Course Work Statement of Marks</h1>
+      <div class="line"><span>Date: ${date(data.issued)}</span><span>Ref. No.: ${esc(ref)}</span></div>
+      <p>This is to certify that</p>
+      <p class="identity"><b>${esc(data.name)} ${esc(data.childOf)}</b></p>
+      <p class="identity"><b>Reg. No: ${esc(data.enrollmentNumber)}</b></p>
+      <p>${passed ? 'has satisfactorily completed the course work from' : 'Course work period'}<b class="period">${date(data.start)} to ${date(data.end)}</b></p>
+      ${passed ? '<p>as required for the Ph.D. degree as per the guidelines under UGC Regulations 2009/16.</p>' : ''}
+      <table>
+        <colgroup><col style="width:11%"><col style="width:41%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:11%"><col style="width:9%"></colgroup>
+        <thead><tr><th>Subject<br>Code</th><th>Subject Name</th><th>Credits</th><th>Grade</th>
+          <th>External<br>Marks<br>(70)</th><th>Internal<br>Marks<br>(30)</th><th>Total<br>Marks<br>(100)</th></tr></thead>
+        <tbody>${rows.map(row => `<tr>${[row.code, row.title, row.credits, row.grade, row.external, row.internal, row.total]
+          .map(value => `<td>${esc(value)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+      <table class="summary"><thead><tr><th>CGPA</th><th>Result</th></tr></thead>
+        <tbody><tr><td>${esc(cgpa)}</td><td>${esc(data.result)}</td></tr></tbody></table>
+      <p class="academic">${passed ? 'On the basis of the evaluation of the scholar’s progress and PowerPoint presentation on the Ph.D. course work by the Research Committee, the scholar was allowed to proceed further with research work leading to the Ph.D. degree in the ' : 'Faculty: '}
+        <b>${esc(data.faculty)}, Research Area: ${esc(data.subject)}</b>${passed ? ' at North East Christian University.' : ''}</p>
+    </article>
+    <div class="registrar"><img class="seal" src="${file('stamp.png')}" alt="University seal">
+      <img class="ink" src="data:image/png;base64,${esc(signature)}" alt="Signature">DEPUTY REGISTRAR</div>`;
+}
+
 export function openRegistrationInstructions(letter) {
   show(printPage(`Ph.D. Registration Instructions ${letter.enrollmentNumber}`,
     `<img src="${file('registration-instructions.jpg')}" style="display:block;width:100%;height:100%" alt="Research scholar requirements and distribution list">`));
@@ -109,21 +164,34 @@ function printPage(title, body) {
 </body></html>`;
 }
 
-function show(html) {
-  const win = window.open('', '_blank');
+function show(html, win = window.open('', '_blank')) {
   if (!win) return toast.error('Popup blocked. Allow popups to open the letter.');
   win.document.open();
   win.document.write(html);
   win.document.close();
   const offer = win.document.querySelector('.offer');
   if (offer) {
+    const registrar = win.document.querySelector('.registrar');
     const fit = () => {
+      if (registrar) {
+        // Reserve the signature area even before the seal and ink images load.
+        const available = registrar.offsetTop - offer.offsetTop - 12;
+        const scale = Math.min(1, available / offer.offsetHeight);
+        offer.style.transformOrigin = 'top center';
+        offer.style.transform = `scale(${scale})`;
+        return;
+      }
       const available = win.document.querySelector('.foot').offsetTop - offer.offsetTop - 8;
       if (available > 0 && offer.offsetHeight > available) {
         offer.style.transformOrigin = 'top left';
         offer.style.transform = `scale(${available / offer.offsetHeight})`;
       }
     };
+    if (registrar) {
+      fit();
+      win.document.fonts.ready.then(fit);
+      win.addEventListener('beforeprint', fit);
+    }
     if (win.document.readyState === 'complete') fit();
     else win.addEventListener('load', fit, { once: true });
   }

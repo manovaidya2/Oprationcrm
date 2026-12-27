@@ -98,6 +98,60 @@ exports.tick = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
+exports.saveCourseMarks = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, 'entranceResult enrollmentNumber');
+  if (!scholar.entranceResult?.date || !scholar.enrollmentNumber) throw fail(409, 'Registration details are incomplete');
+  const { savedAt, sample, verifiedAt, ...fields } = req.body;
+  if (sample) throw fail(400, 'Test marks cannot be saved as course marks');
+  if (fields.start >= fields.end || fields.end > fields.issued) throw fail(400, 'Check the course period and issue date');
+  if ([0, 6].includes(new Date(fields.issued).getUTCDay())) throw fail(400, 'Choose a weekday for the issue date');
+  const record = { ...fields, savedAt: new Date(), savedBy: req.user._id };
+  const updated = await PhdScholar.updateOne({
+    _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, enrollmentNumber: scholar.enrollmentNumber,
+    'entranceResult.courseMarks.savedAt': savedAt,
+    'entranceResult.courseMarks.verifiedAt': verifiedAt ?? null,
+  }, { $set: { 'entranceResult.courseMarks': record } }, { runValidators: true });
+  if (!updated.modifiedCount) throw fail(409, 'Details changed. Refresh Inventory and try again');
+  await audit('phd_course_marks_saved', 'PhdScholar', scholar._id, req.user,
+    { before: scholar.entranceResult.courseMarks, after: record }, 'Course work marks saved for ' + scholar.name);
+  await done(res, scholar);
+});
+
+async function courseRecord(req) {
+  const scholar = await studentFor(req, 'enrollmentNumber entranceResult.courseMarks');
+  const marks = scholar.entranceResult?.courseMarks;
+  if (!marks?.savedAt || marks.scores?.length !== 4) throw fail(400, 'Save all four course marks first');
+  if (!scholar.enrollmentNumber || marks.enrollmentNumber !== scholar.enrollmentNumber) {
+    throw fail(409, 'Enrollment number must match the university registration');
+  }
+  return { scholar, marks };
+}
+
+exports.verifyCourseMarks = asyncHandler(async (req, res) => {
+  const { scholar, marks } = await courseRecord(req);
+  if (+marks.savedAt !== Date.parse(req.body.savedAt)) throw fail(409, 'Marks changed. Refresh and review again');
+  if (!marks.verifiedAt) {
+    const verifiedAt = new Date();
+    const updated = await PhdScholar.updateOne({
+      _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, enrollmentNumber: marks.enrollmentNumber,
+      'entranceResult.courseMarks.savedAt': marks.savedAt, 'entranceResult.courseMarks.verifiedAt': null,
+    }, { $set: {
+      'entranceResult.courseMarks.verifiedAt': verifiedAt, 'entranceResult.courseMarks.verifiedBy': req.user._id,
+    } });
+    if (!updated.modifiedCount) throw fail(409, 'Record changed. Refresh and review again');
+    await audit('phd_course_marks_verified', 'PhdScholar', scholar._id, req.user,
+      { marks, verifiedAt }, 'Course work marks verified for ' + scholar.name);
+  }
+  await done(res, scholar);
+});
+
+exports.verifiedCourseMarks = asyncHandler(async (req, res) => {
+  const { marks } = await courseRecord(req);
+  if (!marks.verifiedAt || !marks.verifiedBy) throw fail(409, 'Accountant verification required');
+  const signature = await require('node:fs/promises').readFile(require.resolve('../utils/phdRegistrarSignature.png'), 'base64');
+  res.set('Cache-Control', 'private, no-store').json({ marks, signature });
+});
+
 function editLetter(kind) {
   return asyncHandler(async (req, res) => {
     const scholar = await studentFor(req, 'subject fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult');

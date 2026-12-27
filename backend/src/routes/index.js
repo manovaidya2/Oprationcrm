@@ -380,6 +380,26 @@ router.get   ('/phd/inventory',                       protect, requireRole('Admi
 router.post  ('/phd/scholars/:id/items/:list',         protect, requireRole('PhdCoordinator'), phdInvC.add);
 router.patch ('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.tick);
 router.delete('/phd/scholars/:id/items/:list/:itemId', protect, requireRole('PhdCoordinator'), phdInvC.remove);
+const courseDate = z.string().date();
+const courseText = z.string().trim().min(1).max(200);
+router.post('/phd/scholars/:id/course-marks/verify', protect, requireRole('PhdAccountant'),
+  val(z.object({ savedAt: z.string().datetime() }).strict()), phdInvC.verifyCourseMarks);
+router.get('/phd/scholars/:id/course-marks/verified', protect, requireRole('PhdAccountant', 'PhdCoordinator', 'Admin'), phdInvC.verifiedCourseMarks);
+router.put('/phd/scholars/:id/course-marks', protect, requireRole('PhdAccountant'), val(z.object({
+  sample: z.literal(false).optional(),
+  verifiedAt: z.string().datetime().nullable().optional(),
+  savedAt: z.string().datetime().nullable(),
+  name: courseText, childOf: z.string().trim().max(200), faculty: courseText, subject: courseText,
+  enrollmentNumber: courseText.regex(/\d{4}$/), start: courseDate, end: courseDate, issued: courseDate,
+  result: z.enum(['Pass', 'Fail']),
+  scores: z.array(z.object({
+    code: z.string().trim().min(1).max(20).optional(),
+    title: courseText.optional(),
+    credits: z.number().positive().max(100).optional(),
+    external: z.number().min(0).max(70), internal: z.number().min(0).max(30),
+    grade: z.string().trim().min(1).max(5),
+  }).strict()).length(4),
+}).strict()), phdInvC.saveCourseMarks);
 const letterFields = {
   savedAt: z.string().datetime().nullable(),
   name: z.string().trim().min(1).max(200).optional(),

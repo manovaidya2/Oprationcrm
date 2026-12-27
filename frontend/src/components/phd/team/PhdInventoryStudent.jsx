@@ -11,6 +11,7 @@ import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
 import { PhdEntranceResultDialog } from './PhdEntranceResultDialog';
 import { PhdLetterEditor } from './PhdLetterEditor';
+import { PhdCourseMarksDialog } from './PhdCourseMarksDialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const LIST_ICONS = { demands: Inbox, deliverables: PackageCheck };
@@ -23,6 +24,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
   const [text, setText] = useState({ demands: '', deliverables: '' });
   const [busy, setBusy] = useState('');   // '' | 'add' | the _id of the line being saved
   const [resultOpen, setResultOpen] = useState(false);
+  const [marksOpen, setMarksOpen] = useState(false);
   const [letterKind, setLetterKind] = useState(null);
   const [edit, setEdit] = useState(null);
   const [savingLetter, setSavingLetter] = useState(false);
@@ -79,6 +81,14 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
 
   // the letters made in the CRM: a button beside their line
   const letterButton = item => {
+    if (item._id === 'course_work_marksheet') {
+      if (!student.entranceResult?.courseMarks || !student.enrollmentNumber) {
+        return <span className="mr-4 text-xs text-slate-500">Registration and enrollment number required</span>;
+      }
+      return <Button size="sm" variant="outline" onClick={() => setMarksOpen(true)} className="mr-4 border-teal-600 text-teal-800">
+        <FileText className="mr-1.5 h-4 w-4" />Course marksheet
+      </Button>;
+    }
     if (item._id === 'admission_offer_letter' || item._id === 'registration_letter') {
       const kind = item._id === 'registration_letter' ? 'registration' : 'offer';
       return student.entranceResult?.[kind] ? (
@@ -218,6 +228,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
           )}
         </DialogContent>
       </Dialog>}
+      {marksOpen && student.entranceResult?.courseMarks && <PhdCourseMarksDialog student={student} canEdit={canEditLetter} onClose={() => setMarksOpen(false)} onSaved={onChanged} />}
       {resultOpen && <PhdEntranceResultDialog canEditLetter={canEditLetter} student={student} canAct={canAct} onClose={() => setResultOpen(false)} onSaved={onChanged} />}
     </div>
   );

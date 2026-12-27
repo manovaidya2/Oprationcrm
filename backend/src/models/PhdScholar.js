@@ -36,6 +36,16 @@ const phdItemSchema = new mongoose.Schema({
   addedAt: { type: Date, default: Date.now },
 });
 
+const courseMarksFields = {
+  name: String, childOf: String, enrollmentNumber: String, faculty: String, subject: String,
+  start: String, end: String, issued: String, result: String,
+  scores: { type: [{
+    _id: false, code: String, title: String, credits: Number,
+    external: Number, internal: Number, grade: String,
+  }], default: undefined },
+  savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+};
+
 const phdScholarSchema = new mongoose.Schema({
   // Personal
   name:         { type: String, required: true, trim: true },
@@ -199,6 +209,12 @@ const phdScholarSchema = new mongoose.Schema({
 
   // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
   entranceResult: {
+    courseMarks: {
+      ...courseMarksFields,
+      verifiedAt: Date,
+      verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    courseSample: courseMarksFields,
     registrationEdits: {
       name: String, childOf: String, subject: String, faculty: String, mode: String,
       dayOffset: Number, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
