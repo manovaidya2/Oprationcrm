@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
-import { openAdmissionOfferLetter, openRegistrationLetter } from '@/lib/phdLetters';
+import { openAdmissionOfferLetter, openRegistrationInstructions, openRegistrationLetter } from '@/lib/phdLetters';
 import { PHD_LISTS, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
@@ -205,8 +205,14 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
                 {canEditLetter && !missing.length && <Button variant="outline" className="mb-2 w-full" onClick={startEdit}>Edit letter details</Button>}
                 <Button variant="outline" disabled={missing.length > 0} className="h-11 w-full border-teal-600 text-teal-800"
                   onClick={() => registration ? openRegistrationLetter(letter) : openAdmissionOfferLetter(letter)}>
-                  <FileText className="mr-1.5 h-4 w-4" />Open letter
+                  <FileText className="mr-1.5 h-4 w-4" />{registration ? 'Open registration letter' : 'Open letter'}
                 </Button>
+                {registration && (
+                  <Button variant="outline" disabled={missing.length > 0} className="mt-2 h-11 w-full border-teal-600 text-teal-800"
+                    onClick={() => openRegistrationInstructions(letter)}>
+                    <FileText className="mr-1.5 h-4 w-4" />Open scholar instructions
+                  </Button>
+                )}
               </div>
             </section>
           )}

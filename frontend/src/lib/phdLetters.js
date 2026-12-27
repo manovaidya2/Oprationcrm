@@ -93,10 +93,19 @@ export function openAdmissionOfferLetter(l) {
   </article>`));
 }
 
+export function openRegistrationInstructions(letter) {
+  show(printPage(`Ph.D. Registration Instructions ${letter.enrollmentNumber}`,
+    `<img src="${file('registration-instructions.jpg')}" style="display:block;width:100%;height:100%" alt="Research scholar requirements and distribution list">`));
+}
+
 function page(title, body) {
+  return printPage(title, `<img class="mark" src="${file('watermark.png')}" alt=""><img class="head" src="${file('header.webp')}" alt="North East Christian University"><img class="foot" src="${file('footer.png')}" alt="">${body}`);
+}
+
+function printPage(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLE}</style></head><body>
   <div class="actions"><button class="ghost" onclick="window.close()">Close</button><button class="primary" onclick="window.print()">Print / Save PDF</button></div>
-  <main class="page"><img class="mark" src="${file('watermark.png')}" alt=""><img class="head" src="${file('header.webp')}" alt="North East Christian University"><img class="foot" src="${file('footer.png')}" alt="">${body}</main>
+  <main class="page">${body}</main>
 </body></html>`;
 }
 
