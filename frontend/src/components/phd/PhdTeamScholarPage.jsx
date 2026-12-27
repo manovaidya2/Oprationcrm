@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { MEDIA, phdAccountantApi, phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
-  PHD_PAY_STATUS, PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdStatus, rupee,
+  PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdStatus, rupee,
 } from '@/lib/phd';
 import { monthText } from '@/lib/phdForms';
 import { PhdCoordinatorCheck } from './PhdCoordinatorPanel';
@@ -21,9 +21,10 @@ import PhdFormsEditor from './forms/PhdFormsEditor';
 import PhdFacultyBox from './team/PhdFacultyBox';
 import { PhdTimelineFormDialog } from './PhdTimelineForm';
 import { PhdAreaSwitch } from './team/PhdAreaSwitch';
-import { PhdCard as Card, PhdProofThumb, PhdTimelineCard } from './team/PhdScholarParts';
+import { PhdCard as Card, PhdTimelineCard } from './team/PhdScholarParts';
 import { PhdItemsOverview } from './team/PhdItemLists';
 import { PhdWorkSide } from './team/PhdWorkSide';
+import { PhdPaymentRows } from './team/PhdPaymentRows';
 import { PhdMoneyBar } from './accountant/PhdMoneyBar';
 import { PhdPaymentCheckDialog } from './accountant/PhdPaymentCheck';
 
@@ -69,7 +70,7 @@ const linkBtn = 'shrink-0 text-sm font-medium text-teal-700 hover:text-teal-900 
 
 // One PhD scholar as the PhD team works on it. Its two sides are kept apart and open one at a time (area):
 //  - 'admission': the admission fee and its payments, the admission's timeline, the demands and deliverables, the details and documents, the history (section)
-//  - 'work':      the PhD Work the centre asked for, its fee and its own timeline
+//  - 'work':      the Research Work the centre asked for, its fee and its own timeline
 // Beside the admission, the part of whoever is looking (mode):
 //  - 'coordinator': tick what was checked and send it to the PhD Accountant (or back to the centre); makes both timelines
 //  - 'accountant':  check each payment, then approve, hold, send back or cancel
@@ -118,7 +119,10 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   const fees = scholar.fees || {};
   const money = phdMoney(fees);
   const pw = scholar.phdWork || {};
-  const payments = [...(scholar.payments || [])].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
+  const allPayments = [...(scholar.payments || [])].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
+  // the admission side counts only the payments of the admission fee; the Research Work side has its own
+  const payments = allPayments.filter(p => p.purpose !== 'work');
+  const workPayments = allPayments.filter(p => p.purpose === 'work');
   const waiting = payments.filter(p => p.status === 'pending');
   const verifiedCount = payments.filter(p => p.status === 'verified').length;
   const rejected = payments.filter(p => p.status === 'rejected');
@@ -130,7 +134,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   const universityName = scholar.university?.name || scholar.universityName;
   const withMe = ['With_Accountant', 'On_Hold'].includes(scholar.status);
   const onHold = scholar.status === 'On_Hold';
-  const opened = payments.find(p => p._id === payId) || null;
+  const opened = allPayments.find(p => p._id === payId) || null;
   const asking = DECISIONS[decision];
   const accountant = mode === 'accountant';
   const sentOn = PHD_TIMELINE_STATUSES.includes(scholar.status);                 // past the coordinator's check
@@ -304,7 +308,8 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
 
       <PhdAreaSwitch scholar={scholar} area={showWork ? 'work' : 'admission'} onArea={setArea} canMake={canMake} onMake={setFormKind} />
 
-      {showWork ? <PhdWorkSide scholar={scholar} canMake={canMake} onMake={() => setFormKind('work')} /> : (
+      {showWork ? <PhdWorkSide scholar={scholar} canMake={canMake} onMake={() => setFormKind('work')} payments={workPayments} onOpenPayment={setPayId}
+        canCheck={accountant && canAct && (scholar.workStage === 'forwarded' || scholar.status === 'Cancelled')} canDecide={!accountant && canAct} onChanged={setScholar} /> : (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
           {/* on a small screen the decision comes first */}
           <div className="xl:order-2 xl:sticky xl:top-4">{decisionCard}</div>
@@ -366,41 +371,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
             {payments.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-slate-500">The centre has not entered any payment yet.</p>
             ) : (
-              <ul className="divide-y divide-slate-100">
-                {payments.map(p => {
-                  const ps = PHD_PAY_STATUS[p.status] || PHD_PAY_STATUS.pending;
-                  const proof = p.paymentScreenshot ? `${MEDIA}${p.paymentScreenshot}` : '';
-                  const from = [p.bankName, p.accountHolder, p.accountNumber && `a/c ${p.accountNumber}`, p.ifscCode].filter(Boolean).join(' · ');
-                  return (
-                    <li key={p._id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
-                      <button type="button" onClick={() => setPayId(p._id)} aria-label={`Open the payment of ${rupee(p.amount)}`}
-                        className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 hover:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-                        <PhdProofThumb src={proof} />
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-lg font-bold tabular-nums text-slate-900">{rupee(p.amount)}</span>
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ps.color}`}>{ps.label}</span>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-slate-700">
-                          <span>{phdDate(p.paidAt)}</span>
-                          <span>{p.mode}</span>
-                          <span>into <span className="font-medium text-slate-900">{p.paidToAccountLabel || 'PhD bank not named'}</span></span>
-                        </div>
-                        <div className="mt-0.5 break-all font-mono text-xs text-slate-600">UTR {p.utrRef || 'not given'}</div>
-                        {from && <div className="mt-0.5 text-xs text-slate-500">From {from}</div>}
-                        {p.note && <div className="mt-0.5 text-xs text-slate-500">Note: {p.note}</div>}
-                        {p.status === 'verified' && <div className="mt-1 text-xs text-emerald-700">Verified{p.verifiedBy?.name ? ` by ${p.verifiedBy.name}` : ''}{p.verifiedAt ? ` on ${phdDate(p.verifiedAt)}` : ''}</div>}
-                        {p.status === 'rejected' && <div className="mt-1 text-xs text-red-700">Rejected{p.verifiedAt ? ` on ${phdDate(p.verifiedAt)}` : ''}{p.statusNote ? `: ${p.statusNote}` : ''}</div>}
-                      </div>
-                      <Button onClick={() => setPayId(p._id)} variant={p.status === 'pending' && accountant && canAct ? 'default' : 'outline'}
-                        className={`h-10 shrink-0 ${p.status === 'pending' && accountant && canAct ? 'bg-teal-700 text-white hover:bg-teal-800' : 'border-slate-300 text-slate-800'}`}>
-                        {p.status === 'pending' && accountant && canAct ? 'Check payment' : 'Open proof'}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <PhdPaymentRows payments={payments} onOpen={setPayId} canCheck={accountant && canAct} />
             )}
           </Card>
               </>

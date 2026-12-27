@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Check, Loader2, Paperclip, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Loader2, Paperclip, Pencil, Plus, Send, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MEDIA, phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
-  EMPTY_PHD_PAYMENT, PHD_CENTRE_EDITABLE, PHD_PAY_STATUS, PHD_STEPS,
-  phdDate, phdPaymentData, phdPaymentProblem, phdCentreStatus, phdStepAt, phdWorkNames, phdWorkProblem, rupee,
+  EMPTY_PHD_PAYMENT, EMPTY_PHD_WORK, PHD_CENTRE_EDITABLE, PHD_PAY_STATUS, PHD_STEPS, PHD_WORK_STAGE,
+  phdDate, phdPaymentData, phdPaymentProblem, phdCentreStatus, phdStepAt, phdWorkData, phdWorkProblem, rupee,
 } from '@/lib/phd';
 import { PhdWorkPicker } from './PhdWorkPicker';
 import { PhdPaymentFields } from './PhdPaymentFields';
@@ -59,7 +59,55 @@ function Detail({ label, value }) {
   );
 }
 
-// One PhD scholar, as the centre sees it: where the admission is, the fee and payments, the PhD Work, the details sent.
+// The payments of one side (the admission fee, or the Research Work charge). editable: a waiting one can still be removed.
+function PaymentsTable({ rows, editable, onRemove }) {
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="w-full min-w-[620px] text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500">
+            <th scope="col" className="w-[17%] py-2 pr-3 font-semibold">Date</th>
+            <th scope="col" className="w-[16%] py-2 pr-3 font-semibold">Amount</th>
+            <th scope="col" className="w-[30%] py-2 pr-3 font-semibold">Mode and UTR</th>
+            <th scope="col" className="w-[22%] py-2 pr-3 font-semibold">Status</th>
+            <th scope="col" className="w-[15%] py-2 font-semibold">Proof</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(p => {
+            const ps = PHD_PAY_STATUS[p.status] || PHD_PAY_STATUS.pending;
+            return (
+              <tr key={p._id} className="border-b border-slate-100 last:border-0">
+                <td className="py-2.5 pr-3 text-slate-700">{phdDate(p.paidAt)}</td>
+                <td className="py-2.5 pr-3 font-semibold tabular-nums text-slate-800">{rupee(p.amount)}</td>
+                <td className="py-2.5 pr-3 text-slate-700">
+                  <div>{p.mode}{p.paidToAccountLabel ? ` · ${p.paidToAccountLabel}` : ''}</div>
+                  <div className="break-all font-mono text-xs text-slate-500">{p.utrRef}</div>
+                </td>
+                <td className="py-2.5 pr-3">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ps.color}`}>{ps.label}</span>
+                  {p.status === 'rejected' && p.statusNote && <div className="mt-1 text-xs text-red-600">{p.statusNote}</div>}
+                </td>
+                <td className="py-2.5">
+                  <div className="flex items-center gap-2">
+                    {p.paymentScreenshot ? <a href={`${MEDIA}${p.paymentScreenshot}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-teal-700 hover:underline">View</a> : <br />}
+                    {editable && p.status === 'pending' && (
+                      <button type="button" onClick={() => onRemove(p)} aria-label={`Remove payment of ${rupee(p.amount)}`} className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// One PhD scholar, as the centre sees it: where the admission is, the fee and payments, the Research Work, the details sent.
 // readOnly: the PhD team's view of it (every centre): the same page with the centre's name and without the centre's buttons.
 // teamPanel(scholar, apply): the PhD team's own part (check, timeline), drawn under the steps. backLabel: where Back goes.
 export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged, onDeleted, readOnly = false, teamPanel, backLabel = 'PhD Admissions' }) {
@@ -67,10 +115,13 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState('');             // '' | 'submit' | 'delete' | 'pay' | 'work'
   const [payOpen, setPayOpen] = useState(false);
+  const [payFor, setPayFor] = useState('admission');   // 'admission' (the admission fee) | 'work' (the Research Work charge)
   const [payment, setPayment] = useState({ ...EMPTY_PHD_PAYMENT });
   const [accounts, setAccounts] = useState([]);
   const [workOpen, setWorkOpen] = useState(false);
-  const [work, setWork] = useState({ selected: true, items: [], otherName: '', fee: '' });
+  const [work, setWork] = useState({ ...EMPTY_PHD_WORK, selected: true });
+  const [fixOpen, setFixOpen] = useState(false);    // the Research Work request was sent back: correct it and send again
+  const [fix, setFix] = useState({ ...EMPTY_PHD_WORK, selected: true });
 
   // asked for on opening, on Try again, and when a PhD admission changes anywhere (the PhD team acted on it)
   const [tick, setTick] = useState(0);
@@ -103,7 +154,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
     if (problem) return toast.error(problem);
     setBusy('pay');
     try {
-      apply(await phdApi.addPayment(scholar._id, phdPaymentData(payment), payment.screenshot));
+      apply(await phdApi.addPayment(scholar._id, { ...phdPaymentData(payment), ...(payFor === 'work' ? { purpose: 'work' } : {}) }, payment.screenshot));
       toast.success('Payment added. It waits for the PhD team\'s check.');
       setPayOpen(false);
       setPayment({ ...EMPTY_PHD_PAYMENT });
@@ -116,14 +167,34 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
     catch (e) { toast.error(e.message || 'Could not remove the payment'); }
   }
   async function saveWork() {
-    const problem = phdWorkProblem(work);
+    // the request goes with a payment of its charge
+    const problem = phdWorkProblem(work) || phdPaymentProblem(payment, accounts.length > 0);
     if (problem) return toast.error(problem);
     setBusy('work');
     try {
-      apply(await phdApi.applyPhdWork(scholar._id, { items: work.items, otherName: work.otherName, fee: Number(work.fee) || 0 }));
-      toast.success('PhD Work sent to the PhD Coordinator');
+      apply(await phdApi.applyPhdWork(scholar._id, { ...phdWorkData(work), payment: phdPaymentData(payment) },
+        { workDocument: work.document, paymentScreenshot: payment.screenshot }));
+      toast.success('Research Work and its payment sent to the PhD team');
       setWorkOpen(false);
-    } catch (e) { toast.error(e.message || 'Could not apply for PhD Work'); }
+      setPayment({ ...EMPTY_PHD_PAYMENT });
+    } catch (e) { toast.error(e.message || 'Could not apply for Research Work'); }
+    finally { setBusy(''); }
+  }
+
+  function openFix() {
+    const w = scholar.phdWork || {};
+    setFix({ ...EMPTY_PHD_WORK, selected: true, fee: String(w.fee || ''), orcidId: w.orcidId || '', savedDocument: w.document?.fileUrl ? w.document : null });
+    setFixOpen(true);
+  }
+  async function sendFix() {
+    const problem = phdWorkProblem(fix);
+    if (problem) return toast.error(problem);
+    setBusy('fix');
+    try {
+      apply(await phdApi.resendPhdWork(scholar._id, phdWorkData(fix), { workDocument: fix.document }));
+      toast.success('Research Work sent again to the PhD Coordinator');
+      setFixOpen(false);
+    } catch (e) { toast.error(e.message || 'Could not send the Research Work again'); }
     finally { setBusy(''); }
   }
 
@@ -146,10 +217,17 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
   const st = phdCentreStatus(scholar.status);
   const ready = ['application', 'entrance', 'rest'].every(k => scholar.forms?.[k]?.complete);   // everything needed to submit
   const editable = !readOnly && PHD_CENTRE_EDITABLE.includes(scholar.status);
+  const workStage = PHD_WORK_STAGE[scholar.workStage];
+  const sentBack = scholar.workStage === 'back' && scholar.status !== 'Cancelled';
   const cancelled = scholar.status === 'Cancelled';
   const fees = scholar.fees || {};
   const pw = scholar.phdWork || {};
   const payments = [...(scholar.payments || [])].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
+  // the two are kept apart: a Research Work payment is never counted in the admission fee
+  const admissionPays = payments.filter(x => x.purpose !== 'work');
+  const workPays = payments.filter(x => x.purpose === 'work');
+  const workFees = fees.work || {};
+  const openPay = side => { setPayFor(side); setPayment({ ...EMPTY_PHD_PAYMENT }); setPayOpen(true); };
   const history = [...(scholar.statusHistory || [])].reverse();
   const universityName = scholar.university?.name || scholar.universityName;
 
@@ -219,7 +297,7 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
         <div className="space-y-4 xl:col-span-2">
           <Card title="Fee and payments"
             action={!cancelled && !readOnly && (
-              <Button size="sm" onClick={() => setPayOpen(true)} className="bg-teal-700 text-white hover:bg-teal-800"><Plus className="mr-1 h-4 w-4" />Add payment</Button>
+              <Button size="sm" onClick={() => openPay('admission')} className="bg-teal-700 text-white hover:bg-teal-800"><Plus className="mr-1 h-4 w-4" />Add payment</Button>
             )}>
             <dl className="grid grid-cols-3 gap-3">
               {[
@@ -235,73 +313,67 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             </dl>
             {fees.pending > 0 && <p className="mt-2 text-xs text-slate-500">{rupee(fees.pending)} of the paid amount is waiting for the PhD team's check.</p>}
 
-            {payments.length === 0 ? (
+            {admissionPays.length === 0 ? (
               <p className="mt-4 rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">No payment added yet.</p>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[620px] text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500">
-                      <th scope="col" className="w-[17%] py-2 pr-3 font-semibold">Date</th>
-                      <th scope="col" className="w-[16%] py-2 pr-3 font-semibold">Amount</th>
-                      <th scope="col" className="w-[30%] py-2 pr-3 font-semibold">Mode and UTR</th>
-                      <th scope="col" className="w-[22%] py-2 pr-3 font-semibold">Status</th>
-                      <th scope="col" className="w-[15%] py-2 font-semibold">Proof</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payments.map(p => {
-                      const ps = PHD_PAY_STATUS[p.status] || PHD_PAY_STATUS.pending;
-                      return (
-                        <tr key={p._id} className="border-b border-slate-100 last:border-0">
-                          <td className="py-2.5 pr-3 text-slate-700">{phdDate(p.paidAt)}</td>
-                          <td className="py-2.5 pr-3 font-semibold tabular-nums text-slate-800">{rupee(p.amount)}</td>
-                          <td className="py-2.5 pr-3 text-slate-700">
-                            <div>{p.mode}{p.paidToAccountLabel ? ` · ${p.paidToAccountLabel}` : ''}</div>
-                            <div className="break-all font-mono text-xs text-slate-500">{p.utrRef}</div>
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ps.color}`}>{ps.label}</span>
-                            {p.status === 'rejected' && p.statusNote && <div className="mt-1 text-xs text-red-600">{p.statusNote}</div>}
-                          </td>
-                          <td className="py-2.5">
-                            <div className="flex items-center gap-2">
-                              {p.paymentScreenshot ? <a href={`${MEDIA}${p.paymentScreenshot}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-teal-700 hover:underline">View</a> : <br />}
-                              {editable && p.status === 'pending' && (
-                                <button type="button" onClick={() => removePayment(p)} aria-label={`Remove payment of ${rupee(p.amount)}`} className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600">
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <PaymentsTable rows={admissionPays} editable={editable} onRemove={removePayment} />
             )}
           </Card>
 
-          <Card title="PhD Work"
-            action={pw.selected && pw.appliedWith === 'later' && pw.status === 'Requested' && (
-              <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700">Sent to PhD Coordinator</span>
+          <Card title="Research Work"
+            action={pw.selected && (
+              <span className="flex flex-wrap items-center justify-end gap-2">
+                {!cancelled && workStage && <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${workStage.color}`}>{workStage.centre}</span>}
+                {!cancelled && !readOnly && <Button size="sm" onClick={() => openPay('work')} className="bg-teal-700 text-white hover:bg-teal-800"><Plus className="mr-1 h-4 w-4" />Add payment</Button>}
+              </span>
             )}>
             {pw.selected ? (
               <>
-                <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {phdWorkNames(pw).map(name => (
-                    <li key={name} className="flex items-start gap-2 text-sm text-slate-800"><Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" /><span>{name}</span></li>
+                {sentBack && (
+                  <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                    <p className="flex items-center gap-2 font-semibold"><Undo2 className="h-4 w-4 shrink-0" />Sent back by the PhD Coordinator</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words">{pw.sentBackReason || 'No reason was written.'}</p>
+                    {!readOnly && (
+                      <>
+                        <p className="mt-2 text-xs text-rose-800">Correct the charge here. To pay more, press Add payment first. Then send it again.</p>
+                        <Button size="sm" onClick={openFix} className="mt-2 bg-rose-700 text-white hover:bg-rose-800"><Send className="mr-1.5 h-4 w-4" />Correct and send again</Button>
+                      </>
+                    )}
+                  </div>
+                )}
+                <dl className="grid grid-cols-3 gap-3">
+                  {[
+                    ['Research Work charge', rupee(pw.fee), 'text-slate-800'],
+                    ['Paid', rupee(workFees.paid), 'text-emerald-700'],
+                    ['Balance', rupee(workFees.due), workFees.due > 0 ? 'text-amber-700' : 'text-slate-800'],
+                  ].map(([label, value, tone]) => (
+                    <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                      <dt className="text-xs text-slate-500">{label}</dt>
+                      <dd className={`text-base font-bold tabular-nums ${tone}`}>{value}</dd>
+                    </div>
                   ))}
-                </ul>
-                {!phdWorkNames(pw).length && <p className="text-sm text-amber-700">No work is ticked yet. Open the form and tick what is needed.</p>}
-                <p className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
-                  PhD Work fee: <span className="font-bold tabular-nums text-slate-800">{rupee(pw.fee)}</span> <span className="text-slate-500">(apart from the admission fee)</span>
-                  <span className="text-slate-400"> · {pw.appliedWith === 'later' ? 'applied' : 'added with the admission'} on {phdDate(pw.appliedAt)}</span>
+                </dl>
+                {workFees.pending > 0 && <p className="mt-2 text-xs text-slate-500">{rupee(workFees.pending)} of the paid amount is waiting for the PhD team's check.</p>}
+                <p className="mt-2 flex items-start gap-2 text-sm text-slate-600">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                  <span>{pw.appliedWith === 'later' ? 'Applied' : 'Added with the admission'} on {phdDate(pw.appliedAt)}. The charge is apart from the admission fee.</span>
                 </p>
+                {workPays.length > 0 && <PaymentsTable rows={workPays} editable={editable} onRemove={removePayment} />}
+                {(pw.orcidId || pw.document?.fileUrl) && (
+                  <dl className="mt-2 space-y-1 text-sm text-slate-600">
+                    {pw.orcidId && <div><dt className="inline">ORCID iD: </dt><dd className="inline font-semibold tabular-nums text-slate-800">{pw.orcidId}</dd></div>}
+                    {pw.document?.fileUrl && (
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <dt>Document:</dt>
+                        <dd className="min-w-0 break-all font-medium text-slate-800">{pw.document.fileName || 'Uploaded file'}</dd>
+                        <dd><a href={`${MEDIA}${pw.document.fileUrl}`} target="_blank" rel="noreferrer" className="font-medium text-teal-700 hover:underline">View</a></dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
                 {scholar.workTimeline?.startDate && (
                   <div className="mt-4 border-t border-slate-100 pt-4">
-                    <h3 className="mb-3 text-sm font-semibold text-slate-800">PhD Work timeline</h3>
+                    <h3 className="mb-3 text-sm font-semibold text-slate-800">Research Work timeline</h3>
                     <PhdTimelineView timeline={scholar.workTimeline} now={scholar.workTimelineNow} work cancelled={cancelled} />
                   </div>
                 )}
@@ -309,11 +381,11 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
             ) : (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-slate-500">
-                  {readOnly ? 'PhD Work is not added.' : editable ? 'PhD Work is not added. You can add it in the form before you submit.' : 'PhD Work is not added. You can apply for it now: guide, topic, synopsis, thesis and more, with one fee.'}
+                  {readOnly ? 'Research Work is not added.' : editable ? 'Research Work is not added. You can add it in the form before you submit.' : 'Research Work is not added. You can apply for it now.'}
                 </p>
                 {!editable && !cancelled && !readOnly && (
-                  <Button variant="outline" onClick={() => { setWork({ selected: true, items: [], otherName: '', fee: '' }); setWorkOpen(true); }} className="shrink-0 border-teal-300 text-teal-800 hover:bg-teal-50">
-                    <Plus className="mr-1.5 h-4 w-4" />Apply for PhD Work
+                  <Button variant="outline" onClick={() => { setWork({ ...EMPTY_PHD_WORK, selected: true }); setPayment({ ...EMPTY_PHD_PAYMENT }); setWorkOpen(true); }} className="shrink-0 border-teal-300 text-teal-800 hover:bg-teal-50">
+                    <Plus className="mr-1.5 h-4 w-4" />Apply for Research Work
                   </Button>
                 )}
               </div>
@@ -382,8 +454,8 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
       <Dialog open={payOpen} onOpenChange={open => { if (!busy) setPayOpen(open); }}>
         <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Add payment</DialogTitle>
-            <DialogDescription>{scholar.name} · balance {rupee(fees.due)}. The payment waits for the PhD team's check.</DialogDescription>
+            <DialogTitle>{payFor === 'work' ? 'Add Research Work payment' : 'Add payment'}</DialogTitle>
+            <DialogDescription>{scholar.name} · {payFor === 'work' ? `Research Work balance ${rupee(workFees.due)}` : `balance ${rupee(fees.due)}`}. The payment waits for the PhD team's check.</DialogDescription>
           </DialogHeader>
           <PhdPaymentFields value={payment} onChange={setPayment} onAccounts={setAccounts} />
           <DialogFooter>
@@ -395,13 +467,34 @@ export default function PhdScholarDetail({ scholarId, onBack, onEdit, onChanged,
         </DialogContent>
       </Dialog>
 
-      <Dialog open={workOpen} onOpenChange={open => { if (!busy) setWorkOpen(open); }}>
-        <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+      <Dialog open={fixOpen} onOpenChange={open => { if (!busy) setFixOpen(open); }}>
+        <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Apply for PhD Work</DialogTitle>
-            <DialogDescription>{scholar.name}. Tick everything that is needed now: PhD Work can be applied for once, with one fee for all of it.</DialogDescription>
+            <DialogTitle>Correct Research Work</DialogTitle>
+            <DialogDescription>{scholar.name}. Correct what the PhD Coordinator asked for and send it again.</DialogDescription>
+          </DialogHeader>
+          {scholar.phdWork?.sentBackReason && <p className="whitespace-pre-wrap break-words rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-900">{scholar.phdWork.sentBackReason}</p>}
+          <PhdWorkPicker value={fix} onChange={setFix} optional={false} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFixOpen(false)} disabled={busy === 'fix'} className="border-slate-200">Cancel</Button>
+            <Button onClick={sendFix} disabled={busy === 'fix'} className="bg-teal-700 text-white hover:bg-teal-800">
+              {busy === 'fix' && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Send again to PhD Coordinator
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={workOpen} onOpenChange={open => { if (!busy) setWorkOpen(open); }}>
+        <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Apply for Research Work</DialogTitle>
+            <DialogDescription>{scholar.name}. Research Work can be applied for once, with a payment. Its charge is apart from the admission fee.</DialogDescription>
           </DialogHeader>
           <PhdWorkPicker value={work} onChange={setWork} optional={false} />
+          <div className="border-t border-slate-200 pt-4">
+            <h3 className="mb-3 text-sm font-semibold text-slate-800">Payment *</h3>
+            <PhdPaymentFields value={payment} onChange={setPayment} onAccounts={setAccounts} />
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setWorkOpen(false)} disabled={busy === 'work'} className="border-slate-200">Cancel</Button>
             <Button onClick={saveWork} disabled={busy === 'work'} className="bg-teal-700 text-white hover:bg-teal-800">

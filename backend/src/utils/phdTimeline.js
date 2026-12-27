@@ -4,7 +4,7 @@
 //  - the admission: 4 phases. The days in a phase are chosen for each scholar (10, 15, 20 …), the same for all its phases.
 //    5 days after the last phase ends the admission is cancelled automatically if the fee is not complete
 //    (4 phases x 15 days = day 60, cancelled on day 65)
-//  - the PhD Work: 2 phases of its own, apart from the admission. It never cancels the admission.
+//  - the Research Work: 2 phases of its own, apart from the admission. It never cancels the admission.
 // Days are counted in IST, like the regular admission timeline.
 const PHD_PHASES = 4;
 const PHD_WORK_PHASES = 2;
@@ -28,7 +28,7 @@ function parseDay(value) {
 }
 
 // what is saved on the scholar, from the start date and the days in a phase
-// work: the PhD Work timeline (left out: the admission's)
+// work: the Research Work timeline (left out: the admission's)
 function buildPhdTimeline(input, { work = false } = {}) {
   const start = parseDay(input?.startDate);
   if (start === null) throw fail('Choose the start date of the timeline');
@@ -55,14 +55,14 @@ function phdTimelineNow(timeline, now = new Date()) {
     over: phase > timeline.phases.length,
     // days left in the running phase, today counted; before the start: days until it starts
     daysLeft: current ? istDay(current.endDate) - today + 1 : phase === 0 ? istDay(timeline.startDate) - today : 0,
-    cancelInDays: timeline.cancelOn ? istDay(timeline.cancelOn) - today : null,   // 0 or less = the cancel day is here; a PhD Work timeline has none
+    cancelInDays: timeline.cancelOn ? istDay(timeline.cancelOn) - today : null,   // 0 or less = the cancel day is here; a Research Work timeline has none
   };
 }
 
 // both timelines of a scholar as the pages get them, with where each stands today
 function phdTimelines(scholar) {
   const { timeline, workTimeline: saved } = scholar;
-  // a PhD Work timeline saved while it still had 4 phases is read as 2
+  // a Research Work timeline saved while it still had 4 phases is read as 2
   const workTimeline = saved?.phases ? { ...saved, phases: saved.phases.slice(0, PHD_WORK_PHASES) } : saved;
   return { timeline, workTimeline, timelineNow: phdTimelineNow(timeline), workTimelineNow: phdTimelineNow(workTimeline) };
 }

@@ -101,7 +101,7 @@ export default function PhdStudentsPage({ embedded = false }) {
                 <td className="px-4 py-3">
                   <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>
                   {s.enrollmentNumber && <div className="mt-1.5 font-mono text-xs font-bold text-emerald-700">{s.enrollmentNumber}</div>}
-                  {s.phdWork?.selected && <div className="mt-1.5 text-xs text-slate-500">PhD Work asked</div>}
+                  {s.phdWork?.selected && <div className="mt-1.5 text-xs text-slate-500">Research Work asked</div>}
                 </td>
                 <td className="max-w-64 px-4 py-3">
                   {phase ? <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${phase.tone}`}>{phase.text}</span>

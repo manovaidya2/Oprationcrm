@@ -8,7 +8,7 @@ const TONE = {
 
 // The phases of a timeline with their dates, and the phase that is running today. Documents and money are not tied to a phase.
 //  - the admission's timeline: 4 phases, and the day the admission is cancelled when the fee is not complete
-//  - the PhD Work's timeline (work): 2 phases; it cancels nothing
+//  - the Research Work's timeline (work): 2 phases; it cancels nothing
 // now: where it stands today ({ phase, over, daysLeft, cancelInDays }), from the server.
 export function PhdTimelineView({ timeline, now, fees, work = false, cancelled = false }) {
   if (!timeline?.phases?.length) return null;

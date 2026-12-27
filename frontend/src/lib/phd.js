@@ -1,36 +1,22 @@
 // PhD admissions (a separate flow from the regular admissions): the lists and small helpers its screens share.
 
-// PhD Work: one optional add-on with ONE fee. The centre ticks what it wants; "Other" carries a typed name.
-// The same list is on the server (backend/src/utils/phdWork.js) — keep both alike.
-export const PHD_WORK_ITEMS = [
-  { key: 'guide', label: 'Guide' },
-  { key: 'topic', label: 'Topic' },
-  { key: 'synopsis', label: 'Synopsis' },
-  { key: 'thesis', label: 'Thesis' },
-  { key: 'plagiarism_report', label: 'Plagiarism report' },
-  { key: 'ai_report', label: 'AI report' },
-  { key: 'research_papers', label: '2 Research paper publications (1 national and 1 international)' },
-  { key: 'orcid', label: 'Research ORCID iD' },
-  { key: 'progress_report', label: 'Research progress periodic report' },
-  { key: 'seminar_certificate', label: 'Seminar certificate' },
-  { key: 'shodhganga', label: 'Shodhganga' },
-  { key: 'other', label: 'Other' },
-];
-export const EMPTY_PHD_WORK = { selected: false, items: [], otherName: '', fee: '' };
+// Research Work: one optional add-on with ONE fee. The centre only applies for it; there is no list to tick.
+// (In the code and in the data it keeps its first name, phdWork.)
+// Only the fee is needed. Optional: the scholar's ORCID iD and one document (a PDF or a photo).
+// document: a file chosen now; savedDocument: the one saved earlier; removeDocument: take the saved one off.
+export const EMPTY_PHD_WORK = { selected: false, fee: '', orcidId: '', document: null, savedDocument: null, removeDocument: false };
+// an ORCID iD while it is typed: 0000-0002-1825-0097 (16 characters in four groups; the last one may be X)
+export const phdOrcid = v => (String(v ?? '').replace(/^https?:\/\/(www\.)?orcid\.org\//i, '').toUpperCase().replace(/[^0-9X]/g, '').slice(0, 16).match(/.{1,4}/g) || []).join('-');
+// what goes to the server with a Research Work (its file goes apart, as "workDocument")
+export const phdWorkData = work => ({ selected: !!work?.selected, fee: Number(work?.fee) || 0, orcidId: work?.orcidId || '', removeDocument: !!work?.removeDocument && !work?.document });
 
-// the ticked works as names; Other shows the name the centre typed
-export function phdWorkName(work, key) {
-  if (key === 'other') return work?.otherName ? `Other: ${work.otherName}` : 'Other';
-  return PHD_WORK_ITEMS.find(i => i.key === key)?.label || key;
-}
-export const phdWorkNames = work => (work?.items || []).map(key => phdWorkName(work, key));
-
-// what is missing in a PhD Work that is switched on ('' when complete)
+// what is missing in a Research Work that is switched on ('' when complete)
 export function phdWorkProblem(work) {
   if (!work?.selected) return '';
-  if (!(work.items || []).length) return 'PhD Work: tick at least one work';
-  if (work.items.includes('other') && !String(work.otherName || '').trim()) return 'PhD Work: write the name of the other work';
-  if (!(Number(work.fee) > 0)) return 'PhD Work: enter its fee';
+  if (!(Number(work.fee) > 0)) return 'Research Work: enter its charge';
+  if (work.orcidId && !/^(\d{4}-){3}\d{3}[\dX]$/.test(work.orcidId)) return 'Research Work: the ORCID iD has 16 digits, like 0000-0002-1825-0097';
+  const fileErr = phdFileProblem(work.document);
+  if (fileErr) return `Research Work document: ${fileErr}`;
   return '';
 }
 
@@ -61,7 +47,7 @@ export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
 // The admission's timeline (made by the PhD Coordinator once the admission is sent to the PhD Accountant):
 // always 4 phases of the same number of days; 5 days after the last phase an unpaid admission is cancelled automatically.
-// The PhD Work has its own, of 2 phases. A phase is only its dates: no document and no money is tied to it.
+// The Research Work has its own, of 2 phases. A phase is only its dates: no document and no money is tied to it.
 export const PHD_PHASES = 4;
 export const PHD_WORK_PHASES = 2;
 export const PHD_TIMELINE_STATUSES = ['With_Accountant', 'On_Hold', 'Sent_To_University', 'Enrolled'];
@@ -133,9 +119,20 @@ export const phdCheckLines = students => (students || []).flatMap(student => PHD
   .map(key => ({ student, key, check: phdCheckOf(student, key), name: (student.deliverables || []).find(i => i._id === key)?.name || key }))
   .filter(line => line.check && line.check.state !== 'none'));
 
+// Where a Research Work request is (scholar.workStage), in the PhD team's words and in the centre's.
+// The centre is not told that it is with the PhD Accountant.
+export const PHD_WORK_STAGE = {
+  check:     { label: 'To check',               centre: 'With PhD Coordinator', color: 'bg-amber-100 text-amber-800' },
+  back:      { label: 'Sent back to centre',    centre: 'Sent back to you',     color: 'bg-rose-100 text-rose-800' },
+  forwarded: { label: 'Sent to PhD Accountant', centre: 'Checked',              color: 'bg-emerald-100 text-emerald-800' },
+};
+
 // ── the PhD Accountant's pages ──
 // a payment can be checked once the coordinator sent the admission on (money that came is counted after a cancel too)
 export const PHD_PAYMENT_CHECK_STATUSES = [...PHD_TIMELINE_STATUSES, 'Cancelled'];
+// a Research Work payment is checked after the coordinator sent its request on (payment: { purpose }, scholar: { status, workStage })
+export const phdPaymentCheckable = (payment, scholar) => PHD_PAYMENT_CHECK_STATUSES.includes(scholar?.status)
+  && (payment?.purpose !== 'work' || scholar.status === 'Cancelled' || scholar.workStage === 'forwarded');
 export const phdIsImage = url => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(String(url || ''));
 // the fee as the money bar draws it: verified, waiting for the check, not paid yet
 export function phdMoney(fees) {

@@ -1,14 +1,14 @@
 // The PhD Coordinator's work on a PhD admission (every centre):
 //  1. checks a submitted admission (details, payment screenshot, documents PDF)
 //     and either sends it back to the centre with a reason or sends it on to the PhD Accountant
-//  2. after that, makes the admission's timeline and, when PhD Work is asked for, the PhD Work's own timeline (utils/phdTimeline.js)
-// Lists: the timeline page (scholars under the phase they are in) and the PhD Work asked for after admission.
+//  2. after that, makes the admission's timeline and, when Research Work is asked for, the Research Work's own timeline (utils/phdTimeline.js)
+// Lists: the timeline page (scholars under the phase they are in) and the Research Work asked for after admission.
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
 const User = require('../models/User');
 const { audit, notify, notifyRole } = require('../utils/helpers');
-const { phdFees, phdWorkText } = require('../utils/phdWork');
+const { cleanPhdWork, phdFees, phdWorkStage } = require('../utils/phdWork');
 const { PHD_TIMELINE_STATUSES, buildPhdTimeline, phdTimelines } = require('../utils/phdTimeline');
 const { centreText } = require('../utils/phdCentreView');
 const { view, fullScholar } = require('./phd.controller');
@@ -51,7 +51,7 @@ exports.sendToAccountant = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   if (scholar.status !== 'Submitted') throw fail(400, 'Only an admission waiting for your check can be sent to the PhD Accountant');
   const checks = req.body?.checks || {};
-  const needed = ['details', 'payment', 'documents'];   // PhD Work is not part of this check: it is handled apart
+  const needed = ['details', 'payment', 'documents'];   // Research Work is not part of this check: it is handled apart
   if (!needed.every(key => checks[key] === true)) throw fail(400, 'Tick every part after you check it, then send');
   scholar.status = 'With_Accountant';
   scholar.coordinatorCheck = { by: req.user._id, at: new Date() };
@@ -118,12 +118,78 @@ exports.saveTimeline = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-// ── PUT /api/phd/scholars/:id/work-timeline { startDate, phaseDays } — PhD Work: 2 phases, apart from the admission ──
+// ── The Research Work request (the centre's: a charge, a payment of it, and maybe an ORCID iD and a document) ──
+// It comes to the PhD Coordinator, who sends it on to the PhD Accountant, sends it back to the centre with what to
+// correct (the charge, more money …), or corrects the charge here.
+function workRequest(scholar) {
+  if (!scholar.phdWork?.selected) throw fail(400, 'Research Work is not asked for this scholar');
+  if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
+  if (phdWorkStage(scholar.phdWork) !== 'check') {
+    throw fail(400, scholar.phdWork.status === 'Changes_Requested' ? 'This Research Work request is with the centre to correct' : 'This Research Work request is already sent to the PhD Accountant');
+  }
+  return scholar.phdWork;
+}
+
+// ── POST /api/phd/scholars/:id/phd-work/forward — checked: on to the PhD Accountant ──
+exports.forwardWork = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  const work = workRequest(scholar);
+  // the PhD Accountant gets a scholar only after the admission is sent on
+  if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) throw fail(400, 'Send the admission to the PhD Accountant first, then the Research Work');
+  work.status = 'With_Accountant';
+  work.sentBackReason = '';
+  work.forwardedAt = new Date();
+  work.forwardedBy = req.user._id;
+  pushHistory(scholar, req.user, 'Research Work checked by the PhD Coordinator and sent to the PhD Accountant');
+  await scholar.save();
+  await audit('phd_work_forwarded', 'PhdScholar', scholar._id, req.user, { fee: work.fee }, `Research Work of PhD scholar ${scholar.name} sent to the PhD Accountant`);
+  await tellCentre(scholar, `Research Work of ${scholar.name} is checked by the PhD Coordinator and sent to the PhD Accountant.`);
+  await notifyRole('PhdAccountant', { message: `Research Work of ${scholar.name} is sent to you by the PhD Coordinator. Open Research Work to check its payment.`, type: 'general' });
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/phd-work/send-back { reason } — back to the centre to correct or to add money ──
+exports.sendBackWork = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  const work = workRequest(scholar);
+  const reason = str(req.body?.reason);
+  if (reason.length < 3) throw fail(400, 'Write what the centre has to correct');
+  work.status = 'Changes_Requested';
+  work.sentBackReason = reason;
+  pushHistory(scholar, req.user, `Research Work sent back to the centre: ${reason}`);
+  await scholar.save();
+  await audit('phd_work_sent_back', 'PhdScholar', scholar._id, req.user, { reason }, `Research Work of PhD scholar ${scholar.name} sent back to the centre`);
+  await tellCentre(scholar, `Research Work of ${scholar.name} is sent back to you to correct: ${reason}`);
+  await done(res, scholar);
+});
+
+// ── PUT /api/phd/scholars/:id/phd-work { fee, orcidId } — the coordinator corrects the request here ──
+exports.editWork = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  const work = workRequest(scholar);
+  const clean = cleanPhdWork({ selected: true, fee: req.body?.fee, orcidId: 'orcidId' in (req.body || {}) ? req.body.orcidId : work.orcidId }, { strict: true });
+  const changes = [];
+  if (clean.fee !== work.fee) changes.push(`charge ₹${work.fee} to ₹${clean.fee}`);
+  if (clean.orcidId !== (work.orcidId || '')) changes.push(`ORCID iD ${work.orcidId || 'empty'} to ${clean.orcidId || 'empty'}`);
+  if (changes.length) {
+    work.fee = clean.fee;
+    work.orcidId = clean.orcidId;
+    scholar.lastUpdatedBy = req.user._id;
+    scholar.lastUpdatedAt = new Date();
+    pushHistory(scholar, req.user, `Research Work corrected by the PhD Coordinator: ${changes.join(', ')}`);
+    await scholar.save();
+    await audit('phd_work_corrected', 'PhdScholar', scholar._id, req.user, { changes }, `Research Work of PhD scholar ${scholar.name} corrected: ${changes.join(', ')}`);
+    await tellCentre(scholar, `Research Work of ${scholar.name} is corrected by the PhD Coordinator: ${changes.join(', ')}.`);
+  }
+  await done(res, scholar);
+});
+
+// ── PUT /api/phd/scholars/:id/work-timeline { startDate, phaseDays } — Research Work: 2 phases, apart from the admission ──
 exports.saveWorkTimeline = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
-  if (!scholar.phdWork?.selected) throw fail(400, 'PhD Work is not asked for this scholar');
+  if (!scholar.phdWork?.selected) throw fail(400, 'Research Work is not asked for this scholar');
   if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) {
-    throw fail(400, scholar.status === 'Cancelled' ? 'This admission is cancelled' : 'Send the admission to the PhD Accountant first, then make the PhD Work timeline');
+    throw fail(400, scholar.status === 'Cancelled' ? 'This admission is cancelled' : 'Send the admission to the PhD Accountant first, then make the Research Work timeline');
   }
   const first = !scholar.workTimeline?.startDate;
   const built = buildPhdTimeline(req.body, { work: true });
@@ -132,23 +198,26 @@ exports.saveWorkTimeline = asyncHandler(async (req, res) => {
     madeBy: first ? req.user._id : scholar.workTimeline.madeBy, madeAt: first ? new Date() : scholar.workTimeline.madeAt,
     updatedBy: req.user._id, updatedAt: new Date(),
   };
-  if (scholar.phdWork.status === 'Requested') scholar.phdWork.status = 'Accepted';   // applied for later: the coordinator has taken it up
-  pushHistory(scholar, req.user, `PhD Work timeline ${first ? 'made' : 'changed'}: 2 phases of ${built.phaseDays} days`);
+  pushHistory(scholar, req.user, `Research Work timeline ${first ? 'made' : 'changed'}: 2 phases of ${built.phaseDays} days`);
   await scholar.save();
-  await audit('phd_work_timeline_saved', 'PhdScholar', scholar._id, req.user, { phaseDays: built.phaseDays, first }, `PhD Work timeline ${first ? 'made' : 'changed'} for PhD scholar ${scholar.name}`);
-  if (first) await tellCentre(scholar, `The PhD Work timeline of PhD scholar ${scholar.name} is made. Open the scholar to see the 2 phases.`);
+  await audit('phd_work_timeline_saved', 'PhdScholar', scholar._id, req.user, { phaseDays: built.phaseDays, first }, `Research Work timeline ${first ? 'made' : 'changed'} for PhD scholar ${scholar.name}`);
+  if (first) await tellCentre(scholar, `The Research Work timeline of PhD scholar ${scholar.name} is made. Open the scholar to see the 2 phases.`);
   await done(res, scholar);
 });
 
-const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status submittedAt timeline workTimeline cancelledAt cancelReason autoCancelled holdReason enrollmentNumber coordinatorCheck.at accountantCheck.at';
+const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status payments.purpose submittedAt timeline workTimeline cancelledAt cancelReason autoCancelled holdReason enrollmentNumber coordinatorCheck.at accountantCheck.at';
 const light = s => {
   const { payments, ...rest } = s;
-  const waitingPayments = (payments || []).filter(p => p.status === 'pending').length;   // still to be checked by the PhD Accountant
-  return { ...rest, fees: phdFees(s), waitingPayments, phdWorkText: phdWorkText(s.phdWork), ...phdTimelines(s) };
+  const workStage = phdWorkStage(s.phdWork);
+  // still to be checked by the PhD Accountant (a Research Work payment: once its request is sent on)
+  const waitingPayments = (payments || []).filter(p => p.status === 'pending' && (p.purpose !== 'work' || workStage === 'forwarded')).length;
+  // the Research Work payments among them (the PhD Accountant's Research Work page)
+  const workWaitingPayments = workStage === 'forwarded' ? (payments || []).filter(p => p.status === 'pending' && p.purpose === 'work').length : 0;
+  return { ...rest, fees: phdFees(s), waitingPayments, workWaitingPayments, workStage, ...phdTimelines(s) };
 };
 
 // ── GET /api/phd/timeline — the timeline page: every scholar with a timeline, plus who still needs one ──
-// work: the same for the PhD Work timelines, which are apart from the admission timelines
+// work: the same for the Research Work timelines, which are apart from the admission timelines
 exports.timeline = asyncHandler(async (_req, res) => {
   const work = { status: { $in: PHD_TIMELINE_STATUSES }, 'phdWork.selected': true };
   const [withTimeline, waiting, cancelled, workRows, workWaiting] = await Promise.all([
@@ -175,9 +244,11 @@ exports.students = asyncHandler(async (_req, res) => {
   res.json(rows.map(light));
 });
 
-// ── GET /api/phd/work-requests — every scholar PhD Work is asked for: with the admission or applied later ──
-exports.workRequests = asyncHandler(async (_req, res) => {
-  const rows = await PhdScholar.find({ status: { $ne: 'Draft' }, 'phdWork.selected': true })
+// ── GET /api/phd/work-requests — every scholar Research Work is asked for: with the admission or applied later ──
+// The PhD Accountant gets the requests the coordinator checked and sent on, not the ones still being checked or corrected.
+exports.workRequests = asyncHandler(async (req, res) => {
+  const sentOn = req.user.role === 'PhdAccountant' ? { 'phdWork.status': { $in: ['With_Accountant', 'Accepted'] } } : {};
+  const rows = await PhdScholar.find({ status: { $ne: 'Draft' }, 'phdWork.selected': true, ...sentOn })
     .select(LIGHT)
     .populate('center', 'name city')
     .sort({ 'phdWork.appliedAt': -1 })

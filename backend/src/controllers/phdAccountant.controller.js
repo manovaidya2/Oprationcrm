@@ -16,6 +16,7 @@ const { formAnswers, formChanges, phdFormsState } = require('../utils/phdForms')
 const { centreText } = require('../utils/phdCentreView');
 const { view, fullScholar, applyForms, withUploads, readData, filesOf } = require('./phd.controller');
 
+const { phdWorkStage } = require('../utils/phdWork');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const inr = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
@@ -55,9 +56,14 @@ exports.checkPayment = asyncHandler(async (req, res) => {
   if (!PAYMENT_CHECK.includes(scholar.status)) throw fail(400, 'The PhD Coordinator has not sent this admission to you yet');
   const payment = mongoose.isValidObjectId(req.params.payId) ? scholar.payments.id(req.params.payId) : null;
   if (!payment) throw fail(404, 'Payment not found');
+  // a Research Work payment comes with its request: after the coordinator checked the request and sent it on
+  if (payment.purpose === 'work' && scholar.status !== 'Cancelled' && phdWorkStage(scholar.phdWork) !== 'forwarded') {
+    throw fail(400, 'The PhD Coordinator has not sent this Research Work request to you yet');
+  }
   const decision = req.body?.decision;
   if (!['verified', 'rejected', 'pending'].includes(decision)) throw fail(400, 'Choose verified or rejected');
 
+  const what = payment.purpose === 'work' ? 'Research Work payment' : 'Payment';
   let note;
   if (decision === 'pending') {
     if (payment.status === 'pending') throw fail(400, 'This payment is not checked yet');
@@ -66,7 +72,7 @@ exports.checkPayment = asyncHandler(async (req, res) => {
     if (payment.status === 'rejected' && utr && scholar.payments.some(p => p !== payment && p.status !== 'rejected' && str(p.utrRef).toUpperCase() === utr)) {
       throw fail(400, 'This UTR / reference number is entered again in another payment of this scholar');
     }
-    note = `Check taken back: payment of ${inr(payment.amount)} (was ${payment.status}) waits again`;
+    note = `Check taken back: ${payment.purpose === 'work' ? 'Research Work payment' : 'payment'} of ${inr(payment.amount)} (was ${payment.status}) waits again`;
     payment.status = 'pending';
     payment.statusNote = '';
     payment.verifiedBy = undefined;
@@ -79,14 +85,15 @@ exports.checkPayment = asyncHandler(async (req, res) => {
     payment.verifiedBy = req.user._id;
     payment.verifiedAt = new Date();
     note = decision === 'verified'
-      ? `Payment of ${inr(payment.amount)} verified (UTR ${payment.utrRef || 'not given'})`
-      : `Payment of ${inr(payment.amount)} rejected: ${reason}`;
+      ? `${what} of ${inr(payment.amount)} verified (UTR ${payment.utrRef || 'not given'})`
+      : `${what} of ${inr(payment.amount)} rejected: ${reason}`;
   }
   pushHistory(scholar, req.user, note);
   await scholar.save();
   await audit(`phd_payment_${decision === 'pending' ? 'check_undone' : decision}`, 'PhdScholar', scholar._id, req.user, { amount: payment.amount, utrRef: payment.utrRef }, `${scholar.name}: ${note}`);
-  if (decision === 'verified') await tellCentre(scholar, `PhD payment of ${inr(payment.amount)} for ${scholar.name} is verified.`);
-  if (decision === 'rejected') await tellCentre(scholar, `PhD payment of ${inr(payment.amount)} for ${scholar.name} is rejected: ${payment.statusNote}. Add the correct payment again.`);
+  const named = payment.purpose === 'work' ? 'Research Work payment' : 'PhD payment';
+  if (decision === 'verified') await tellCentre(scholar, `${named} of ${inr(payment.amount)} for ${scholar.name} is verified.`);
+  if (decision === 'rejected') await tellCentre(scholar, `${named} of ${inr(payment.amount)} for ${scholar.name} is rejected: ${payment.statusNote}. Add the correct payment again.`);
   await done(res, scholar);
 });
 
@@ -119,7 +126,8 @@ exports.editForms = withUploads(async (req, res) => {
 exports.approve = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   mustBeWithAccountant(scholar);
-  const waiting = scholar.payments.filter(p => p.status === 'pending').length;
+  // a Research Work payment is apart from the admission: it does not hold the admission back
+  const waiting = scholar.payments.filter(p => p.status === 'pending' && p.purpose !== 'work').length;
   if (waiting) throw fail(400, `Check ${waiting === 1 ? 'the payment that is' : `the ${waiting} payments that are`} waiting first, then approve`);
   scholar.status = 'Sent_To_University';
   scholar.holdReason = '';

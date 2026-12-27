@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { phdIsImage } from '@/lib/phd';
 import { PhdTimelineView } from '../PhdTimelineView';
 
-// ── the parts of a scholar's page that its Admission side and its PhD Work side share ──
+// ── the parts of a scholar's page that its Admission side and its Research Work side share ──
 
 export function PhdCard({ id, title, about, aside, children, flush = false }) {
   return (
@@ -39,7 +39,7 @@ export function PhdTimelineCard({ kind, scholar, canMake, onMake }) {
   const sentOn = !['Submitted', 'Changes_Requested', 'Cancelled'].includes(scholar.status);
   const button = isWork ? 'bg-violet-700 text-white hover:bg-violet-800' : 'bg-teal-700 text-white hover:bg-teal-800';
   return (
-    <PhdCard title={isWork ? 'PhD Work timeline' : 'Admission timeline'}
+    <PhdCard title={isWork ? 'Research Work timeline' : 'Admission timeline'}
       about={isWork ? '2 phases, apart from the admission' : '4 phases'}
       aside={made && canMake && (
         <Button size="sm" variant="outline" onClick={onMake} className="border-slate-300 text-slate-800"><Pencil className="mr-1.5 h-3.5 w-3.5" />Change timeline</Button>
@@ -50,15 +50,15 @@ export function PhdTimelineCard({ kind, scholar, canMake, onMake }) {
         <div className="flex flex-col items-center gap-3 py-8 text-center">
           <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${isWork ? 'bg-violet-50 text-violet-700' : 'bg-teal-50 text-teal-700'}`}><CalendarClock className="h-6 w-6" /></span>
           <div>
-            <p className="text-sm font-semibold text-slate-900">{isWork ? 'PhD Work timeline is not made' : 'Admission timeline is not made'}</p>
+            <p className="text-sm font-semibold text-slate-900">{isWork ? 'Research Work timeline is not made' : 'Admission timeline is not made'}</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
-              {canMake ? (isWork ? 'Choose the start date and the days in a phase. The PhD Work has 2 phases.' : 'Choose the start date and the days in a phase. The admission has 4 phases.')
+              {canMake ? (isWork ? 'Choose the start date and the days in a phase. The Research Work has 2 phases.' : 'Choose the start date and the days in a phase. The admission has 4 phases.')
                 : cancelled ? 'This admission is cancelled.'
                 : sentOn ? 'The PhD Coordinator makes it.'
                 : 'It is made after the admission is checked and sent to the PhD Accountant.'}
             </p>
           </div>
-          {canMake && <Button onClick={onMake} className={`h-10 ${button}`}><CalendarClock className="mr-1.5 h-4 w-4" />{isWork ? 'Make PhD Work timeline' : 'Make admission timeline'}</Button>}
+          {canMake && <Button onClick={onMake} className={`h-10 ${button}`}><CalendarClock className="mr-1.5 h-4 w-4" />{isWork ? 'Make Research Work timeline' : 'Make admission timeline'}</Button>}
         </div>
       )}
     </PhdCard>

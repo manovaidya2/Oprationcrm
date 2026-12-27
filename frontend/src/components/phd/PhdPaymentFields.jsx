@@ -8,7 +8,8 @@ import { PHD_FILE_ACCEPT, digitsOnly, phdFileProblem } from '@/lib/phd';
 // The fields of one payment: amount, date, mode, UTR, the PhD bank it went to, the screenshot.
 // PhD payments go into the PhD banks only (Admin → PhD Settings), not the regular payment accounts.
 // onAccounts(list): tells the form which PhD banks there are (so it knows whether one must be chosen).
-export function PhdPaymentFields({ value, onChange, onAccounts }) {
+// idPrefix: the start of the boxes' ids, when two payments stand on one page.
+export function PhdPaymentFields({ value, onChange, onAccounts, idPrefix = 'phd-pay' }) {
   const p = value;
   const set = (key, v) => onChange({ ...p, [key]: v });
   const [accounts, setAccounts] = useState([]);
@@ -25,8 +26,8 @@ export function PhdPaymentFields({ value, onChange, onAccounts }) {
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <Label htmlFor="phd-pay-amount" className="text-xs font-semibold text-slate-600">Amount (₹) *</Label>
-          <Input id="phd-pay-amount" type="text" inputMode="numeric" autoComplete="off" value={p.amount} onChange={e => set('amount', digitsOnly(e.target.value))} className="mt-1 h-10 border-slate-200 font-semibold" />
+          <Label htmlFor={`${idPrefix}-amount`} className="text-xs font-semibold text-slate-600">Amount (₹) *</Label>
+          <Input id={`${idPrefix}-amount`} type="text" inputMode="numeric" autoComplete="off" value={p.amount} onChange={e => set('amount', digitsOnly(e.target.value))} className="mt-1 h-10 border-slate-200 font-semibold" />
         </div>
         <div>
           <Label className="text-xs font-semibold text-slate-600">Payment mode *</Label>
@@ -39,33 +40,33 @@ export function PhdPaymentFields({ value, onChange, onAccounts }) {
           </Select>
         </div>
         <div>
-          <Label htmlFor="phd-pay-date" className="text-xs font-semibold text-slate-600">Paid on</Label>
-          <Input id="phd-pay-date" type="date" value={p.paidAt} onChange={e => set('paidAt', e.target.value)} className="mt-1 h-10 border-slate-200" />
+          <Label htmlFor={`${idPrefix}-date`} className="text-xs font-semibold text-slate-600">Paid on</Label>
+          <Input id={`${idPrefix}-date`} type="date" value={p.paidAt} onChange={e => set('paidAt', e.target.value)} className="mt-1 h-10 border-slate-200" />
         </div>
       </div>
 
       <div>
-        <Label htmlFor="phd-pay-utr" className="text-xs font-semibold text-slate-600">UTR / reference number *</Label>
-        <Input id="phd-pay-utr" value={p.utrRef} onChange={e => set('utrRef', e.target.value)} placeholder="As shown on the payment" className="mt-1 h-10 border-slate-200 font-mono" />
+        <Label htmlFor={`${idPrefix}-utr`} className="text-xs font-semibold text-slate-600">UTR / reference number *</Label>
+        <Input id={`${idPrefix}-utr`} value={p.utrRef} onChange={e => set('utrRef', e.target.value)} placeholder="As shown on the payment" className="mt-1 h-10 border-slate-200 font-mono" />
       </div>
 
       {p.mode === 'Bank Transfer' && (
         <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor="phd-pay-bank" className="text-xs text-slate-500">Bank name</Label>
-            <Input id="phd-pay-bank" value={p.bankName} onChange={e => set('bankName', e.target.value)} placeholder="e.g. SBI, HDFC" className="mt-0.5 h-9 border-slate-200 bg-white text-sm" />
+            <Label htmlFor={`${idPrefix}-bank`} className="text-xs text-slate-500">Bank name</Label>
+            <Input id={`${idPrefix}-bank`} value={p.bankName} onChange={e => set('bankName', e.target.value)} placeholder="e.g. SBI, HDFC" className="mt-0.5 h-9 border-slate-200 bg-white text-sm" />
           </div>
           <div>
-            <Label htmlFor="phd-pay-holder" className="text-xs text-slate-500">Account holder</Label>
-            <Input id="phd-pay-holder" value={p.accountHolder} onChange={e => set('accountHolder', e.target.value)} placeholder="As per bank" className="mt-0.5 h-9 border-slate-200 bg-white text-sm" />
+            <Label htmlFor={`${idPrefix}-holder`} className="text-xs text-slate-500">Account holder</Label>
+            <Input id={`${idPrefix}-holder`} value={p.accountHolder} onChange={e => set('accountHolder', e.target.value)} placeholder="As per bank" className="mt-0.5 h-9 border-slate-200 bg-white text-sm" />
           </div>
           <div>
-            <Label htmlFor="phd-pay-accno" className="text-xs text-slate-500">Account number</Label>
-            <Input id="phd-pay-accno" value={p.accountNumber} onChange={e => set('accountNumber', e.target.value)} className="mt-0.5 h-9 border-slate-200 bg-white font-mono text-sm" />
+            <Label htmlFor={`${idPrefix}-accno`} className="text-xs text-slate-500">Account number</Label>
+            <Input id={`${idPrefix}-accno`} value={p.accountNumber} onChange={e => set('accountNumber', e.target.value)} className="mt-0.5 h-9 border-slate-200 bg-white font-mono text-sm" />
           </div>
           <div>
-            <Label htmlFor="phd-pay-ifsc" className="text-xs text-slate-500">IFSC code</Label>
-            <Input id="phd-pay-ifsc" value={p.ifscCode} onChange={e => set('ifscCode', e.target.value.toUpperCase())} className="mt-0.5 h-9 border-slate-200 bg-white font-mono text-sm" />
+            <Label htmlFor={`${idPrefix}-ifsc`} className="text-xs text-slate-500">IFSC code</Label>
+            <Input id={`${idPrefix}-ifsc`} value={p.ifscCode} onChange={e => set('ifscCode', e.target.value.toUpperCase())} className="mt-0.5 h-9 border-slate-200 bg-white font-mono text-sm" />
           </div>
         </div>
       )}
@@ -101,8 +102,8 @@ export function PhdPaymentFields({ value, onChange, onAccounts }) {
       )}
 
       <div>
-        <Label htmlFor="phd-pay-proof" className="text-xs font-semibold text-slate-600">Payment screenshot *</Label>
-        <input id="phd-pay-proof" type="file" accept={PHD_FILE_ACCEPT}
+        <Label htmlFor={`${idPrefix}-proof`} className="text-xs font-semibold text-slate-600">Payment screenshot *</Label>
+        <input id={`${idPrefix}-proof`} type="file" accept={PHD_FILE_ACCEPT}
           onChange={e => set('screenshot', e.target.files?.[0] || null)}
           className="mt-1 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-teal-700" />
         {p.screenshot && (phdFileProblem(p.screenshot)
@@ -111,8 +112,8 @@ export function PhdPaymentFields({ value, onChange, onAccounts }) {
       </div>
 
       <div>
-        <Label htmlFor="phd-pay-note" className="text-xs font-semibold text-slate-600">Note</Label>
-        <Input id="phd-pay-note" value={p.note} onChange={e => set('note', e.target.value)} placeholder="Optional" className="mt-1 h-9 border-slate-200" />
+        <Label htmlFor={`${idPrefix}-note`} className="text-xs font-semibold text-slate-600">Note</Label>
+        <Input id={`${idPrefix}-note`} value={p.note} onChange={e => set('note', e.target.value)} placeholder="Optional" className="mt-1 h-9 border-slate-200" />
       </div>
     </div>
   );

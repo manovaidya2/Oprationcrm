@@ -435,6 +435,7 @@ function phdForm(data, files = {}) {
 }
 const phdCentre = centerId => (centerId ? `?centerId=${centerId}` : '');
 export const phdApi = {
+  navCounts: () => request('/phd/nav-counts'),   // what waits on each PhD page of this login (sidebar badges)
   list:   (centerId)        => request(`/phd/scholars${phdCentre(centerId)}`),
   count:  (centerId)        => request(`/phd/scholars/count${phdCentre(centerId)}`),
   get:    (id)              => request(`/phd/scholars/${id}`),
@@ -445,8 +446,9 @@ export const phdApi = {
   remove: (id)              => request(`/phd/scholars/${id}`, { method: 'DELETE' }),
   addPayment:    (id, payment, screenshot) => request(`/phd/scholars/${id}/payments`, { method: 'POST', body: phdForm(payment, { paymentScreenshot: screenshot }) }),
   removePayment: (id, payId)               => request(`/phd/scholars/${id}/payments/${payId}`, { method: 'DELETE' }),
-  // PhD Work applied for after the admission: { items, otherName, fee }
-  applyPhdWork:  (id, work)                => request(`/phd/scholars/${id}/phd-work`, { method: 'POST', body: JSON.stringify(work) }),
+  // Research Work applied for after the admission: { fee, orcidId, payment? }; files = { workDocument, paymentScreenshot }, both optional
+  applyPhdWork:  (id, work, files)         => request(`/phd/scholars/${id}/phd-work`, { method: 'POST', body: phdForm(work, files) }),
+  resendPhdWork: (id, work, files) => request(`/phd/scholars/${id}/phd-work/resend`, { method: 'POST', body: phdForm(work, files) }),   // sent back by the coordinator: corrected and sent again
 };
 
 // The PhD team's side: the PhD admissions of every centre (PhD Coordinator, Admin); drafts are not in it
@@ -462,9 +464,13 @@ export const phdTeamApi = {
   verifiedCourseCertificate: id => request(`/phd/scholars/${id}/course-certificate/verified`),
   editRegistration: (id, changes) => request(`/phd/scholars/${id}/registration-letter`, { method: 'PATCH', body: JSON.stringify(changes) }),
   saveTimeline:     (id, data)   => request(`/phd/scholars/${id}/timeline`, { method: 'PUT', body: JSON.stringify(data) }),
-  saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // PhD Work, apart from the admission
+  saveWorkTimeline: (id, data)   => request(`/phd/scholars/${id}/work-timeline`, { method: 'PUT', body: JSON.stringify(data) }),   // Research Work, apart from the admission
+  // the PhD Coordinator's work on a Research Work request
+  forwardWork:  id           => request(`/phd/scholars/${id}/phd-work/forward`, { method: 'POST' }),
+  sendBackWork: (id, reason) => request(`/phd/scholars/${id}/phd-work/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  editWork:     (id, data)   => request(`/phd/scholars/${id}/phd-work`, { method: 'PUT', body: JSON.stringify(data) }),
   timeline:         () => request('/phd/timeline'),        // scholars under their phase, who needs a timeline, auto-cancelled
-  workRequests:     () => request('/phd/work-requests'),   // every PhD Work request
+  workRequests:     () => request('/phd/work-requests'),   // every Research Work request
   // the popup of new enrollment numbers: what this coordinator has not pressed OK on, and OK ({ id, enrollmentNumber } each)
   enrollmentAlerts:     () => request('/phd/enrollment-alerts'),
   enrollmentAlertsSeen: items => request('/phd/enrollment-alerts/seen', { method: 'POST', body: JSON.stringify({ items }) }),

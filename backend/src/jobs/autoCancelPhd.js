@@ -13,7 +13,7 @@ const rupee = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
 async function runPhdAutoCancel(now = new Date()) {
   const today = istDay(now);
   const due = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES }, 'timeline.cancelOn': { $lte: now } })
-    .select('name center status admissionFee phdWork payments.amount payments.status timeline.cancelOn').lean();
+    .select('name center status admissionFee phdWork payments.amount payments.status payments.purpose timeline.cancelOn').lean();
   const cancelled = [];
   for (const s of due) {
     if (istDay(s.timeline.cancelOn) > today) continue;

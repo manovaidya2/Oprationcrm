@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { MEDIA, phdAccountantApi } from '@/lib/api';
-import { PHD_PAY_STATUS, PHD_PAYMENT_CHECK_STATUSES, phdDate, phdIsImage, rupee } from '@/lib/phd';
+import { PHD_PAY_STATUS, phdDate, phdIsImage, phdPaymentCheckable, rupee } from '@/lib/phd';
 
 function Fact({ label, value, mono = false }) {
   if (!value) return null;
@@ -26,7 +26,7 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
 
   const ps = PHD_PAY_STATUS[payment.status] || PHD_PAY_STATUS.pending;
   const proof = payment.paymentScreenshot ? `${MEDIA}${payment.paymentScreenshot}` : '';
-  const sentOn = PHD_PAYMENT_CHECK_STATUSES.includes(scholar.status);
+  const sentOn = phdPaymentCheckable(payment, scholar);   // with the PhD Accountant: the admission, and for a Research Work payment its request too
   const checker = payment.verifiedBy?.name;
 
   async function decide(decision) {
@@ -96,7 +96,7 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
           )}
 
           {canCheck && !sentOn && (
-            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">This admission is not with you yet. You can check the payment after the PhD Coordinator sends it on.</p>
+            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{payment.purpose === 'work' ? 'This Research Work request is not with you yet. You can check its payment after the PhD Coordinator sends the request on.' : 'This admission is not with you yet. You can check the payment after the PhD Coordinator sends it on.'}</p>
           )}
 
           {canCheck && sentOn && payment.status === 'pending' && (

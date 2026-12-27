@@ -58,7 +58,7 @@ export default function PhdAccountsPage() {
   const all = { total: sum('total'), verified: sum('verified'), pending: sum('pending') };
   const money = phdMoney(all);
   const waitingPayments = list.reduce((n, s) => n + (s.waitingPayments || 0), 0);
-  const waitingAmount = list.reduce((n, s) => n + (Number(s.fees?.pending) || 0), 0);
+  const waitingAmount = list.reduce((n, s) => n + (Number(s.fees?.pending) || 0) + (s.workStage === 'forwarded' ? Number(s.fees?.work?.pending) || 0 : 0), 0);
   const tiles = [
     { label: 'To check',            caption: 'Waiting for your decision',                      icon: ClipboardCheck, tone: 'bg-teal-50 text-teal-700',     value: inTab('check').length },
     { label: 'Payments to check',   caption: waitingPayments ? `${rupee(waitingAmount)} entered by centres` : 'No payment is waiting', icon: IndianRupee, tone: 'bg-amber-50 text-amber-700', value: waitingPayments },
@@ -159,7 +159,7 @@ export default function PhdAccountsPage() {
                     <td className="px-4 py-3">
                       <button type="button" onClick={e => { e.stopPropagation(); setOpenId(s._id); }} className="text-left font-semibold text-slate-900 hover:text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">{s.name}</button>
                       <div className="text-xs text-slate-600">{s.center?.name || 'Centre not found'}{s.subject ? ` · PhD in ${s.subject}` : ''}</div>
-                      <div className="text-xs text-slate-500">{s.coordinatorCheck?.at ? `Sent to you on ${phdDate(s.coordinatorCheck.at)}` : ''}{s.phdWork?.selected ? `${s.coordinatorCheck?.at ? ' · ' : ''}PhD Work asked` : ''}</div>
+                      <div className="text-xs text-slate-500">{s.coordinatorCheck?.at ? `Sent to you on ${phdDate(s.coordinatorCheck.at)}` : ''}{s.phdWork?.selected ? `${s.coordinatorCheck?.at ? ' · ' : ''}Research Work asked` : ''}</div>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>

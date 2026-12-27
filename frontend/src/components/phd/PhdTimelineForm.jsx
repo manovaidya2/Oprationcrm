@@ -30,7 +30,7 @@ function FormBody({ kind, scholar, busy, setBusy, onClose, onSaved }) {
     setBusy(true);
     try {
       onSaved(await (isWork ? phdTeamApi.saveWorkTimeline : phdTeamApi.saveTimeline)(scholar._id, { startDate, phaseDays: Number(phaseDays) }));
-      toast.success(`${isWork ? 'PhD Work' : 'Admission'} timeline ${saved ? 'changed' : 'made'}`);
+      toast.success(`${isWork ? 'Research Work' : 'Admission'} timeline ${saved ? 'changed' : 'made'}`);
       onClose();
     } catch (e) { toast.error(e.message || 'Could not save the timeline'); }
     finally { setBusy(false); }
@@ -39,7 +39,7 @@ function FormBody({ kind, scholar, busy, setBusy, onClose, onSaved }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{saved ? 'Change' : 'Make'} {isWork ? 'PhD Work' : 'admission'} timeline</DialogTitle>
+        <DialogTitle>{saved ? 'Change' : 'Make'} {isWork ? 'Research Work' : 'admission'} timeline</DialogTitle>
         <DialogDescription>{scholar.name} · {count} phases</DialogDescription>
       </DialogHeader>
       <div className="space-y-4">

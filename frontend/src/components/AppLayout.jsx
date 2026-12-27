@@ -12,7 +12,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
-import { notifApi, navApi } from '@/lib/api';
+import { notifApi, navApi, phdApi } from '@/lib/api';
 import { NAV_COUNTS_EVENT } from '@/lib/navCounts';
 import { connectRealtime, disconnectRealtime, onRealtime } from '@/lib/realtime';
 import { toast } from 'sonner';
@@ -136,13 +136,14 @@ const NAV_CONFIG = {
   PhdCoordinator: [
     { to: '/phd-admissions', label: 'PhD Admissions', icon: BookOpen },
     { to: '/phd-students',   label: 'PhD Students',   icon: GraduationCap },
-    { to: '/phd-work',       label: 'PhD Work',       icon: ClipboardCheck },
+    { to: '/phd-research-work', label: 'Research Work', icon: ClipboardCheck },
     { to: '/phd-timeline',   label: 'PhD Timeline',   icon: CalendarClock },
     { to: '/phd-inventory',  label: 'PhD Inventory',  icon: ListChecks },
   ],
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
   PhdAccountant: [
     { to: '/phd-accounts', label: 'PhD Accounts', icon: Wallet },
+    { to: '/phd-research-accounts', label: 'Research Work', icon: ClipboardCheck },   // the requests the coordinator sent on
     { to: '/phd-payments', label: 'PhD Payments', icon: IndianRupee },
     { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
     { to: '/phd-verification', label: 'Verification', icon: BadgeCheck },
@@ -243,13 +244,21 @@ export function AppLayout() {
   useEffect(() => {
     let alive = true;
     let timer = null;
-    const load = () => navApi.counts().then(c => { if (alive) setNavCounts(c || {}); }).catch(() => {});
+    // the PhD pages have their own counts; a centre and a university have both kinds of pages
+    const role = user?.role;
+    const asks = [
+      ['PhdCoordinator', 'PhdAccountant'].includes(role) ? null : navApi.counts,
+      ['PhdCoordinator', 'PhdAccountant', 'Center', 'University'].includes(role) ? phdApi.navCounts : null,
+    ].filter(Boolean);
+    // a part that fails keeps its last counts (null), the other part still updates
+    const load = () => Promise.all(asks.map(ask => ask().catch(() => null)))
+      .then(parts => { if (alive && parts.some(Boolean)) setNavCounts(prev => (parts.every(Boolean) ? Object.assign({}, ...parts) : { ...prev, ...Object.assign({}, ...parts.filter(Boolean)) })); });
     load();
     const iv = setInterval(load, 60000);   // live through the socket; this is only a fallback
     window.addEventListener(NAV_COUNTS_EVENT, load);
     const off = onRealtime('changed', () => { clearTimeout(timer); timer = setTimeout(load, 400); });
     return () => { alive = false; clearInterval(iv); clearTimeout(timer); off(); window.removeEventListener(NAV_COUNTS_EVENT, load); };
-  }, [user?._id, location.pathname]);
+  }, [user?._id, user?.role, location.pathname]);
   const unread = notifs.filter(n => !n.read).length;
   const chatUnread = notifs.filter(n => !n.read && ['help_ticket', 'ticket_message', 'chat_message'].includes(n.type)).length;
 

@@ -65,7 +65,7 @@ export default function PhdDashboard() {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="PhD Admissions" caption={`${centres.length} centre${centres.length === 1 ? '' : 's'} · ${admissions.withPhdWork} with PhD Work`} icon={Users} tone="bg-teal-50 text-teal-700" value={admissions.total} />
+        <Tile label="PhD Admissions" caption={`${centres.length} centre${centres.length === 1 ? '' : 's'} · ${admissions.withPhdWork} with Research Work`} icon={Users} tone="bg-teal-50 text-teal-700" value={admissions.total} />
         <Tile label="New to check" caption="With the PhD Coordinator" icon={ClipboardCheck} tone="bg-sky-50 text-sky-700" value={count(['Submitted'])} />
         <Tile label="In Process" caption="With accountant or university" icon={Hourglass} tone="bg-indigo-50 text-indigo-600" value={count(IN_PROCESS)} />
         <Tile label="Enrolled" caption="Enrollment number received" icon={GraduationCap} tone="bg-emerald-50 text-emerald-600" value={count(['Enrolled'])} />

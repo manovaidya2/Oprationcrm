@@ -37,7 +37,7 @@ export function PhdStatTiles({ tiles, loading = false }) {
 }
 
 // tabs: [{ key, label, count }]
-export function PhdTabs({ tabs, value, onChange, label, loading = false, work = false }) {   // work: in the colour of PhD Work
+export function PhdTabs({ tabs, value, onChange, label, loading = false, work = false }) {   // work: in the colour of Research Work
   return (
     <div role="tablist" aria-label={label} className="flex flex-wrap gap-1.5">
       {tabs.map(t => {

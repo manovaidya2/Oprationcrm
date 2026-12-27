@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_PHASES, PHD_PHASE_STYLES, PHD_WORK_PHASES, phdDate, phdDaysSince, phdWorkNames, rupee } from '@/lib/phd';
+import { PHD_PHASES, PHD_PHASE_STYLES, PHD_WORK_PHASES, phdDate, phdDaysSince, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
@@ -57,10 +57,9 @@ function PhaseCard({ s, stage, onOpen }) {
   );
 }
 
-// One scholar's PhD Work on the board: the works the centre asked for, under the phase running today
+// One scholar's Research Work on the board, under the phase running today
 function WorkCard({ s, stage, onOpen }) {
   const phase = s.workTimeline.phases[stage.no - 1] || {};
-  const names = phdWorkNames(s.phdWork);
   return (
     <button type="button" onClick={() => onOpen(s._id)}
       className="w-full rounded-lg border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-px hover:border-slate-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600">
@@ -73,7 +72,7 @@ function WorkCard({ s, stage, onOpen }) {
       </div>
       <div className="mt-2 text-xs text-slate-600">{shortDate(phase.startDate)} to {shortDate(phase.endDate)}</div>
       <div className="mt-2 rounded-md bg-violet-50/70 px-2.5 py-2 text-xs text-slate-800">
-        <span className="font-semibold">{names.length} work{names.length === 1 ? '' : 's'}:</span> {names.join(', ')}
+        Research Work charge <span className="font-semibold tabular-nums">{rupee(s.phdWork?.fee)}</span>
       </div>
     </button>
   );
@@ -81,10 +80,10 @@ function WorkCard({ s, stage, onOpen }) {
 
 const KINDS = [
   { key: 'admission', label: 'Admission timeline', icon: GraduationCap, on: 'bg-teal-700 text-white', focus: 'focus-visible:ring-teal-600' },
-  { key: 'work',      label: 'PhD Work timeline',  icon: ClipboardList, on: 'bg-violet-700 text-white', focus: 'focus-visible:ring-violet-600' },
+  { key: 'work',      label: 'Research Work timeline',  icon: ClipboardList, on: 'bg-violet-700 text-white', focus: 'focus-visible:ring-violet-600' },
 ];
 
-// PhD Timeline: two boards kept apart, the admission timelines and the PhD Work timelines (kind). On a board: every scholar whose timeline is made, as a board: one tall column for each phase, the scholar
+// PhD Timeline: two boards kept apart, the admission timelines and the Research Work timelines (kind). On a board: every scholar whose timeline is made, as a board: one tall column for each phase, the scholar
 // under the phase that is running today (as the Admission Timeline of the regular courses has its columns).
 // The other tabs: who still needs a timeline, who has not started, whose phases are over, who was cancelled.
 // embedded: shown as a tab of Admin's PhD page, which has the heading already.
@@ -147,7 +146,7 @@ export default function PhdTimelinePage({ embedded = false }) {
       <td className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${fees.due > 0 ? 'text-slate-900' : 'text-slate-400'}`}>{rupee(fees.due)}</td>
     </>
   ); };
-  const moneyHeads = isWork ? [{ label: 'PhD Work fee', right: true }, { label: '' }]
+  const moneyHeads = isWork ? [{ label: 'Research Work charge', right: true }, { label: '' }]
     : [{ label: 'Admission fee', right: true }, { label: 'Paid', right: true }, { label: 'Balance', right: true }, { label: '' }];
   const arrow = <td className="px-2 py-3 text-slate-300"><ChevronRight className="h-4 w-4" /></td>;
   const rowClass = 'cursor-pointer border-b border-slate-100 align-top last:border-0 hover:bg-teal-50/40';
@@ -156,7 +155,7 @@ export default function PhdTimelinePage({ embedded = false }) {
   return (
     <div className="space-y-5">
       <PhdPageHead title="PhD Timeline" embedded={embedded}
-        about="Each scholar stands under the phase that is running today. The admission has 4 phases, the PhD Work has its own 2 phases." />
+        about="Each scholar stands under the phase that is running today. The admission has 4 phases, the Research Work has its own 2 phases." />
 
       <div role="tablist" aria-label="Which timeline" className="inline-flex w-full gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-auto">
         {KINDS.map(k => {
@@ -183,7 +182,7 @@ export default function PhdTimelinePage({ embedded = false }) {
             <div className="flex items-center gap-3">
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${isWork ? 'bg-violet-50 text-violet-700' : 'bg-teal-50 text-teal-700'}`}>{isWork ? <ClipboardList className="h-4 w-4" /> : <GraduationCap className="h-4 w-4" />}</span>
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">{isWork ? 'PhD Work timeline' : 'Admission timeline'}</h2>
+                <h2 className="text-sm font-semibold text-slate-900">{isWork ? 'Research Work timeline' : 'Admission timeline'}</h2>
                 <p className="text-xs text-slate-500">{isWork ? '2 phases, apart from the admission' : '4 phases. 5 days after Phase 4 an unpaid admission is cancelled automatically.'}</p>
               </div>
             </div>
@@ -229,7 +228,7 @@ export default function PhdTimelinePage({ embedded = false }) {
           </div>
         </section>
       ) : tab === 'make' ? (
-        waiting.length === 0 ? nothing('No timeline is waiting to be made', isWork ? 'A scholar with PhD Work shows here after the admission is sent to the PhD Accountant, until the PhD Work timeline is made' : 'A scholar shows here after the request is sent to the PhD Accountant, until the timeline is made') : (
+        waiting.length === 0 ? nothing('No timeline is waiting to be made', isWork ? 'A scholar with Research Work shows here after the admission is sent to the PhD Accountant, until the Research Work timeline is made' : 'A scholar shows here after the request is sent to the PhD Accountant, until the timeline is made') : (
           <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Sent to accountant' }, ...moneyHeads]}>
             {waiting.map(s => {
               const waited = phdDaysSince(s.coordinatorCheck?.at);

@@ -141,7 +141,9 @@ export default function CentrePhdSection({ centerId, header, onCount }) {
                           {s.name}
                         </button>
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>
-                        {s.phdWork?.selected && <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700">PhD Work</span>}
+                        {s.phdWork?.selected && (s.workStage === 'back' && s.status !== 'Cancelled'
+                          ? <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">Research Work sent back</span>
+                          : <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700">Research Work</span>)}
                         {s.enrollmentNumber && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700">{s.enrollmentNumber}</span>}
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-400">

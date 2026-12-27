@@ -37,6 +37,7 @@ const PhdWorkRequestsPage       = lazy(() => import('@/pages/PhdWorkRequestsPage
 const PhdTimelinePage           = lazy(() => import('@/pages/PhdTimelinePage'));
 const PhdInventoryPage          = lazy(() => import('@/pages/PhdInventoryPage'));
 const PhdAccountsPage           = lazy(() => import('@/pages/PhdAccountsPage'));
+const PhdAccountantWorkPage     = lazy(() => import('@/pages/PhdAccountantWorkPage'));
 const PhdVerificationPage       = lazy(() => import('@/pages/PhdVerificationPage'));
 const PhdAccountantPaymentsPage = lazy(() => import('@/pages/PhdAccountantPaymentsPage'));
 const PhdUniversityPage = lazy(() => import('@/pages/PhdUniversityPage'));
@@ -88,9 +89,10 @@ const ROLE_ALLOWED = {
   // a senior watching the Inventory and Dispatch teams: their pending work and performance (view only) + reminders
   Monitoring: ['/monitoring', '/chat'],
   // a PhD-team login: the PhD admissions of every centre, nothing of the regular admissions
-  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-work', '/phd-timeline', '/phd-inventory'],
+  // '/phd-work' is the page's old address: it only leads on to '/phd-research-work'
+  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-research-work', '/phd-work', '/phd-timeline', '/phd-inventory'],
   // the PhD Accountant: what the coordinator sent on, and every PhD payment
-  PhdAccountant: ['/phd-accounts', '/phd-payments', '/phd-inventory', '/phd-verification'],
+  PhdAccountant: ['/phd-accounts', '/phd-research-accounts', '/phd-payments', '/phd-inventory', '/phd-verification'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
   AdmissionMarker: ['/admissions', '/center', '/students', '/students/', '/centers', '/chat'],
   Counselor:  ['/admission-timeline', '/counselor', '/request-marksheets', '/payment-queries', '/center', '/students', '/centers', '/dashboard', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
@@ -171,11 +173,13 @@ export default function App() {
           {/* the PhD team's page (PhD Coordinator, Admin): PhD admissions of every centre */}
           <Route path="phd-admissions"      element={<W><PhdAdmissionsPage /></W>} />
           <Route path="phd-students"        element={<W><PhdStudentsPage /></W>} />
-          <Route path="phd-work"            element={<W><PhdWorkRequestsPage /></W>} />
+          <Route path="phd-research-work"   element={<W><PhdWorkRequestsPage /></W>} />
+          <Route path="phd-work"            element={<Navigate to="/phd-research-work" replace />} />
           <Route path="phd-timeline"        element={<W><PhdTimelinePage /></W>} />
           <Route path="phd-inventory"       element={<W><PhdInventoryPage /></W>} />
           {/* the PhD Accountant's pages */}
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
+          <Route path="phd-research-accounts" element={<W><PhdAccountantWorkPage /></W>} />
           <Route path="phd-verification"    element={<W><PhdVerificationPage /></W>} />
           <Route path="university-phd"      element={<W><PhdUniversityPage /></W>} />
           <Route path="phd-payments"        element={<W><PhdAccountantPaymentsPage /></W>} />

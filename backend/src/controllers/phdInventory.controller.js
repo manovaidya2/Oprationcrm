@@ -50,9 +50,13 @@ function findItem(items, id) {
 const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id)));
 
 // ── GET /api/phd/inventory — every PhD student with both lists ──
+// what a row of the inventory is read with (the letters are made from these; phdNav.controller.js counts with them too)
+const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks';
+exports.INVENTORY_FIELDS = INVENTORY_FIELDS;
+
 exports.list = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES } })
-    .select('name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks')
+    .select(INVENTORY_FIELDS)
     .populate('center', 'name city')
     .populate('entranceResult.savedBy', 'name')
     .populate('demands.doneBy deliverables.doneBy', 'name')

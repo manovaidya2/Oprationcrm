@@ -1,5 +1,5 @@
-// PhD admissions — the centre's side: the Application Form, the Entrance Exam Form, the fee / PhD Work / documents, submit to
-// the PhD Coordinator, later payments, and a PhD Work applied for after the admission.
+// PhD admissions — the centre's side: the Application Form, the Entrance Exam Form, the fee / Research Work / documents, submit to
+// the PhD Coordinator, later payments, and a Research Work applied for after the admission.
 // A separate flow from the regular admissions: its own collection (PhdScholar) and its own routes (/api/phd/…).
 const asyncHandler = require('express-async-handler');
 const fs = require('fs');
@@ -11,7 +11,7 @@ const University = require('../models/University');
 const PhdBank = require('../models/PhdBank');
 const { audit } = require('../utils/helpers');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
-const { cleanPhdWork, phdWorkText, phdFees } = require('../utils/phdWork');
+const { cleanPhdWork, phdFees, phdWorkStage } = require('../utils/phdWork');
 const { notifyRole } = require('../utils/helpers');
 const { phdItemLists } = require('../utils/phdItems');
 const { cleanApplicationForm, cleanEntranceForm, syncForms, phdFormsState, phdFormsProblem } = require('../utils/phdForms');
@@ -120,22 +120,40 @@ async function applyUniversity(scholar, d) {
   scholar.universityName = uni.name;
 }
 
-function applyPhdWorkOfForm(scholar, d, user, strict) {
+// The Research Work's document: optional, one file (a PDF or a photo)
+function workDocumentOf(file) {
+  if (!file) return null;
+  if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.originalname || '')) throw fail(400, 'Research Work: upload a PDF or a photo (JPG, PNG) as the document');
+  return { fileUrl: `/uploads/${file.filename}`, fileName: str(file.originalname, 160), sizeKb: Math.round(file.size / 1024), uploadedAt: new Date() };
+}
+
+function applyPhdWorkOfForm(scholar, d, files, user, strict) {
   if (!('phdWork' in d)) {
     if (strict) cleanPhdWork(scholar.phdWork, { strict: true });   // what is saved must be complete to submit
     return;
   }
   const clean = cleanPhdWork(d.phdWork, { strict });
   const before = scholar.phdWork || {};
+  if (!clean.selected && (scholar.payments || []).some(p => p.purpose === 'work' && p.status !== 'rejected')) {
+    throw fail(400, 'A payment is entered for the Research Work, so it cannot be taken off');
+  }
   const keep = clean.selected && before.selected;   // it was already asked for: the first date stays
+  // a new file takes the place of the saved one; d.phdWork.removeDocument takes the saved one off
+  const old = keep && before.document?.fileUrl && d.phdWork?.removeDocument !== true
+    ? { fileUrl: before.document.fileUrl, fileName: before.document.fileName, sizeKb: before.document.sizeKb, uploadedAt: before.document.uploadedAt } : undefined;
+  const document = clean.selected ? workDocumentOf(files.get('workDocument')) || old : undefined;
   scholar.phdWork = {
     ...clean,
+    document,
     appliedWith: clean.selected ? (keep && before.appliedWith ? before.appliedWith : 'admission') : '',
     appliedAt:   clean.selected ? (keep && before.appliedAt ? before.appliedAt : new Date()) : undefined,
     appliedBy:   clean.selected ? (keep && before.appliedBy ? before.appliedBy : user._id) : undefined,
     status:      clean.selected && keep ? (before.status || '') : '',
+    sentBackReason: clean.selected && keep ? (before.sentBackReason || '') : '',
+    forwardedAt: clean.selected && keep ? before.forwardedAt : undefined,
+    forwardedBy: clean.selected && keep ? before.forwardedBy : undefined,
   };
-  if (!clean.selected) scholar.set('workTimeline', undefined);   // no PhD Work any more: its timeline goes too
+  if (!clean.selected) scholar.set('workTimeline', undefined);   // no Research Work any more: its timeline goes too
 }
 
 // The scholar's documents: ONE PDF holding all of them (as in the regular admission form). A new PDF takes the place of
@@ -151,7 +169,8 @@ function applyDocuments(scholar, d, files) {
   }
 }
 
-async function addPaymentTo(scholar, p, file, user) {
+// purpose: 'admission' (the admission fee) or 'work' (the Research Work charge)
+async function addPaymentTo(scholar, p, file, user, purpose = 'admission') {
   const amount = rupees(p?.amount);
   if (!amount) throw fail(400, 'Payment: enter the amount');
   if (!['UPI', 'Bank Transfer'].includes(p.mode)) throw fail(400, 'Payment: choose the payment mode');
@@ -185,6 +204,7 @@ async function addPaymentTo(scholar, p, file, user) {
     note: str(p.note, 300),
     paidAt: Number.isNaN(paidAt.getTime()) ? new Date() : paidAt,
     recordedBy: user._id,
+    purpose,
     status: 'pending',
   });
   return amount;
@@ -194,11 +214,16 @@ async function addPaymentTo(scholar, p, file, user) {
 async function fillFromForm(scholar, d, files, user, strict) {
   applyDetails(scholar, d);
   await applyUniversity(scholar, d);
-  applyPhdWorkOfForm(scholar, d, user, strict);
+  applyPhdWorkOfForm(scholar, d, files, user, strict);
   applyDocuments(scholar, d, files);
   applyImages(scholar, files);
   syncForms(scholar);
   if (d.payment && rupees(d.payment.amount)) await addPaymentTo(scholar, d.payment, files.get('paymentScreenshot'), user);
+  // the Research Work's own payment, entered in the form ({ workPayment } with the file "workPaymentScreenshot")
+  if (d.workPayment && rupees(d.workPayment.amount)) {
+    if (!scholar.phdWork?.selected) throw fail(400, 'Research Work is not applied for this scholar');
+    await addPaymentTo(scholar, d.workPayment, files.get('workPaymentScreenshot'), user, 'work');
+  }
   scholar.lastUpdatedBy = user._id;
   scholar.lastUpdatedAt = new Date();
 }
@@ -207,11 +232,19 @@ function pushHistory(scholar, user, note, status = scholar.status) {
   scholar.statusHistory.push({ status, note, changedBy: user._id, role: user.role, at: new Date() });
 }
 
-// It goes to the PhD Coordinator only when both forms are complete, the fee is entered and the documents PDF is uploaded.
+// A Research Work request always comes with a payment of its charge (one that is not rejected)
+const NO_WORK_PAYMENT = 'Research Work: add its payment';
+const hasWorkPayment = scholar => (scholar.payments || []).some(p => p.purpose === 'work' && p.status !== 'rejected');
+
+// It goes to the PhD Coordinator only when both forms are complete, the fee is entered and the documents PDF is uploaded
+// (and, when Research Work is applied for, its payment is entered).
 function markSubmitted(scholar, user) {
   const problem = phdFormsProblem(scholar);
   if (problem) throw fail(400, problem);
   cleanPhdWork(scholar.phdWork, { strict: true });
+  if (scholar.phdWork?.selected && !hasWorkPayment(scholar)) throw fail(400, NO_WORK_PAYMENT);
+  // a Research Work request that was sent back goes to the coordinator again with the form
+  if (scholar.phdWork?.status === 'Changes_Requested') { scholar.phdWork.status = 'Requested'; scholar.phdWork.sentBackReason = ''; }
   const again = scholar.status === 'Changes_Requested';
   scholar.status = 'Submitted';
   if (!scholar.submittedAt) scholar.submittedAt = new Date();
@@ -219,14 +252,14 @@ function markSubmitted(scholar, user) {
   pushHistory(scholar, user, again ? 'Corrected and sent again to the PhD Coordinator' : 'Submitted to the PhD Coordinator');
 }
 
-// what the pages get: the scholar with its fee figures and the PhD Work as text
+// what the pages get: the scholar with its fee figures
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), phdWorkText: phdWorkText(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj), entranceResult: entranceResultView(obj) };
+  return { ...obj, fees: phdFees(obj), workStage: phdWorkStage(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj), entranceResult: entranceResultView(obj) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
-const tellSubmitted = scholar => tellCoordinators(`PhD admission of ${scholar.name} is ${/sent again/.test(scholar.statusHistory.at(-1)?.note || '') ? 'corrected and sent again' : 'submitted'} by the centre${scholar.phdWork?.selected ? ', with PhD Work' : ''}. Open PhD Admissions to check it.`);
+const tellSubmitted = scholar => tellCoordinators(`PhD admission of ${scholar.name} is ${/sent again/.test(scholar.statusHistory.at(-1)?.note || '') ? 'corrected and sent again' : 'submitted'} by the centre${scholar.phdWork?.selected ? ', with Research Work' : ''}. Open PhD Admissions to check it.`);
 const fullScholar = id => PhdScholar.findById(id)
   .populate('center', 'name city state')
   .populate('university', 'name shortName')
@@ -260,19 +293,19 @@ exports.list = asyncHandler(async (req, res) => {
   const centerId = centreOfRequest(req);
   await assertCentre(req, centerId);
   const rows = await PhdScholar.find({ center: centerId })
-    .select('name phone fatherName subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status createdAt submittedAt')
+    .select('name phone fatherName subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status payments.purpose createdAt submittedAt')
     .sort({ createdAt: -1 })
     .lean();
   res.json(rows.map(row => {
     const { payments, ...rest } = row;   // the list needs the totals, not each payment
-    return { ...rest, fees: phdFees(row), phdWorkText: phdWorkText(row.phdWork) };
+    return { ...rest, fees: phdFees(row), workStage: phdWorkStage(row.phdWork) };
   }));
 });
 
 // ── GET /api/phd/admissions — the PhD team's list: the PhD admissions of every centre (drafts are not in it) ──
 exports.listAll = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $ne: 'Draft' } })
-    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status center createdAt submittedAt statusHistory.status statusHistory.at')
+    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status payments.purpose center createdAt submittedAt statusHistory.status statusHistory.at')
     .populate('center', 'name city state')
     .sort({ submittedAt: -1, createdAt: -1 })
     .lean();
@@ -280,7 +313,7 @@ exports.listAll = asyncHandler(async (_req, res) => {
     const { payments, statusHistory, ...rest } = row;
     // when it last came to the coordinator, and whether that was after a correction
     const sent = (statusHistory || []).filter(h => h.status === 'Submitted');
-    return { ...rest, fees: phdFees(row), phdWorkText: phdWorkText(row.phdWork), sentAt: sent.at(-1)?.at || row.submittedAt, sentAgain: sent.length > 1 };
+    return { ...rest, fees: phdFees(row), workStage: phdWorkStage(row.phdWork), sentAt: sent.at(-1)?.at || row.submittedAt, sentAgain: sent.length > 1 };
   }));
 });
 
@@ -357,15 +390,25 @@ exports.remove = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
+// once the admission is past the coordinator, a new payment waits for the PhD Accountant's check
+async function tellAccountantOfPayment(scholar, amount, forWork) {
+  if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) return;
+  if (forWork && phdWorkStage(scholar.phdWork) !== 'forwarded') return;   // the request is still with the coordinator or the centre
+  await notifyRole('PhdAccountant', { message: `A ${forWork ? 'Research Work' : 'PhD'} payment of ₹${amount.toLocaleString('en-IN')} is entered for ${scholar.name}. Open PhD Payments to check it.`, type: 'general' });
+}
+
 // ── POST /api/phd/scholars/:id/payments — a payment entered by the centre (it waits for the PhD team's check) ──
 exports.addPayment = withUploads(async (req, res) => {
   const scholar = await loadScholar(req);
   if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled. No payment can be added.');
-  const amount = await addPaymentTo(scholar, readData(req), filesOf(req).get('paymentScreenshot'), req.user);
+  const d = readData(req);
+  // { purpose: 'work' }: a payment of the Research Work charge, kept apart from the admission fee
+  const forWork = d.purpose === 'work';
+  if (forWork && !scholar.phdWork?.selected) throw fail(400, 'Research Work is not applied for this scholar');
+  const amount = await addPaymentTo(scholar, d, filesOf(req).get('paymentScreenshot'), req.user, forWork ? 'work' : 'admission');
   await scholar.save();
-  await audit('phd_payment_added', 'PhdScholar', scholar._id, req.user, { amount }, `PhD payment ₹${amount} entered for ${scholar.name}`);
-  // once the admission is past the coordinator, a new payment waits for the PhD Accountant's check
-  if (PHD_TIMELINE_STATUSES.includes(scholar.status)) await notifyRole('PhdAccountant', { message: `A PhD payment of ₹${amount.toLocaleString('en-IN')} is entered for ${scholar.name}. Open PhD Payments to check it.`, type: 'general' });
+  await audit('phd_payment_added', 'PhdScholar', scholar._id, req.user, { amount, purpose: forWork ? 'work' : 'admission' }, `${forWork ? 'Research Work payment' : 'PhD payment'} ₹${amount} entered for ${scholar.name}`);
+  await tellAccountantOfPayment(scholar, amount, forWork);
   res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
@@ -383,19 +426,54 @@ exports.removePayment = asyncHandler(async (req, res) => {
   res.json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
-// ── POST /api/phd/scholars/:id/phd-work — PhD Work applied for after the admission (once per scholar) ──
-exports.applyPhdWork = asyncHandler(async (req, res) => {
+// ── POST /api/phd/scholars/:id/phd-work/resend — the PhD Coordinator sent the Research Work request back: the centre
+// corrects it ({ fee, orcidId, removeDocument }, file "workDocument") and sends it again. More money is added before
+// this as a payment (POST …/payments { purpose: 'work' }). ──
+exports.resendPhdWork = withUploads(async (req, res) => {
   const scholar = await loadScholar(req);
-  if (CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is not submitted yet: add the PhD Work in its form');
   if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
-  if (scholar.phdWork?.selected) throw fail(400, 'PhD Work is already applied for this scholar');
-  const clean = cleanPhdWork({ ...(req.body || {}), selected: true }, { strict: true });
-  scholar.phdWork = { ...clean, appliedWith: 'later', appliedAt: new Date(), appliedBy: req.user._id, status: 'Requested' };
+  if (phdWorkStage(scholar.phdWork) !== 'back') throw fail(400, 'This Research Work request is not sent back to you');
+  const d = readData(req);
+  const before = scholar.phdWork;
+  const clean = cleanPhdWork({ ...d, selected: true }, { strict: true });
+  const file = workDocumentOf(filesOf(req).get('workDocument'));
+  if (file) scholar.phdWork.document = file;
+  else if (d.removeDocument === true) scholar.phdWork.document = undefined;
+  if (!hasWorkPayment(scholar)) throw fail(400, NO_WORK_PAYMENT);
+  const changed = before.fee !== clean.fee ? ` (charge ₹${before.fee} to ₹${clean.fee})` : '';
+  scholar.phdWork.fee = clean.fee;
+  scholar.phdWork.orcidId = clean.orcidId;
+  scholar.phdWork.status = 'Requested';
+  scholar.phdWork.sentBackReason = '';
   scholar.lastUpdatedBy = req.user._id;
   scholar.lastUpdatedAt = new Date();
-  pushHistory(scholar, req.user, `PhD Work applied for: ${phdWorkText(scholar.phdWork)} (fee ₹${clean.fee})`);
+  pushHistory(scholar, req.user, `Research Work corrected and sent again to the PhD Coordinator${changed}`);
   await scholar.save();
-  await audit('phd_work_applied', 'PhdScholar', scholar._id, req.user, { fee: clean.fee, items: clean.items }, `PhD Work applied for ${scholar.name}`);
-  await tellCoordinators(`PhD Work is applied for ${scholar.name} by the centre. Open PhD Work to see it.`);
+  await audit('phd_work_resent', 'PhdScholar', scholar._id, req.user, { fee: clean.fee }, `Research Work of ${scholar.name} corrected and sent again`);
+  await tellCoordinators(`Research Work of ${scholar.name} is corrected and sent again by the centre. Open Research Work to check it.`);
+  res.json(forCentre(view(await fullScholar(scholar._id)), req.user));
+});
+
+// ── POST /api/phd/scholars/:id/phd-work — Research Work applied for after the admission (once per scholar) ──
+// The charge and a payment of it are needed: { payment } with the file "paymentScreenshot" comes with the request and
+// waits for the PhD team's check. Optional: the ORCID iD and one document (file "workDocument").
+exports.applyPhdWork = withUploads(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is not submitted yet: add the Research Work in its form');
+  if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled');
+  if (scholar.phdWork?.selected) throw fail(400, 'Research Work is already applied for this scholar');
+  const d = readData(req);
+  const clean = cleanPhdWork({ ...d, selected: true }, { strict: true });
+  const document = workDocumentOf(filesOf(req).get('workDocument')) || undefined;
+  if (!d.payment) throw fail(400, NO_WORK_PAYMENT);
+  const paid = await addPaymentTo(scholar, d.payment, filesOf(req).get('paymentScreenshot'), req.user, 'work');
+  scholar.phdWork = { ...clean, document, appliedWith: 'later', appliedAt: new Date(), appliedBy: req.user._id, status: 'Requested' };
+  scholar.lastUpdatedBy = req.user._id;
+  scholar.lastUpdatedAt = new Date();
+  pushHistory(scholar, req.user, `Research Work applied for (charge ₹${clean.fee}${paid ? `, payment of ₹${paid} entered` : ''})`);
+  await scholar.save();
+  await audit('phd_work_applied', 'PhdScholar', scholar._id, req.user, { fee: clean.fee, orcidId: clean.orcidId, document: !!document, payment: paid }, `Research Work applied for ${scholar.name}`);
+  if (paid) await tellAccountantOfPayment(scholar, paid, true);
+  await tellCoordinators(`Research Work is applied for ${scholar.name} by the centre. Open Research Work to see it.`);
   res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });

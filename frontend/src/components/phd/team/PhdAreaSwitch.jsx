@@ -1,5 +1,5 @@
 import { CalendarClock, ClipboardList, GraduationCap } from 'lucide-react';
-import { phdPhaseText, phdStatus, phdWorkNames, rupee } from '@/lib/phd';
+import { PHD_WORK_STAGE, phdPhaseText, phdStatus, rupee } from '@/lib/phd';
 
 const LOOK = {
   admission: { on: 'border-teal-700 ring-1 ring-teal-700', icon: 'bg-teal-700 text-white', idle: 'bg-teal-50 text-teal-700', make: 'bg-teal-700 text-white hover:bg-teal-800', foot: 'bg-teal-50/70', focus: 'focus-visible:ring-teal-600', mark: 'text-teal-800' },
@@ -35,20 +35,24 @@ function AreaCard(props) {
   );
 }
 
-// The two sides of a scholar, kept apart: the admission and the PhD Work. Each has its own fee and its own timeline.
+// The two sides of a scholar, kept apart: the admission and the Research Work. Each has its own fee and its own timeline.
 export function PhdAreaSwitch({ scholar, area, onArea, canMake, onMake }) {
   const fees = scholar.fees || {};
   const work = scholar.phdWork || {};
-  const count = phdWorkNames(work).length;
   const st = phdStatus(scholar.status);
+  // a Research Work payment is checked once its request is sent on to the PhD Accountant; before that the card says where the request is
+  const workWaiting = scholar.workStage === 'forwarded' ? (scholar.payments || []).filter(p => p.purpose === 'work' && p.status === 'pending').length : 0;
+  const workStage = scholar.workStage !== 'forwarded' && scholar.status !== 'Cancelled' ? PHD_WORK_STAGE[scholar.workStage] : null;
   return (
-    <div role="tablist" aria-label="Admission or PhD Work" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div role="tablist" aria-label="Admission or Research Work" className="grid grid-cols-1 gap-3 md:grid-cols-2">
       <AreaCard kind="admission" icon={GraduationCap} title="Admission" on={area === 'admission'} onOpen={() => onArea('admission')}
         chip={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>}
         line={<><span className="font-semibold tabular-nums text-slate-900">{rupee(fees.paid)}</span> paid of {rupee(fees.total)} admission fee</>}
         timeline={scholar.timeline} now={scholar.timelineNow} canMake={canMake} onMake={() => onMake('admission')} />
-      <AreaCard kind="work" icon={ClipboardList} title="PhD Work" on={area === 'work'} onOpen={() => onArea('work')} off={!work.selected}
-        line={work.selected ? <><span className="font-semibold tabular-nums text-slate-900">{rupee(work.fee)}</span> for {count} work{count === 1 ? '' : 's'}</> : 'The centre has not asked for PhD Work'}
+      <AreaCard kind="work" icon={ClipboardList} title="Research Work" on={area === 'work'} onOpen={() => onArea('work')} off={!work.selected}
+        chip={workStage ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${workStage.color}`}>{workStage.label}</span>
+          : workWaiting > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{workWaiting} payment{workWaiting === 1 ? '' : 's'} to check</span>}
+        line={work.selected ? <><span className="font-semibold tabular-nums text-slate-900">{rupee(fees.work?.paid)}</span> paid of {rupee(work.fee)} Research Work charge</> : 'The centre has not asked for Research Work'}
         timeline={scholar.workTimeline} now={scholar.workTimelineNow} canMake={canMake} onMake={() => onMake('work')} />
     </div>
   );

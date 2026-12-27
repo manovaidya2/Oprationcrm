@@ -343,6 +343,8 @@ router.use('/payment-desk', require('./paymentDesk.routes'));
 // a PhD Coordinator is answered without the documents the PhD Accountant has not verified yet (utils/phdChecks.js)
 router.use('/phd', require('../utils/phdChecks').phdCoordinatorAnswers);
 const phdC = require('../controllers/phd.controller');
+// what waits on each PhD page of this login (the badges in the sidebar)
+router.get   ('/phd/nav-counts',                  protect, require('../controllers/phdNav.controller').counts);
 const PHD_CENTRE = ['Admin','Center','Counselor','AdmissionMarker'];
 router.get   ('/phd/scholars/count',              protect, requireRole(...PHD_CENTRE), phdC.count);
 router.get   ('/phd/scholars',                    protect, requireRole(...PHD_CENTRE), phdC.list);
@@ -355,7 +357,8 @@ router.post  ('/phd/scholars/:id/submit',         protect, requireRole(...PHD_CE
 router.delete('/phd/scholars/:id',                protect, requireRole(...PHD_CENTRE), phdC.remove);
 router.post  ('/phd/scholars/:id/payments',       protect, requireRole(...PHD_CENTRE), upload.single('paymentScreenshot'), phdC.addPayment);
 router.delete('/phd/scholars/:id/payments/:payId', protect, requireRole(...PHD_CENTRE), phdC.removePayment);
-router.post  ('/phd/scholars/:id/phd-work',       protect, requireRole(...PHD_CENTRE), phdC.applyPhdWork);
+router.post  ('/phd/scholars/:id/phd-work',       protect, requireRole(...PHD_CENTRE), upload.any(), phdC.applyPhdWork);
+router.post  ('/phd/scholars/:id/phd-work/resend', protect, requireRole(...PHD_CENTRE), upload.any(), phdC.resendPhdWork);
 // PhD banks (Admin → PhD Settings): PhD payments are paid into these, apart from the regular payment accounts
 const phdBankC = require('../controllers/phdBank.controller');
 router.get   ('/phd/banks',     protect, requireRole(...PHD_CENTRE), phdBankC.list);
@@ -371,8 +374,12 @@ router.post  ('/phd/scholars/:id/send-to-accountant', protect, requireRole('PhdC
 router.put   ('/phd/scholars/:id/faculty',            protect, requireRole('PhdCoordinator'), phdCoordC.saveFaculty);
 router.put   ('/phd/scholars/:id/timeline',           protect, requireRole('PhdCoordinator'), phdCoordC.saveTimeline);
 router.put   ('/phd/scholars/:id/work-timeline',      protect, requireRole('PhdCoordinator'), phdCoordC.saveWorkTimeline);
+// the Research Work request: sent on to the PhD Accountant, sent back to the centre, or corrected by the coordinator
+router.post  ('/phd/scholars/:id/phd-work/forward',   protect, requireRole('PhdCoordinator'), phdCoordC.forwardWork);
+router.post  ('/phd/scholars/:id/phd-work/send-back', protect, requireRole('PhdCoordinator'), phdCoordC.sendBackWork);
+router.put   ('/phd/scholars/:id/phd-work',           protect, requireRole('PhdCoordinator'), phdCoordC.editWork);
 router.get   ('/phd/timeline',                        protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.timeline);
-router.get   ('/phd/work-requests',                   protect, requireRole('Admin', 'PhdCoordinator'), phdCoordC.workRequests);
+router.get   ('/phd/work-requests',                   protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdCoordC.workRequests);
 router.get   ('/phd/enrollment-alerts',                protect, requireRole('PhdCoordinator'), phdCoordC.enrollmentAlerts);
 router.post  ('/phd/enrollment-alerts/seen',           protect, requireRole('PhdCoordinator'), phdCoordC.enrollmentAlertsSeen);
 router.get   ('/phd/students',                        protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdCoordC.students);

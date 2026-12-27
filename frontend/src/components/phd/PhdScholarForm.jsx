@@ -9,7 +9,7 @@ import { MEDIA, centersApi, phdApi, universitiesApi } from '@/lib/api';
 import { activeUniversities } from '@/lib/universities';
 import {
   EMPTY_PHD_PAYMENT, EMPTY_PHD_WORK, PHD_DOCUMENTS_NAME,
-  digitsOnly, phdDate, phdPaymentData, phdPaymentProblem, phdPdfProblem, phdWorkProblem, rupee,
+  digitsOnly, phdDate, phdPaymentData, phdPaymentProblem, phdPdfProblem, phdWorkData, phdWorkProblem, rupee,
 } from '@/lib/phd';
 import { PaperContext, paperId, todayInput } from '@/lib/phdForms';
 import { usePhdPaper } from '@/lib/usePhdPaper';
@@ -31,7 +31,7 @@ const openStep = s => (!s?.forms?.application?.complete ? 1 : !s.forms.entrance.
 // the second form starts with what is most likely: today's date, and the subject as the major area
 const withDefaults = d => ({ ...d, entranceForm: { ...d.entranceForm, date: d.entranceForm.date || todayInput(), majorArea: d.entranceForm.majorArea || d.subject } });
 const workOf = s => (s?.phdWork?.selected
-  ? { selected: true, items: [...(s.phdWork.items || [])], otherName: s.phdWork.otherName || '', fee: s.phdWork.fee ? String(s.phdWork.fee) : '' }
+  ? { ...EMPTY_PHD_WORK, selected: true, fee: s.phdWork.fee ? String(s.phdWork.fee) : '', orcidId: s.phdWork.orcidId || '', savedDocument: s.phdWork.document?.fileUrl ? s.phdWork.document : null }
   : { ...EMPTY_PHD_WORK });
 
 function Section({ title, hint, children }) {
@@ -71,7 +71,11 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
   const savedPdf = removePdf ? null : (saved?.documents || [])[0] || null;
   const hasPdf = !!(pdf || savedPdf);
   const [work, setWork] = useState(() => workOf(scholar));
-  const [payments, setPayments] = useState(() => scholar?.payments || []);   // already saved
+  const [allPayments, setPayments] = useState(() => scholar?.payments || []);   // already saved
+  // the two are kept apart: the Payment section is about the admission fee, the Research Work has its own payment
+  const payments = allPayments.filter(p => p.purpose !== 'work');
+  const workPays = allPayments.filter(p => p.purpose === 'work');
+  const [workPayment, setWorkPayment] = useState({ ...EMPTY_PHD_PAYMENT });   // typed now, for the Research Work charge
   const [payOn, setPayOn] = useState(false);
   const [payment, setPayment] = useState({ ...EMPTY_PHD_PAYMENT });
   const [accounts, setAccounts] = useState([]);
@@ -155,6 +159,14 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
       const payErr = phdPaymentProblem(payment, accounts.length > 0);
       if (payErr) return toast.error(payErr);
     }
+    // Research Work goes with a payment of its charge: one saved earlier, or the one typed now
+    const workPaid = workPays.some(p => p.status !== 'rejected');
+    const workPayTyped = !!(workPayment.amount || workPayment.utrRef || workPayment.screenshot);
+    const withWorkPayment = !!work.selected && step === 3 && (workPayTyped || (how === 'submit' && !workPaid));
+    if (withWorkPayment) {
+      const payErr = phdWorkProblem(work) || phdPaymentProblem(workPayment, accounts.length > 0);
+      if (payErr) return toast.error(payErr.replace(/^Payment:/, 'Research Work payment:'));
+    }
     if (how === 'submit') {
       if (!form.universityId) return toast.error('Please select a university');
       if (!(admissionFee > 0)) return toast.error('Enter the admission fee');
@@ -166,15 +178,17 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
 
     const files = images();
     if (pdf) files.documentsPdf = pdf;
+    if (work.selected && work.document) files.workDocument = work.document;
     const body = {
       ...data,
       admissionFee,
-      phdWork: { ...work, fee: Number(work.fee) || 0 },
+      phdWork: phdWorkData(work),
       removeDocuments: removePdf && !pdf,
       submit: how === 'submit',
       ...(saved ? {} : { centerId }),
     };
     if (withPayment) { body.payment = phdPaymentData(payment); files.paymentScreenshot = payment.screenshot; }
+    if (withWorkPayment) { body.workPayment = phdPaymentData(workPayment); files.workPaymentScreenshot = workPayment.screenshot; }
 
     setSaving(how);
     try {
@@ -185,9 +199,10 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
         return;
       }
       // stay in the form: from now on it works on what is saved
-      setSaved(fresh); restart(fresh); setPdf(null); setRemovePdf(false);
+      setSaved(fresh); restart(fresh); setPdf(null); setRemovePdf(false); setWork(workOf(fresh));
       setPayments(fresh.payments || []);
       if (withPayment) { setPayOn(false); setPayment({ ...EMPTY_PHD_PAYMENT }); }
+      if (withWorkPayment) setWorkPayment({ ...EMPTY_PHD_PAYMENT });
       const stop = STEPS.slice(0, goTo - 1).find(s => !fresh.forms[s.key].complete);
       if (stop) {
         const { missing } = fresh.forms[stop.key];
@@ -301,8 +316,35 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
             </div>
           </Section>
 
-          <Section title="PhD Work (optional)">
+          <Section title="Research Work (optional)">
             <PhdWorkPicker value={work} onChange={v => { touch(); setWork(v); }} />
+            {work.selected && (
+              <div className="mt-4 border-t border-slate-200 pt-4">
+                <h3 className="mb-3 text-sm font-semibold text-slate-800">Research Work payment *</h3>
+                {workPays.length > 0 ? (
+                  <ul className="space-y-2">
+                    {workPays.map(p => (
+                      <li key={p._id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-800">{rupee(p.amount)}</span>
+                          <span className="text-slate-500"> · {p.mode} · {p.utrRef} · {phdDate(p.paidAt)}{p.status === 'rejected' ? ' · rejected' : ''}</span>
+                        </div>
+                        {p.status === 'pending' && (
+                          <button type="button" onClick={() => removePayment(p)} aria-label={`Remove Research Work payment of ${rupee(p.amount)}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {!workPays.some(p => p.status !== 'rejected') && (
+                  <div className={workPays.length ? 'mt-3' : ''}>
+                    <PhdPaymentFields idPrefix="phd-work-pay" value={workPayment} onChange={v => { touch(); setWorkPayment(v); }} onAccounts={setAccounts} />
+                  </div>
+                )}
+              </div>
+            )}
           </Section>
 
           <Section title="Payment" hint="A payment waits for the PhD team's check. More payments can be added later from the scholar's page.">
@@ -367,7 +409,7 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
           {step === 3 ? (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:items-baseline">
               <div><dt className="inline text-slate-500">Admission fee </dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(admissionFee)}</dd></div>
-              <div><dt className="inline text-slate-500">PhD Work (apart) </dt><dd className="inline font-semibold tabular-nums text-slate-800">{work.selected ? rupee(workFee) : 'Not added'}</dd></div>
+              <div><dt className="inline text-slate-500">Research Work (apart) </dt><dd className="inline font-semibold tabular-nums text-slate-800">{work.selected ? rupee(workFee) : 'Not added'}</dd></div>
               <div><dt className="inline text-slate-500">{alreadyPaid ? 'Paid + now ' : 'Paying now '}</dt><dd className="inline font-semibold tabular-nums text-slate-800">{rupee(alreadyPaid + payingNow)}</dd></div>
             </dl>
           ) : <p className="hidden text-sm text-slate-500 sm:block"><span className="text-red-600">*</span> must be filled. Next: {STEPS[step].label}</p>}

@@ -15,7 +15,7 @@ const TABS = [
   { key: '',           label: 'Dashboard',    icon: LayoutDashboard },
   { key: 'admissions', label: 'Admissions',   icon: GraduationCap },
   { key: 'students',   label: 'Students',     icon: Users },
-  { key: 'work',       label: 'PhD Work',     icon: ClipboardList },
+  { key: 'work',       label: 'Research Work',     icon: ClipboardList },
   { key: 'timeline',   label: 'Timeline',     icon: CalendarClock },
   { key: 'inventory',  label: 'Inventory',    icon: ListChecks },
   { key: 'payments',   label: 'Payments',     icon: IndianRupee },
@@ -23,7 +23,7 @@ const TABS = [
 ];
 
 // Admin's PhD page: everything of PhD behind one menu item, kept apart from the regular admissions.
-// Dashboard, Admissions, Students, PhD Work, Timeline, Inventory and Payments are for looking only (the PhD Coordinator acts on them);
+// Dashboard, Admissions, Students, Research Work, Timeline, Inventory and Payments are for looking only (the PhD Coordinator acts on them);
 // PhD banks and PhD logins are managed in PhD Settings.
 export default function PhdAdminPage() {
   const { tab = '' } = useParams();

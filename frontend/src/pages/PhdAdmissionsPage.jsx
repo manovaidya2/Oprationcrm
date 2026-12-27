@@ -54,7 +54,7 @@ export default function PhdAdmissionsPage({ embedded = false }) {
   const tiles = [
     { label: 'New to check',         caption: 'Submitted by the centres',            icon: Inbox,          tone: 'bg-teal-50 text-teal-700',     value: toCheck.length },
     { label: 'Waiting 2 days or more', caption: 'Check these first',                 icon: Clock,          tone: 'bg-amber-50 text-amber-700',   value: toCheck.filter(s => phdDaysSince(s.sentAt) >= 2).length },
-    { label: 'With PhD Work',        caption: 'New requests that ask for PhD Work',  icon: BookOpen,       tone: 'bg-indigo-50 text-indigo-700', value: toCheck.filter(s => s.phdWork?.selected).length },
+    { label: 'With Research Work',        caption: 'New requests that ask for Research Work',  icon: BookOpen,       tone: 'bg-indigo-50 text-indigo-700', value: toCheck.filter(s => s.phdWork?.selected).length },
     { label: 'Sent back to centre',  caption: 'Centre has to correct',               icon: Undo2,          tone: 'bg-orange-50 text-orange-700', value: sentBack.length },
   ];
 
@@ -84,7 +84,7 @@ export default function PhdAdmissionsPage({ embedded = false }) {
           title={filtering ? 'No results found' : tab === 'check' ? 'No new request to check' : 'Nothing is with a centre for correction'}
           about={filtering ? 'Change the search or the centre' : tab === 'check' ? 'A PhD admission shows here when a centre submits it' : 'A request you send back shows here until the centre sends it again'} />
       ) : (
-        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'PhD' }, { label: 'Admission fee', right: true }, { label: 'PhD Work' }, { label: tab === 'check' ? 'Came to you' : 'What to correct' }, { label: '' }]}>
+        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'PhD' }, { label: 'Admission fee', right: true }, { label: 'Research Work' }, { label: tab === 'check' ? 'Came to you' : 'What to correct' }, { label: '' }]}>
           {filtered.map(s => {
             const fees = s.fees || {};
             const days = phdDaysSince(s.sentAt);
@@ -101,10 +101,7 @@ export default function PhdAdmissionsPage({ embedded = false }) {
                 </td>
                 <td className="max-w-64 px-4 py-3">
                   {s.phdWork?.selected ? (
-                    <>
-                      <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700">{rupee(s.phdWork.fee)}</span>
-                      <div className="mt-1 line-clamp-2 text-xs text-slate-600" title={s.phdWorkText}>{s.phdWorkText}</div>
-                    </>
+                    <span className="whitespace-nowrap rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700">Applied · {rupee(s.phdWork.fee)}</span>
                   ) : <span className="text-xs text-slate-400">Not taken</span>}
                 </td>
                 <td className="max-w-72 px-4 py-3">

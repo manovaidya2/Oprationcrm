@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 // A PhD admission. PhD is its own flow with its own team (PhD Coordinator, PhD Accountant, PhD inventory), so it has its
 // own collection: nothing here is read by the regular admission pages, counts or reports.
 
-// One payment the centre entered (admission fee and PhD Work fee are paid into the same account of the scholar)
+// One payment the centre entered, for the admission fee or for the Research Work charge (purpose)
 const phdPaymentSchema = new mongoose.Schema({
   amount:        { type: Number, required: true, min: 1 },
   mode:          { type: String, enum: ['UPI', 'Bank Transfer'], default: 'UPI' },
@@ -18,6 +18,8 @@ const phdPaymentSchema = new mongoose.Schema({
   note:          { type: String, trim: true },
   paidAt:        { type: Date, default: Date.now },
   recordedBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  // what it pays: the admission fee, or the Research Work charge (kept apart: it is never counted in the admission fee)
+  purpose:       { type: String, enum: ['admission', 'work'], default: 'admission' },
   // checked by the PhD team
   status:        { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
   statusNote:    { type: String, trim: true },
@@ -140,18 +142,27 @@ const phdScholarSchema = new mongoose.Schema({
   changesRequested: { type: String, trim: true },   // what the centre has to correct
   submittedAt:      { type: Date },                 // the first time it was submitted
 
-  // Fees: the admission fee, and one fee for the whole PhD Work (if the centre asked for it)
+  // Fees: the admission fee, and one fee for the whole Research Work (if the centre asked for it)
   admissionFee: { type: Number, default: 0, min: 0 },
   phdWork: {
     selected:    { type: Boolean, default: false },
-    items:       { type: [String], default: [] },   // keys from utils/phdWork.js
-    otherName:   { type: String, trim: true, default: '' },
+    // from the time the centre ticked works in a list; not asked for or shown any more (see utils/phdWork.js)
+    items:       { type: [String], default: undefined },
+    otherName:   { type: String, trim: true },
     fee:         { type: Number, default: 0, min: 0 },
+    orcidId:     { type: String, trim: true, default: '' },   // optional: 0000-0002-1825-0097
+    // optional: one file (a PDF or a photo) the centre sends with the request
+    document:    { fileUrl: { type: String }, fileName: { type: String }, sizeKb: { type: Number }, uploadedAt: { type: Date } },
     appliedWith: { type: String, enum: ['admission', 'later', ''], default: '' },
     appliedAt:   { type: Date },
     appliedBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    // a PhD Work applied for after the admission waits for the PhD Coordinator
-    status:      { type: String, enum: ['Requested', 'Accepted', ''], default: '' },
+    // Where the request is (utils/phdWork.js phdWorkStage). '' / Requested: with the PhD Coordinator to check;
+    // Changes_Requested: sent back to the centre (sentBackReason says why); With_Accountant: sent on by the coordinator
+    // ('Accepted' is the old name of that, from when making the timeline took the request up).
+    status:      { type: String, enum: ['Requested', 'Changes_Requested', 'With_Accountant', 'Accepted', ''], default: '' },
+    sentBackReason: { type: String, trim: true, default: '' },
+    forwardedAt: { type: Date },
+    forwardedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   payments: [phdPaymentSchema],
 
@@ -194,7 +205,7 @@ const phdScholarSchema = new mongoose.Schema({
     updatedAt: { type: Date },
   },
 
-  // The PhD Work's own timeline, apart from the admission's: 2 phases, dates only
+  // The Research Work's own timeline, apart from the admission's: 2 phases, dates only
   workTimeline: {
     startDate: { type: Date },
     phaseDays: { type: Number },
