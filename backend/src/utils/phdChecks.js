@@ -1,6 +1,6 @@
 // Verification of the deliverables that are made in the CRM (the letters and the course work marksheet).
-// The PhD Coordinator sends a document to the PhD Accountant; the accountant corrects it if needed and verifies it; only a
-// verified document is given to the coordinator. A letter that changes after it was verified (a correction, a new
+// PhD Inventory sends a document to the PhD Accountant; the accountant corrects it if needed and verifies it; only a
+// verified document is given to PhD Inventory (and to the PhD Coordinator, who reads the scholar). A letter that changes after it was verified (a correction, a new
 // enrollment number, …) needs verification again: what was verified is remembered by a fingerprint of everything printed.
 // The marksheet keeps its own verification of the marks (entranceResult.courseMarks.verifiedAt), which a change of the marks
 // takes off; here it counts only when the accountant verified a request (a marksheet verified before that is sent and
@@ -85,7 +85,7 @@ function phdCheckMissing(key, result, scholar) {
   return missing;
 }
 
-// The PhD Coordinator's copy of a scholar: a document that is not verified is not in it
+// The copy of a scholar for PhD Inventory and the PhD Coordinator: a document that is not verified is not in it
 function hideUnverified(scholar) {
   const result = scholar?.entranceResult;
   if (!result?.checks) return scholar;
@@ -95,18 +95,19 @@ function hideUnverified(scholar) {
   return { ...scholar, entranceResult: shown };
 }
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
-function coordinatorBody(body) {
+function verifiedBody(body) {
   if (Array.isArray(body)) return body.map(x => (plain(x) ? hideUnverified(x) : x));
   if (!plain(body)) return body;
   const out = hideUnverified(body);
   for (const [k, v] of Object.entries(out)) if (Array.isArray(v) && v.some(x => plain(x) && x.entranceResult?.checks)) out[k] = v.map(x => (plain(x) ? hideUnverified(x) : x));
   return out;
 }
-// Express middleware for /api/phd: every answer to a PhD Coordinator goes out without the unverified documents
-function phdCoordinatorAnswers(req, res, next) {
+// Express middleware for /api/phd: every answer to these logins goes out without the unverified documents
+const VERIFIED_ONLY = ['PhdInventory', 'PhdCoordinator'];
+function phdVerifiedAnswers(req, res, next) {
   const json = res.json.bind(res);
-  res.json = body => json(req.user?.role === 'PhdCoordinator' ? coordinatorBody(body) : body);
+  res.json = body => json(VERIFIED_ONLY.includes(req.user?.role) ? verifiedBody(body) : body);
   next();
 }
 
-module.exports = { PHD_CHECKED, phdChecksView, phdCheckMissing, hideUnverified, phdCoordinatorAnswers };
+module.exports = { PHD_CHECKED, phdChecksView, phdCheckMissing, hideUnverified, phdVerifiedAnswers };

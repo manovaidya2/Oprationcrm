@@ -15,7 +15,7 @@ const FIELDS = [
   ['topic', 'Topic of research', 'text'], ['supervisorName', 'Name of supervisor (can stay empty)', 'text'], ['date', 'Letter date', 'date'],
 ];
 
-// The Synopsis Letter of one student. The PhD Coordinator (canAct) writes the topic of research here and sends the letter
+// The Synopsis Letter of one student. PhD Inventory (canAct) writes the topic of research here and sends the letter
 // for verification; he has the letter itself only after it is verified. The PhD Accountant (canEditLetter) reads what is
 // on it, corrects it and verifies it. The date is the session's date of the university's date sheet.
 export function PhdSynopsisLetterDialog({ student, canEditLetter, canAct, onClose, onChanged }) {

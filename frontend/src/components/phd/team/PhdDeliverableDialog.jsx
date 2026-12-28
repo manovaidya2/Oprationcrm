@@ -7,7 +7,7 @@ import { PhdGuideAllotmentDialog } from './PhdGuideAllotmentDialog';
 import { PhdSynopsisLetterDialog } from './PhdSynopsisLetterDialog';
 
 // The window of one document made in the CRM, by its deliverable key. Used in PhD Inventory and in the PhD Accountant's
-// Deliverable Verification. canAct: PhD Coordinator; canEditLetter: PhD Accountant.
+// Deliverable Verification. canAct: PhD Inventory; canEditLetter: PhD Accountant.
 export function PhdDeliverableDialog({ student, itemKey, canAct, canEditLetter, onClose, onChanged }) {
   if (itemKey === 'entrance_exam_letter') {
     return <PhdEntranceResultDialog student={student} canAct={canAct} canEditLetter={canEditLetter} onClose={onClose} onSaved={onChanged} />;

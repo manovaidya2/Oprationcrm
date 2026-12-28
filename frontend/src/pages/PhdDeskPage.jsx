@@ -3,8 +3,8 @@ import { useAuth } from '@/context/AuthContext';
 import { PhdEmpty, PhdPageHead } from '@/components/phd/team/PhdListParts';
 import { phdRoleLabel } from '@/lib/phd';
 
-// The first page of the PhD-team logins whose work is not decided yet (PhD Inventory, PhD Dispatch, Research Work
-// Coordinator, TF Panel). When a role gets its work, it gets pages of its own and leaves this one.
+// The first page of the PhD-team logins whose work is not decided yet (PhD Dispatch, Research Work Coordinator,
+// TF Panel). When a role gets its work, it gets pages of its own and leaves this one.
 export default function PhdDeskPage() {
   const { user } = useAuth();
   return (

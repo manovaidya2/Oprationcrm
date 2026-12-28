@@ -23,11 +23,12 @@ const pending = (s, list) => { const { done, total } = phdItemsCount(s[list]); r
 const left = (s, list) => (s[list] || []).filter(i => !i.done).map(i => i.name).join(', ');
 
 // PhD Inventory: for every PhD student the demands (what we take) and the deliverables (what we give). A row opens the
-// student's two lists (?student=id, so the student's own page can open them too). The PhD Coordinator keeps them; Admin looks.
+// student's two lists (?student=id, so the student's own page can open them too). The PhD Inventory login keeps them; Admin and the PhD
+// Accountant look.
 // embedded: shown as a tab of Admin's PhD page, which has the heading already.
 export default function PhdInventoryPage({ embedded = false }) {
   const { user } = useAuth();
-  const canAct = user?.role === 'PhdCoordinator';
+  const canAct = user?.role === 'PhdInventory';
   const [params, setParams] = useSearchParams();
   const openId = params.get('student');
   const [rows, setRows] = useState(null);   // null while the first load runs

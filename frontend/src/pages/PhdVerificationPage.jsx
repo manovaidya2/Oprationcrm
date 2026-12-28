@@ -7,7 +7,7 @@ import { phdCheckLines, phdCheckWaiting, phdDate } from '@/lib/phd';
 import { PhdDeliverableDialog } from '@/components/phd/team/PhdDeliverableDialog';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
-// The PhD Accountant's Deliverable Verification: every letter and marksheet the PhD Coordinator sent for verification.
+// The PhD Accountant's Deliverable Verification: every letter and marksheet PhD Inventory sent for verification.
 // A line opens the document: the accountant reads it, corrects it if needed and verifies it. Only then can the
 // coordinator open it. "To verify" has the oldest request first; a document changed after its verification comes back here.
 export default function PhdVerificationPage() {
@@ -45,7 +45,7 @@ export default function PhdVerificationPage() {
 
   return (
     <div className="space-y-5">
-      <PhdPageHead title="Deliverable Verification" about="Letters and marksheets the PhD Coordinator sent to you. Open one, correct it if needed, then verify it. The coordinator can open it only after that." />
+      <PhdPageHead title="Deliverable Verification" about="Letters and marksheets PhD Inventory sent to you. Open one, correct it if needed, then verify it. PhD Inventory can open it only after that." />
 
       <div className="flex flex-col gap-3">
         <PhdTabs label="Deliverable verification" value={tab} onChange={setTab}
@@ -56,7 +56,7 @@ export default function PhdVerificationPage() {
 
       {filtered.length === 0 ? (
         <PhdEmpty icon={BadgeCheck} title={filtering ? 'No results found' : todo ? 'Nothing is waiting for verification' : 'Nothing is verified yet'}
-          about={filtering ? 'Change the search or the centre' : todo ? 'A document shows here when the PhD Coordinator sends it to you' : 'A document shows here after you verify it'} />
+          about={filtering ? 'Change the search or the centre' : todo ? 'A document shows here when PhD Inventory sends it to you' : 'A document shows here after you verify it'} />
       ) : (
         <PhdTable minWidth="min-w-[820px]" heads={[{ label: 'Student and centre' }, { label: 'Document' }, { label: 'Sent for verification' }, { label: todo ? 'Status' : 'Verified' }, { label: '' }]}>
           {filtered.map(({ student: s, key, name, check }) => {

@@ -102,7 +102,7 @@ function PhdLogins() {
           </div>
           <p className="mt-1 text-xs text-slate-500">
             Logins of the PhD team. They are made only here and they open only the PhD pages: regular admissions are closed to them.
-            A PhD Coordinator checks the PhD admissions of every centre; a PhD Accountant checks the payments and approves them for the university.
+            A PhD Coordinator checks the PhD admissions of every centre; a PhD Accountant checks the payments and approves them for the university; PhD Inventory keeps the demands, deliverables and letters.
           </p>
         </CardHeader>
         <CardContent className="space-y-2">

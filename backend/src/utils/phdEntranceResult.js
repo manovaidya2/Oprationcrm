@@ -160,7 +160,7 @@ function guideAllotmentView(s, registration) {
 }
 
 // The Synopsis Letter (course work completion and approval of synopsis). The scholar is the registration letter's, the
-// department is the subject; the topic of research is written by the PhD Coordinator (researchTopic); the supervisor is the
+// department is the subject; the topic of research is written by PhD Inventory (researchTopic); the supervisor is the
 // guide allotment letter's (empty until it is written). The date is the session's "Synopsis" date of the university's date
 // sheet, not when it falls before the course work marksheet. The PhD Accountant can correct each of them ('' date: the
 // date sheet gives none, the accountant sets it). Still empty: phdCheckMissing.

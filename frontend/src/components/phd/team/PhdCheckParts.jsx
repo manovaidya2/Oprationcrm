@@ -13,7 +13,7 @@ export function PhdCheckChip({ check, className = '' }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${state.color} ${className}`}>{state.label}</span>;
 }
 
-// Under a document's details. canAct (PhD Coordinator): sends it for verification. canVerify (PhD Accountant): verifies it
+// Under a document's details. canAct (PhD Inventory): sends it for verification. canVerify (PhD Accountant): verifies it
 // (not the marksheet: that is verified in its own window). onChanged(fresh scholar)
 export function PhdCheckActions({ student, itemKey, canAct = false, canVerify = false, onChanged }) {
   const check = phdCheckOf(student, itemKey);
@@ -21,7 +21,7 @@ export function PhdCheckActions({ student, itemKey, canAct = false, canVerify = 
   if (!check) return null;
   const by = name => (name ? ` by ${name}` : '');
   const text = {
-    none: canAct ? 'Send it to the PhD Accountant. You can open it after it is verified.' : 'The PhD Coordinator has not sent it for verification.',
+    none: canAct ? 'Send it to the PhD Accountant. You can open it after it is verified.' : 'PhD Inventory has not sent it for verification yet.',
     requested: `Sent for verification${by(check.requestedByName)} on ${phdDate(check.requestedAt)}.${canAct ? ' You can open it after it is verified.' : ''}`,
     changed: `It was changed after it was verified on ${phdDate(check.verifiedAt)}. It needs verification again.`,
     verified: `Verified${by(check.verifiedByName)} on ${phdDate(check.verifiedAt)}.`,
@@ -44,7 +44,7 @@ export function PhdCheckActions({ student, itemKey, canAct = false, canVerify = 
         </Button>
       )}
       {canVerify && phdCheckWaiting(check) && (
-        <Button type="button" disabled={busy} onClick={() => run(() => phdTeamApi.verifyCheck(student._id, itemKey, check.hash), 'Verified. The PhD Coordinator can open it now.')} className="mt-3 h-11 w-full bg-emerald-700 text-white hover:bg-emerald-800">
+        <Button type="button" disabled={busy} onClick={() => run(() => phdTeamApi.verifyCheck(student._id, itemKey, check.hash), 'Verified. PhD Inventory can open it now.')} className="mt-3 h-11 w-full bg-emerald-700 text-white hover:bg-emerald-800">
           {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <BadgeCheck className="mr-1.5 h-4 w-4" />}Verify: everything is correct
         </Button>
       )}

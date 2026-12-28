@@ -170,7 +170,8 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   const sections = [
     ['payments', 'Fee and payments', waiting.length || ''],
     ['timeline', 'Timeline', ''],
-    ['inventory', 'Demands and deliverables', ''],
+    // kept in PhD Inventory: the PhD Accountant and Admin look at it here too, the PhD Coordinator does not
+    ...(accountant || !canAct ? [['inventory', 'Demands and deliverables', '']] : []),
     ['details', 'Details and documents', empty || ''],
     ['history', 'History', ''],
   ];
@@ -378,8 +379,8 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
             )}
             {section === 'timeline' && <PhdTimelineCard kind="admission" scholar={scholar} canMake={canMake} onMake={() => setFormKind('admission')} />}
             {section === 'inventory' && (
-              <PhdItemsOverview scholar={scholar} aside={(canMake || (accountant && sentOn)) && (
-                <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />{accountant ? 'Open PhD Inventory' : 'Add or tick in PhD Inventory'}</Button>
+              <PhdItemsOverview scholar={scholar} aside={accountant && sentOn && (
+                <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />Open PhD Inventory</Button>
               )} />
             )}
             {section === 'details' && (

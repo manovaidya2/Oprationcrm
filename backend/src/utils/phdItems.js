@@ -1,4 +1,4 @@
-// The fixed lists of PhD Inventory: these stand in every PhD student's inventory from the start, the PhD Coordinator only
+// The fixed lists of PhD Inventory: these stand in every PhD student's inventory from the start, PhD Inventory only
 // ticks them. phase (deliverables): the phase of the admission they belong to (only a heading: a tick is not tied to the
 // timeline's dates); the demands have no phases.
 // The key is what is saved with a tick, so a name can be corrected here later; never reuse or change a key.

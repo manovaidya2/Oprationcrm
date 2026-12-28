@@ -478,10 +478,10 @@ export const phdTeamApi = {
   editAdmissionOffer: (id, changes) => request(`/phd/scholars/${id}/admission-offer`, { method: 'PATCH', body: JSON.stringify(changes) }),
   editEntranceResult: (id, changes) => request(`/phd/scholars/${id}/entrance-result`, { method: 'PATCH', body: JSON.stringify(changes) }),
   saveEntranceResult: id => request(`/phd/scholars/${id}/entrance-result`, { method: 'PUT' }),
-  // a document made in the CRM (key: its deliverable): the coordinator sends it for verification, the accountant verifies it
+  // a document made in the CRM (key: its deliverable): PhD Inventory sends it for verification, the accountant verifies it
   requestCheck: (id, key) => request(`/phd/scholars/${id}/deliverables/${key}/request`, { method: 'POST' }),
   verifyCheck:  (id, key, hash) => request(`/phd/scholars/${id}/deliverables/${key}/verify`, { method: 'POST', body: JSON.stringify({ hash }) }),
-  saveResearchTopic: (id, topic) => request(`/phd/scholars/${id}/research-topic`, { method: 'PUT', body: JSON.stringify({ topic }) }),   // the PhD Coordinator: printed on the synopsis letter
+  saveResearchTopic: (id, topic) => request(`/phd/scholars/${id}/research-topic`, { method: 'PUT', body: JSON.stringify({ topic }) }),   // PhD Inventory: printed on the synopsis letter
   researchLetter: (id, key) => request(`/phd/scholars/${id}/research-letters/${key}`),
   editViva: (id, changes) => request('/phd/scholars/' + id + '/viva-letter', { method: 'PATCH', body: JSON.stringify(changes) }),
   editNotification: (id, changes) => request('/phd/scholars/' + id + '/notification-letter', { method: 'PATCH', body: JSON.stringify(changes) }),

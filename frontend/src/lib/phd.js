@@ -96,7 +96,7 @@ export const PHD_PHASE_STYLES = [
 // days between today and a date, by the calendar (negative when the date is past)
 export const phdDaysSince = d => (d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 0);
 
-// ── PhD Inventory: two lists of every student, ticked by the PhD Coordinator ──
+// ── PhD Inventory: two lists of every student, ticked by the PhD Inventory login ──
 export const PHD_LISTS = {
   demands:      { label: 'Demands',      about: 'What we take from the student', done: 'Received', notDone: 'Not received yet', tickHint: 'Tick each one when it is received from the student' },
   deliverables: { label: 'Deliverables', about: 'What we send to the student',   done: 'Sent',     notDone: 'Not sent yet',     tickHint: 'Tick each one when it is sent to the student' },
@@ -169,9 +169,9 @@ export const phdEmptyDetails = s => phdDetailGroups(s).reduce((n, g) => n + g.ro
 
 // PhD-team logins (made in Admin → PhD Settings)
 export const PHD_ROLES = [
-  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant, makes the timeline and keeps the PhD Inventory' },
+  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant and makes the timeline' },
   { value: 'PhdAccountant',  label: 'PhD Accountant',  about: 'Checks every PhD payment and the details, then approves for the university, holds, sends back or cancels' },
-  { value: 'PhdInventory',           label: 'PhD Inventory',             about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
+  { value: 'PhdInventory',           label: 'PhD Inventory',             about: 'Keeps the PhD Inventory: ticks the demands and deliverables of every student and sends the letters to the PhD Accountant for verification' },
   { value: 'PhdDispatch',            label: 'PhD Dispatch',              about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
   { value: 'PhdResearchCoordinator', label: 'Research Work Coordinator', about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
   { value: 'PhdTf',                  label: 'TF Panel',                  about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },

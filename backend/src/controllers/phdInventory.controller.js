@@ -1,7 +1,7 @@
-// PhD Inventory: two lists for every PhD student, kept by the PhD Coordinator.
+// PhD Inventory: two lists for every PhD student, kept by the PhD Inventory login.
 //  - demands:      what we take from the student (a tick = received)
 //  - deliverables: what we send to the student  (a tick = sent)
-// The fixed items (utils/phdItems.js) stand in every student's list from the start; the coordinator can add more for one student.
+// The fixed items (utils/phdItems.js) stand in every student's list from the start; more can be added for one student.
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
@@ -32,7 +32,7 @@ async function studentFor(req, fields) {
   const scholar = mongoose.isValidObjectId(req.params.id) ? await PhdScholar.findById(req.params.id).select(`name status ${fields}`).lean() : null;
   if (!scholar || scholar.status === 'Draft') throw fail(404, 'PhD scholar not found');
   if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) {
-    throw fail(400, scholar.status === 'Cancelled' ? 'This admission is cancelled' : 'Send the admission to the PhD Accountant first, then make its lists');
+    throw fail(400, scholar.status === 'Cancelled' ? 'This admission is cancelled' : 'The PhD Coordinator has not sent this admission on yet');
   }
   return scholar;
 }
@@ -135,7 +135,7 @@ async function courseRecord(req) {
 exports.verifyCourseMarks = asyncHandler(async (req, res) => {
   const { scholar, marks } = await courseRecord(req);
   if (+marks.savedAt !== Date.parse(req.body.savedAt)) throw fail(409, 'Marks changed. Refresh and review again');
-  // a request of the PhD Coordinator is answered by this verification (utils/phdChecks.js); without a request only the marks are verified
+  // a request of PhD Inventory is answered by this verification (utils/phdChecks.js); without a request only the marks are verified
   const sent = scholar.deliverableChecks?.course_work_marksheet || {};
   const answer = verifiedAt => (sent.requestedAt ? {
     'deliverableChecks.course_work_marksheet.verifiedAt': verifiedAt, 'deliverableChecks.course_work_marksheet.verifiedBy': req.user._id,
@@ -173,8 +173,8 @@ exports.verifiedCourseMarks = asyncHandler(async (req, res) => {
   const { scholar, marks } = await courseRecord(req);
   const sent = scholar.deliverableChecks?.course_work_marksheet;
   if (!marks.verifiedAt || !marks.verifiedBy) throw fail(409, 'Accountant verification required');
-  // the PhD Coordinator: only what was sent to the accountant and verified for that
-  if (req.user.role === 'PhdCoordinator' && !(sent?.requestedAt && sent?.verifiedAt)) throw fail(409, 'Accountant verification required');
+  // PhD Inventory: only what was sent to the accountant and verified for that
+  if (req.user.role === 'PhdInventory' && !(sent?.requestedAt && sent?.verifiedAt)) throw fail(409, 'Accountant verification required');
   const signature = await registrarSignature();
   res.set('Cache-Control', 'private, no-store').json({ marks, signature });
 });
@@ -221,7 +221,7 @@ exports.verifiedCourseCertificate = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store').json({ certificate: result.certificate, signature: await registrarSignature() });
 });
 
-const tellVerified = (doc, scholar) => notifyRole('PhdCoordinator', { message: `${doc.name} of PhD scholar ${scholar.name} is verified by the PhD Accountant. It can be opened in PhD Inventory.`, type: 'general' });
+const tellVerified = (doc, scholar) => notifyRole('PhdInventory', { message: `${doc.name} of PhD scholar ${scholar.name} is verified by the PhD Accountant. It can be opened in PhD Inventory.`, type: 'general' });
 async function checkFor(req) {
   const key = req.params.key;
   if (!Object.hasOwn(PHD_CHECKED, key)) throw fail(404, 'This deliverable has no document to verify');
@@ -233,7 +233,7 @@ async function checkFor(req) {
   return { doc: PHD_CHECKED[key], scholar, check: result.checks[key], at: `deliverableChecks.${key}.` };
 }
 
-// ── POST /api/phd/scholars/:id/deliverables/:key/request — the PhD Coordinator sends a document to the PhD Accountant ──
+// ── POST /api/phd/scholars/:id/deliverables/:key/request — PhD Inventory sends a document to the PhD Accountant ──
 exports.requestCheck = asyncHandler(async (req, res) => {
   const { doc, scholar, check, at } = await checkFor(req);
   if (check.state === 'none') {
@@ -253,7 +253,7 @@ exports.requestCheck = asyncHandler(async (req, res) => {
 exports.verifyCheck = asyncHandler(async (req, res) => {
   const { doc, scholar, check, at } = await checkFor(req);
   if (!doc.printed) throw fail(400, 'Open the marksheet and verify it there');
-  if (check.state === 'none') throw fail(400, 'The PhD Coordinator has not sent it for verification');
+  if (check.state === 'none') throw fail(400, 'PhD Inventory has not sent it for verification');
   if (req.body.hash !== check.hash) throw fail(409, 'The letter changed. Read it again, then verify.');
   if (check.state !== 'verified') {
     const saved = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES } },
@@ -312,7 +312,7 @@ exports.editGuideAllotment = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-// ── PUT /api/phd/scholars/:id/research-topic { topic } — the PhD Coordinator writes the topic of research ──
+// ── PUT /api/phd/scholars/:id/research-topic { topic } — PhD Inventory writes the topic of research ──
 // It is printed on the Synopsis Letter: a change after that letter was verified needs its verification again.
 exports.saveResearchTopic = asyncHandler(async (req, res) => {
   const scholar = await studentFor(req, 'researchTopic');

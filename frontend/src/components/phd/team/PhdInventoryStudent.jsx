@@ -14,9 +14,9 @@ import { PhdDeliverableDialog } from './PhdDeliverableDialog';
 const LIST_ICONS = { demands: Inbox, deliverables: PackageCheck };
 const DOC_BUTTON = { entrance_exam_letter: 'Result letter', admission_offer_letter: 'Offer letter', registration_letter: 'Registration letter', course_work_marksheet: 'Course marksheet', course_work_certificate: 'Certificate', guide_allotment_letter: 'Guide letter', synopsis_letter: 'Synopsis letter', rdc_letter: 'RDC letter', pre_thesis_letter: 'Pre-thesis certificate', thesis_letter: 'Thesis certificate', viva_voce_letter: 'Viva-Voce letter', notification: 'Notification letter' };
 
-// One student's inventory: two tabs, Demands (what we take) and Deliverables (what we give). The coordinator adds the lines
+// One student's inventory: two tabs, Demands (what we take) and Deliverables (what we give). PhD Inventory adds the lines
 // and ticks them; canAct false (Admin, PhD Accountant): to look at.
-// A document made in the CRM (the letters, the marksheet) has its step beside its line: the coordinator sends it to the
+// A document made in the CRM (the letters, the marksheet) has its step beside its line: PhD Inventory sends it to the
 // PhD Accountant for verification and can open it after it is verified; the accountant (canEditLetter) opens it any time.
 // suggestions: { demands: [names], deliverables: [names] } used for other students, to add with one click
 export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAct, onBack, onChanged }) {
@@ -62,7 +62,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
       if (key !== 'entrance_exam_letter') return note('Generate the entrance result first');
       return canAct ? <span className="mr-4 shrink-0">{open('Entrance result')}</span> : null;
     }
-    if (canAct && key === 'synopsis_letter' && check.state !== 'verified') {   // the coordinator writes the topic of research in its window, then sends it from there
+    if (canAct && key === 'synopsis_letter' && check.state !== 'verified') {   // PhD Inventory writes the topic of research in its window, then sends it from there
       return (
         <span className="mr-4 flex shrink-0 flex-col items-end gap-1.5 py-2">
           {check.state !== 'none' && <PhdCheckChip check={check} />}
@@ -70,7 +70,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
         </span>
       );
     }
-    if (canAct) {   // the coordinator: send it, wait, then open it
+    if (canAct) {   // PhD Inventory: send it, wait, then open it
       return (
         <span className="mr-4 flex shrink-0 flex-col items-end gap-1.5 py-2">
           {check.state !== 'none' && <PhdCheckChip check={check} />}

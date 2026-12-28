@@ -35,7 +35,7 @@ const PAGE_CODE = {
   '/phd-accounts': () => Promise.all([import('@/pages/PhdAccountsPage'), import('@/components/phd/PhdTeamScholar')]),
   '/phd-payments': () => import('@/pages/PhdAccountantPaymentsPage'),
   '/phd-research-accounts': () => Promise.all([import('@/pages/PhdAccountantWorkPage'), import('@/components/phd/PhdTeamScholar')]),
-  ...Object.fromEntries(['inventory', 'dispatch', 'research-work', 'tf'].map(desk => ['/phd-desk/' + desk, () => import('@/pages/PhdDeskPage')])),
+  ...Object.fromEntries(['dispatch', 'research-work', 'tf'].map(desk => ['/phd-desk/' + desk, () => import('@/pages/PhdDeskPage')])),
   '/university-phd': () => import('@/pages/PhdUniversityPage'),
   '/counselor': () => import('@/pages/CounselorPage'),
   '/center': () => import('@/pages/CenterPortalPage'),

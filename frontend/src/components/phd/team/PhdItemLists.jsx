@@ -18,7 +18,7 @@ export function PhdItemsProgress({ list, items, className = '' }) {
 }
 
 // A list with its ticks. Items that belong to a phase stand under their heading ("In Phase 1"), the ones added for this
-// student only come after them. canEdit: the coordinator ticks, and removes what was added; else only shown.
+// student only come after them. canEdit: PhD Inventory ticks, and removes what was added; else only shown.
 // busy: the _id being saved; extra(item): what stands beside an item, such as the button of its letter
 export function PhdItemRows({ items = [], ...rest }) {
   const phases = [...new Set(items.map(i => i.phase).filter(Boolean))].sort((a, b) => a - b);

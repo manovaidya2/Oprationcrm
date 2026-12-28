@@ -12,7 +12,7 @@ import { openEntranceResultLetter } from '@/lib/phdLetters';
 export function PhdEntranceResultDialog({ student, canAct, canEditLetter, onClose, onSaved }) {
   const saved = student.entranceResult;
   const [busy, setBusy] = useState(false);
-  const letter = saved?.letter;   // the PhD Coordinator gets it only after the PhD Accountant verified it
+  const letter = saved?.letter;   // PhD Inventory gets it only after the PhD Accountant verified it
 
   const [edit, setEdit] = useState(null);
 

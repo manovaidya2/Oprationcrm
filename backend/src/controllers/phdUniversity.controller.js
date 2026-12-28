@@ -69,6 +69,6 @@ exports.enroll = asyncHandler(async (req, res) => {
   const message = first ? `PhD scholar ${scholar.name} is enrolled. Enrollment number: ${number}` : `The enrollment number of PhD scholar ${scholar.name} is corrected: ${number} (it was ${before})`;
   const centre = await User.find({ role: 'Center', centerId: scholar.center, isActive: true }).select('_id').lean();
   if (centre.length) await notify(centre.map(u => u._id), { message: centreText(message), type: 'general', role: 'Center' });
-  await notifyRole(['PhdCoordinator', 'PhdAccountant'], { message: `${message}, given by the university.`, type: 'general' });
+  await notifyRole(['PhdCoordinator', 'PhdAccountant', 'PhdInventory'], { message: `${message}, given by the university.`, type: 'general' });
   res.json(universityView(await load(req, scholar._id)));
 });

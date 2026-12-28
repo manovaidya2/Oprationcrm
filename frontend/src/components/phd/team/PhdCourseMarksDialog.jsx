@@ -32,7 +32,7 @@ export function PhdCourseMarksDialog({ student, canEdit, onSaved, onClose }) {
   const [busy, setBusy] = useState(false);
   const data = edit || saved;
   const { rows, cgpa, ref } = courseSummary(data);
-  // the coordinator's request waits for the accountant: verified marks are verified again for it
+  // PhD Inventory's request waits for the accountant: verified marks are verified again for it
   const check = phdCheckOf(student, 'course_work_marksheet');
   const toVerify = canEdit && (!saved.verifiedAt || phdCheckWaiting(check));
 

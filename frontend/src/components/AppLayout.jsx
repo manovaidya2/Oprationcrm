@@ -139,7 +139,6 @@ const NAV_CONFIG = {
     { to: '/phd-students',   label: 'PhD Students',   icon: GraduationCap },
     { to: '/phd-research-work', label: 'Research Work', icon: ClipboardCheck },
     { to: '/phd-timeline',   label: 'PhD Timeline',   icon: CalendarClock },
-    { to: '/phd-inventory',  label: 'PhD Inventory',  icon: ListChecks },
   ],
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
   PhdAccountant: [
@@ -150,8 +149,9 @@ const NAV_CONFIG = {
     { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
     { to: '/phd-verification', label: 'Verification', icon: BadgeCheck },
   ],
+  // PhD Inventory (made in Admin → PhD Settings): the demands, deliverables and letters of every PhD student
+  PhdInventory: [{ to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks }],
   // PhD-team logins whose work is not decided yet: their own panel only
-  PhdInventory: [{ to: '/phd-desk/inventory', label: 'PhD Inventory', icon: Archive }],
   PhdDispatch: [{ to: '/phd-desk/dispatch', label: 'PhD Dispatch', icon: Truck }],
   PhdResearchCoordinator: [{ to: '/phd-desk/research-work', label: 'Research Work', icon: ClipboardCheck }],
   PhdTf: [{ to: '/phd-desk/tf', label: 'TF Panel', icon: FileText }],

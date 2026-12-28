@@ -77,7 +77,7 @@ const ROLE_HOME = {
   Monitoring: '/monitoring/inventory',
   PhdCoordinator: '/phd-admissions',
   PhdAccountant: '/phd-accounts',
-  PhdInventory: '/phd-desk/inventory',
+  PhdInventory: '/phd-inventory',
   PhdDispatch: '/phd-desk/dispatch',
   PhdResearchCoordinator: '/phd-desk/research-work',
   PhdTf: '/phd-desk/tf',
@@ -95,11 +95,12 @@ const ROLE_ALLOWED = {
   Monitoring: ['/monitoring', '/chat'],
   // a PhD-team login: the PhD admissions of every centre, nothing of the regular admissions
   // '/phd-work' is the page's old address: it only leads on to '/phd-research-work'
-  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-research-work', '/phd-work', '/phd-timeline', '/phd-inventory'],
+  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-research-work', '/phd-work', '/phd-timeline'],
   // the PhD Accountant: what the coordinator sent on, and every PhD payment
   PhdAccountant: ['/phd-accounts', '/phd-students', '/phd-research-accounts', '/phd-payments', '/phd-inventory', '/phd-verification'],
+  // PhD Inventory: the demands, deliverables and letters of every PhD student
+  PhdInventory: ['/phd-inventory'],
   // PhD-team logins whose work is not decided yet: only their own panel
-  PhdInventory: ['/phd-desk/inventory'],
   PhdDispatch: ['/phd-desk/dispatch'],
   PhdResearchCoordinator: ['/phd-desk/research-work'],
   PhdTf: ['/phd-desk/tf'],
@@ -191,7 +192,7 @@ export default function App() {
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
           <Route path="phd-research-accounts" element={<W><PhdAccountantWorkPage /></W>} />
           <Route path="phd-verification"    element={<W><PhdVerificationPage /></W>} />
-          {/* the panels of PhD Inventory, PhD Dispatch, Research Work Coordinator and TF Panel */}
+          {/* the panels of PhD Dispatch, Research Work Coordinator and TF Panel */}
           <Route path="phd-desk/*"          element={<W><PhdDeskPage /></W>} />
           <Route path="university-phd"      element={<W><PhdUniversityPage /></W>} />
           <Route path="phd-payments"        element={<W><PhdAccountantPaymentsPage /></W>} />

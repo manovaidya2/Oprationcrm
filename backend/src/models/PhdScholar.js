@@ -27,7 +27,7 @@ const phdPaymentSchema = new mongoose.Schema({
   verifiedAt:    { type: Date },
 }, { timestamps: true });
 
-// One line of the student's inventory (demands, deliverables), ticked by the PhD Coordinator
+// One line of the student's inventory (demands, deliverables), ticked by PhD Inventory
 const phdItemSchema = new mongoose.Schema({
   key:     { type: String },   // one of the fixed items (utils/phdItems.js), saved when it is first ticked; empty = added for this student only
   name:    { type: String, required: true, trim: true },
@@ -48,7 +48,7 @@ const courseMarksFields = {
   savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 };
 
-// one document's verification (utils/phdChecks.js): sent by the PhD Coordinator, verified by the PhD Accountant
+// one document's verification (utils/phdChecks.js): sent by PhD Inventory, verified by the PhD Accountant
 const checkFields = {
   requestedAt: Date, requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, requestedByName: String,
   verifiedAt: Date, verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, verifiedByName: String,
@@ -112,7 +112,7 @@ const phdScholarSchema = new mongoose.Schema({
   session:        { type: String, trim: true },
   studyMode:      { type: String, enum: ['Full-time', 'Part-time', ''], default: '' },
   // filled later by the PhD team
-  researchTopic:    { type: String, trim: true },   // the topic of research, written by the PhD Coordinator: printed on the Synopsis Letter
+  researchTopic:    { type: String, trim: true },   // the topic of research, written by PhD Inventory: printed on the Synopsis Letter
   guideName:        { type: String, trim: true },
   enrollmentNumber: { type: String, trim: true },   // given by the university (phdUniversity.controller.js)
   enrollment: {
@@ -227,7 +227,7 @@ const phdScholarSchema = new mongoose.Schema({
   // the documents made in the CRM, by their deliverable key: who sent each for verification and who verified it
   deliverableChecks: { entrance_exam_letter: checkFields, admission_offer_letter: checkFields, registration_letter: checkFields, course_work_marksheet: checkFields, course_work_certificate: checkFields, guide_allotment_letter: checkFields, synopsis_letter: checkFields, rdc_letter: checkFields, pre_thesis_letter: checkFields, thesis_letter: checkFields, viva_voce_letter: checkFields, notification: checkFields },
 
-  // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
+  // The entrance exam result, written by PhD Inventory from the university's result; its letter: utils/phdEntranceResult.js
   entranceResult: {
     courseMarks: {
       ...courseMarksFields,

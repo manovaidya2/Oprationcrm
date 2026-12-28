@@ -16,7 +16,7 @@ const FIELDS = [
 // The Ph.D. Guide / Supervisor Allotment Letter of one student: what is on it, the button that opens it, and its
 // verification. The date is the session's date of the university's date sheet; the supervisor's name is empty for now, the
 // designation is Assistant Professor and the department is the scholar's faculty. canEditLetter (PhD Accountant): corrects
-// it and verifies it. The PhD Coordinator (canAct) has the letter only after it is verified.
+// it and verifies it. PhD Inventory (canAct) has the letter only after it is verified.
 export function PhdGuideAllotmentDialog({ student, canEditLetter, canAct, onClose, onChanged }) {
   const [edit, setEdit] = useState(null);
   const [saving, setSaving] = useState(false);
