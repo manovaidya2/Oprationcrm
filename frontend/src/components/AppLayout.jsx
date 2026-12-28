@@ -12,6 +12,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { isPhdRole, phdRoleLabel } from '@/lib/phd';
 import { notifApi, navApi, phdApi } from '@/lib/api';
 import { NAV_COUNTS_EVENT } from '@/lib/navCounts';
 import { connectRealtime, disconnectRealtime, onRealtime } from '@/lib/realtime';
@@ -143,11 +144,17 @@ const NAV_CONFIG = {
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
   PhdAccountant: [
     { to: '/phd-accounts', label: 'PhD Accounts', icon: Wallet },
+    { to: '/phd-students', label: 'PhD Students', icon: GraduationCap },
     { to: '/phd-research-accounts', label: 'Research Work', icon: ClipboardCheck },   // the requests the coordinator sent on
     { to: '/phd-payments', label: 'PhD Payments', icon: IndianRupee },
     { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
     { to: '/phd-verification', label: 'Verification', icon: BadgeCheck },
   ],
+  // PhD-team logins whose work is not decided yet: their own panel only
+  PhdInventory: [{ to: '/phd-desk/inventory', label: 'PhD Inventory', icon: Archive }],
+  PhdDispatch: [{ to: '/phd-desk/dispatch', label: 'PhD Dispatch', icon: Truck }],
+  PhdResearchCoordinator: [{ to: '/phd-desk/research-work', label: 'Research Work', icon: ClipboardCheck }],
+  PhdTf: [{ to: '/phd-desk/tf', label: 'TF Panel', icon: FileText }],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },
     { to: '/students',   label: 'Students',   icon: GraduationCap },
@@ -169,6 +176,10 @@ const ROLE_COLORS = {
   Monitoring: 'bg-rose-500',
   PhdCoordinator: 'bg-teal-600',
   PhdAccountant: 'bg-teal-600',
+  PhdInventory: 'bg-teal-600',
+  PhdDispatch: 'bg-teal-600',
+  PhdResearchCoordinator: 'bg-teal-600',
+  PhdTf: 'bg-teal-600',
 };
 
 // Readable role names for the sidebar header
@@ -176,8 +187,6 @@ const ROLE_LABELS = {
   ViewerCounselor: 'Viewer Counselor',
   Payment: 'Payment Adjust',
   AdmissionMarker: 'Admission Marker',
-  PhdCoordinator: 'PhD Coordinator',
-  PhdAccountant: 'PhD Accountant',
 };
 
 // A new notification pops up for 5 seconds only — also while the mouse is over it or the tab was in the background
@@ -228,7 +237,7 @@ export function AppLayout() {
 
   const baseNavItems = NAV_CONFIG[user?.role] || [];
   // every role gets Team Chat except centres (they have Help), universities and the PhD team (no chat)
-  const navItems = user?.role && !['Center', 'University', 'PhdCoordinator', 'PhdAccountant'].includes(user.role) && !baseNavItems.some(item => item.to === '/chat')
+  const navItems = user?.role && !['Center', 'University'].includes(user.role) && !isPhdRole(user.role) && !baseNavItems.some(item => item.to === '/chat')
     ? [...baseNavItems, { to: '/chat', label: 'Team Chat', icon: MessageSquare }]
     : baseNavItems;
   // what is open on each work page (badge next to its name): refreshed every 30 s, on a page change and after actions
@@ -247,8 +256,8 @@ export function AppLayout() {
     // the PhD pages have their own counts; a centre and a university have both kinds of pages
     const role = user?.role;
     const asks = [
-      ['PhdCoordinator', 'PhdAccountant'].includes(role) ? null : navApi.counts,
-      ['PhdCoordinator', 'PhdAccountant', 'Center', 'University'].includes(role) ? phdApi.navCounts : null,
+      isPhdRole(role) ? null : navApi.counts,
+      isPhdRole(role) || ['Center', 'University'].includes(role) ? phdApi.navCounts : null,
     ].filter(Boolean);
     // a part that fails keeps its last counts (null), the other part still updates
     const load = () => Promise.all(asks.map(ask => ask().catch(() => null)))
@@ -307,7 +316,7 @@ export function AppLayout() {
                 ? typeof user.universityId === 'object'
                   ? user.universityId.name
                   : user.role
-                : ROLE_LABELS[user?.role] || user?.role}
+                : ROLE_LABELS[user?.role] || phdRoleLabel(user?.role)}
             </div>
           </div>
           <button className="ml-auto lg:hidden" onClick={() => setOpen(false)}><X className="h-4 w-4" /></button>

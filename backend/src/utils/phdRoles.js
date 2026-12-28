@@ -3,7 +3,12 @@
 //  - PhdCoordinator: checks the PhD admissions of every centre, sends them on, makes the timelines and keeps the PhD Inventory
 //  - PhdAccountant:  checks what the coordinator sent on (details and every payment), then approves it for the
 //                    university, holds it, sends it back or cancels it
-const PHD_ROLES = ['PhdCoordinator', 'PhdAccountant'];
-const PHD_ROLE_LABELS = { PhdCoordinator: 'PhD Coordinator', PhdAccountant: 'PhD Accountant' };
+//  - PhdInventory, PhdDispatch, PhdResearchCoordinator, PhdTf: have their login and an empty panel; no PhD data is open
+//    to them until their work is decided (then: requireRole in routes/index.js, phdNav.controller.js for their counts)
+const PHD_ROLE_LABELS = {
+  PhdCoordinator: 'PhD Coordinator', PhdAccountant: 'PhD Accountant',
+  PhdInventory: 'PhD Inventory', PhdDispatch: 'PhD Dispatch', PhdResearchCoordinator: 'Research Work Coordinator', PhdTf: 'TF Panel',
+};
+const PHD_ROLES = Object.keys(PHD_ROLE_LABELS);
 
 module.exports = { PHD_ROLES, PHD_ROLE_LABELS };

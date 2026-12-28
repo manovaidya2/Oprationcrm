@@ -10,6 +10,10 @@ const ROLE_HOME = {
   Monitoring: '/monitoring/inventory',
   PhdCoordinator: '/phd-admissions',
   PhdAccountant: '/phd-accounts',
+  PhdInventory: '/phd-desk/inventory',
+  PhdDispatch: '/phd-desk/dispatch',
+  PhdResearchCoordinator: '/phd-desk/research-work',
+  PhdTf: '/phd-desk/tf',
 };
 
 const DEMO_ACCOUNTS = [

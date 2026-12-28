@@ -41,6 +41,7 @@ const PhdAccountantWorkPage     = lazy(() => import('@/pages/PhdAccountantWorkPa
 const PhdVerificationPage       = lazy(() => import('@/pages/PhdVerificationPage'));
 const PhdAccountantPaymentsPage = lazy(() => import('@/pages/PhdAccountantPaymentsPage'));
 const PhdUniversityPage = lazy(() => import('@/pages/PhdUniversityPage'));
+const PhdDeskPage = lazy(() => import('@/pages/PhdDeskPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
 const ChatPage             = lazy(() => import('@/pages/ChatPage'));
@@ -76,6 +77,10 @@ const ROLE_HOME = {
   Monitoring: '/monitoring/inventory',
   PhdCoordinator: '/phd-admissions',
   PhdAccountant: '/phd-accounts',
+  PhdInventory: '/phd-desk/inventory',
+  PhdDispatch: '/phd-desk/dispatch',
+  PhdResearchCoordinator: '/phd-desk/research-work',
+  PhdTf: '/phd-desk/tf',
 };
 
 // Routes each role can access
@@ -92,7 +97,12 @@ const ROLE_ALLOWED = {
   // '/phd-work' is the page's old address: it only leads on to '/phd-research-work'
   PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-research-work', '/phd-work', '/phd-timeline', '/phd-inventory'],
   // the PhD Accountant: what the coordinator sent on, and every PhD payment
-  PhdAccountant: ['/phd-accounts', '/phd-research-accounts', '/phd-payments', '/phd-inventory', '/phd-verification'],
+  PhdAccountant: ['/phd-accounts', '/phd-students', '/phd-research-accounts', '/phd-payments', '/phd-inventory', '/phd-verification'],
+  // PhD-team logins whose work is not decided yet: only their own panel
+  PhdInventory: ['/phd-desk/inventory'],
+  PhdDispatch: ['/phd-desk/dispatch'],
+  PhdResearchCoordinator: ['/phd-desk/research-work'],
+  PhdTf: ['/phd-desk/tf'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
   AdmissionMarker: ['/admissions', '/center', '/students', '/students/', '/centers', '/chat'],
   Counselor:  ['/admission-timeline', '/counselor', '/request-marksheets', '/payment-queries', '/center', '/students', '/centers', '/dashboard', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
@@ -181,6 +191,8 @@ export default function App() {
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
           <Route path="phd-research-accounts" element={<W><PhdAccountantWorkPage /></W>} />
           <Route path="phd-verification"    element={<W><PhdVerificationPage /></W>} />
+          {/* the panels of PhD Inventory, PhD Dispatch, Research Work Coordinator and TF Panel */}
+          <Route path="phd-desk/*"          element={<W><PhdDeskPage /></W>} />
           <Route path="university-phd"      element={<W><PhdUniversityPage /></W>} />
           <Route path="phd-payments"        element={<W><PhdAccountantPaymentsPage /></W>} />
           <Route path="chat"                element={<W><ChatPage /></W>} />

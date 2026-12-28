@@ -171,7 +171,12 @@ export const phdEmptyDetails = s => phdDetailGroups(s).reduce((n, g) => n + g.ro
 export const PHD_ROLES = [
   { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant, makes the timeline and keeps the PhD Inventory' },
   { value: 'PhdAccountant',  label: 'PhD Accountant',  about: 'Checks every PhD payment and the details, then approves for the university, holds, sends back or cancels' },
+  { value: 'PhdInventory',           label: 'PhD Inventory',             about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
+  { value: 'PhdDispatch',            label: 'PhD Dispatch',              about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
+  { value: 'PhdResearchCoordinator', label: 'Research Work Coordinator', about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
+  { value: 'PhdTf',                  label: 'TF Panel',                  about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
 ];
+export const isPhdRole = role => PHD_ROLES.some(r => r.value === role);
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;
 
 // the scholar's documents go up as ONE PDF holding all of them (as in the regular admission form)
