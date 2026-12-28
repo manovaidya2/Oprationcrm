@@ -3,6 +3,7 @@
 // A separate flow from the regular admissions: its own collection (PhdScholar) and its own routes (/api/phd/…).
 const asyncHandler = require('express-async-handler');
 const fs = require('fs');
+const { phdSchedule } = require('../utils/phdSessions');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
 const Center = require('../models/Center');
@@ -212,7 +213,10 @@ async function addPaymentTo(scholar, p, file, user, purpose = 'admission') {
 
 // everything the form carries; `strict` when it is being submitted
 async function fillFromForm(scholar, d, files, user, strict) {
+  const schedule = phdSchedule(d.session);
+  if (d.session && d.session !== scholar.session && !schedule) throw fail(400, 'Select a listed PhD session');
   applyDetails(scholar, d);
+  if (schedule) scholar.session = schedule.session;
   await applyUniversity(scholar, d);
   applyPhdWorkOfForm(scholar, d, files, user, strict);
   applyDocuments(scholar, d, files);
@@ -239,6 +243,7 @@ const hasWorkPayment = scholar => (scholar.payments || []).some(p => p.purpose =
 // It goes to the PhD Coordinator only when both forms are complete, the fee is entered and the documents PDF is uploaded
 // (and, when Research Work is applied for, its payment is entered).
 function markSubmitted(scholar, user) {
+  if (!phdSchedule(scholar.session)) throw fail(400, 'Select a listed PhD session');
   const problem = phdFormsProblem(scholar);
   if (problem) throw fail(400, problem);
   cleanPhdWork(scholar.phdWork, { strict: true });

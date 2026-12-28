@@ -112,7 +112,7 @@ const phdScholarSchema = new mongoose.Schema({
   session:        { type: String, trim: true },
   studyMode:      { type: String, enum: ['Full-time', 'Part-time', ''], default: '' },
   // filled later by the PhD team
-  researchTopic:    { type: String, trim: true },
+  researchTopic:    { type: String, trim: true },   // the topic of research, written by the PhD Coordinator: printed on the Synopsis Letter
   guideName:        { type: String, trim: true },
   enrollmentNumber: { type: String, trim: true },   // given by the university (phdUniversity.controller.js)
   enrollment: {
@@ -225,7 +225,7 @@ const phdScholarSchema = new mongoose.Schema({
   demands:      [phdItemSchema],
   deliverables: [phdItemSchema],
   // the documents made in the CRM, by their deliverable key: who sent each for verification and who verified it
-  deliverableChecks: { entrance_exam_letter: checkFields, admission_offer_letter: checkFields, registration_letter: checkFields, course_work_marksheet: checkFields, course_work_certificate: checkFields },
+  deliverableChecks: { entrance_exam_letter: checkFields, admission_offer_letter: checkFields, registration_letter: checkFields, course_work_marksheet: checkFields, course_work_certificate: checkFields, guide_allotment_letter: checkFields, synopsis_letter: checkFields, rdc_letter: checkFields, pre_thesis_letter: checkFields, thesis_letter: checkFields, viva_voce_letter: checkFields, notification: checkFields },
 
   // The entrance exam result, written by the PhD Coordinator from the university's result; its letter: utils/phdEntranceResult.js
   entranceResult: {
@@ -238,6 +238,39 @@ const phdScholarSchema = new mongoose.Schema({
     // the Course Work Completion Certificate: what the PhD Accountant corrected on it (the rest comes from the marksheet and the registration letter)
     certificateEdits: {
       date: String, name: String, scholarName: String, faculty: String, subject: String, session: String, registrationDate: String,
+      savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    // the Ph.D. Guide / Supervisor Allotment Letter: what the PhD Accountant corrected on it (date: YYYY-MM-DD; without
+    // one the session's date of the university's date sheet is used). The supervisor's name is empty until it is written.
+    guideAllotment: {
+      supervisorName: String, designation: String, department: String,
+      date: String, name: String, faculty: String,
+      savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    // the Synopsis Letter: what the PhD Accountant corrected on it (date: YYYY-MM-DD; without one the session's date of
+    // the university's date sheet is used). The topic itself is researchTopic of the scholar.
+    vivaEdits: {
+      date: String, name: String, fatherName: String, topic: String, subject: String, faculty: String,
+      supervisorName: String, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    notificationEdits: {
+      date: String, awardDate: String, name: String, subject: String, topic: String,
+      savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    thesisEdits: {
+      date: String, name: String, fatherName: String, topic: String, subject: String,
+      savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    preThesisEdits: {
+      date: String, name: String, fatherName: String, topic: String,
+      savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    rdcEdits: {
+      date: String, meeting: String, name: String, fatherName: String, faculty: String, subject: String,
+      topic: String, supervisorName: String, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+    synopsisEdits: {
+      date: String, name: String, department: String, supervisorName: String,
       savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
     registrationEdits: {
@@ -254,6 +287,8 @@ const phdScholarSchema = new mongoose.Schema({
     number:  { type: Number },   // of the letter, given once
     marks:   { type: Number, min: 0, max: 100 },
     date:    { type: Date },
+    dateOverride: Boolean,
+    scheduleVersion: Number,
     savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     savedAt: { type: Date },
   },

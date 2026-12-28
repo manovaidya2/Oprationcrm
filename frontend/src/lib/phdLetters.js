@@ -1,5 +1,6 @@
 // The PhD letters as printable A4 pages in a new window (Print / Save as PDF). What stands on them comes ready from the
 // server (backend utils/phdEntranceResult.js); the letterhead's pictures are in public/phd-letter/.
+import { phdTeamApi } from './api';
 import { toast } from 'sonner';
 import { courseSummary } from './phdCourseMarks';
 
@@ -54,6 +55,23 @@ const STYLE = `
   .cert li { position: relative; } .cert li::before { content: '•'; position: absolute; left: -6.35mm; font-weight: 400; }
   .cert .totals { grid-template-columns: 105.7mm auto; margin-top: 4.96mm; } .cert .totals + p { margin-top: 5.24mm; } .cert p:last-child { margin-top: 5.05mm; }
   .cert + .registrar { top: 240mm; right: 14mm; bottom: auto; display: flex; flex-direction: column; justify-content: flex-end; }
+  .guide { position: absolute; left: 25.4mm; right: 25.4mm; top: 53.85mm; font-size: 10.8pt; line-height: 4.675mm; }
+  .guide h1 { margin-top: .85mm; font-size: 13.65pt; line-height: 4.675mm; white-space: nowrap; text-underline-offset: .76mm; text-decoration-thickness: .26mm; }
+  .guide .line { display: grid; grid-template-columns: 93.9mm auto; justify-content: start; margin-top: 5.25mm; padding: 0; white-space: nowrap; }
+  .guide p { margin: 5.08mm 0 0; } .guide .to { font-weight: 700; } .guide .line + p { margin-top: 5.2mm; } .guide .subject { margin-top: 9.755mm; }
+  .guide .fixed { white-space: nowrap; }
+  .guide ul { margin: 5.08mm 0 0; padding-left: 12.7mm; font-weight: 700; list-style: none; }
+  .guide li { position: relative; } .guide li::before { content: '•'; position: absolute; left: -6.35mm; font-weight: 400; }
+  .guide .director { margin-top: 14.95mm; font-weight: 700; }
+  .synopsis { position: absolute; left: 17.5mm; right: 31.7mm; top: 71.17mm; font: 10.7pt/5.8mm Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-kerning: none; }
+  .synopsis h1 { margin-top: 1.09mm; font-size: 13.45pt; line-height: 5.8mm; white-space: nowrap; word-spacing: .4mm; text-underline-offset: .5mm; text-decoration-thickness: .2mm; }
+  .synopsis .line { display: grid; grid-template-columns: 98.1mm auto; justify-content: start; margin-top: 7.91mm; padding: 0; white-space: nowrap; font: 700 10.8pt/5.8mm Cambria, Caladea, Georgia, serif; }
+  .synopsis p { margin: 3.59mm 0 0; } .synopsis .to { margin-top: 8.6mm; }
+  .synopsis .topic { margin-top: 13mm; font: 700 11.8pt/5.8mm Cambria, Caladea, Georgia, serif; letter-spacing: -.075mm; } .synopsis .topic i { margin: 0 .1mm 0 .73mm; font-style: normal; }
+  .synopsis .sub { margin-top: 8.8mm; font-weight: 700; font-size: 10.67pt; } .synopsis .dear { margin-top: 13.1mm; } .synopsis .dear + p { margin-top: 3.25mm; }
+  .synopsis .big { font-size: 11.04pt; }
+  .synopsis .fixed { white-space: nowrap; } .synopsis .blank { display: inline-block; width: 35mm; }
+  .synopsis .director { margin-top: 22.4mm; font-weight: 700; }
   .course { margin: 16mm 17mm 0; text-align: center; }
   .course h1 { font: bold 15pt Cambria, Georgia, serif; }
   .course .line { margin: 6mm 0 11mm; padding: 0; font-size: 11pt; }
@@ -75,6 +93,63 @@ const STYLE = `
   .registrar { position: absolute; right: 20mm; bottom: 15mm; width: 54mm; height: 32mm; text-align: right; font: bold 11pt/6mm Cambria, Georgia, serif; }
   .registrar .seal { display: block; width: 25mm; height: 26mm; object-fit: contain; }
   .registrar .ink { position: absolute; width: 46mm; height: 25mm; left: 0; top: 1mm; object-fit: contain; }
+  .guide, .synopsis, .rdc { overflow-wrap: anywhere; }
+  .research-sign { position: relative; height: 28mm; margin-top: 3mm; font-weight: bold; }
+  .research-sign img { position: absolute; object-fit: contain; }
+  .research-sign .stamp { width: 26mm; height: 27mm; left: 20mm; top: 0; }
+  .research-sign .director-ink { left: -5mm; top: 0; width: 47mm; height: 16mm; }
+  .research-sign b { position: absolute; top: 14mm; left: 0; }
+  .synopsis .research-sign .stamp { left: 27mm; }
+  .synopsis .research-sign b { top: 22mm; }
+  .viva, .notification { position: absolute; top: 55mm; left: 15mm; right: 15mm; overflow-wrap: anywhere; font: 11pt/5.6mm Cambria, Caladea, Georgia, serif; }
+  .viva h1 { font: 300 15pt/7mm 'Segoe UI', sans-serif; }
+  .viva .line, .notification .line { margin: 11mm 0; padding: 0; }
+  .viva p { margin: 5mm 0 0; }
+  .viva .identity { text-align: center; font-weight: bold; line-height: 6mm; margin-top: 2mm; }
+  .viva .closing { margin-top: 13mm; }
+  .viva .research-sign { height: 30mm; margin-top: 1mm; }
+  .viva .research-sign .stamp { left: 40mm; top: 2mm; }
+  .viva .green, .notification .green { width: 46mm; height: 24mm; left: -3mm; top: 0; }
+  .viva .exam-ink { width: 39mm; height: 14mm; left: 86mm; top: 1mm; }
+  .viva .research-sign b, .notification .research-sign b { top: 23mm; }
+  .viva .research-sign .exam-label { left: 75mm; }
+  .notification { top: 50.5mm; left: 25mm; right: 25mm; line-height: 5mm; }
+  .notification h1 { font: bold 12pt/5mm Calibri, Arial, sans-serif; text-underline-offset: .6mm; }
+  .notification .line { padding-right: 5mm; }
+  .notification p { margin: 2.8mm 0 0; }
+  .notification .research-sign { height: 29mm; margin-top: 19mm; }
+  .notification .research-sign .stamp { left: -12mm; }
+  .notification .green { left: -13mm; top: 4mm; }
+  .viva .blank, .notification .blank { display: inline-block; min-width: 22mm; }
+  .thesis { position: absolute; top: 60mm; left: 18.5mm; right: 18.5mm; text-align: center; overflow-wrap: anywhere; font: 11pt/5.5mm Cambria, Caladea, Georgia, serif; }
+  .thesis .line { margin: 7mm 0 12mm; padding: 0; }
+  .thesis p { margin: 0; }
+  .thesis .topic, .thesis .scholar { font: bold 14pt/7mm Cambria, Caladea, Georgia, serif; }
+  .thesis .topic { margin: 11mm 0 6mm; }
+  .thesis .scholar { margin: 7mm 0 13mm; }
+  .thesis strong { display: block; font-size: 16pt; line-height: 7mm; margin-bottom: 9mm; }
+  .thesis .research-sign { margin: 6mm auto 1mm; width: 26mm; }
+  .thesis .research-sign .stamp { left: 0; }
+  .thesis .research-sign .green { left: -6mm; top: 0; width: 47mm; height: 26mm; }
+  .pre-thesis { position: absolute; left: 25mm; right: 25mm; top: 85mm; font: 11pt/10mm Cambria, Caladea, Georgia, serif; overflow-wrap: anywhere; }
+  .pre-thesis .line { margin: 16mm -7mm 0 1.5mm; padding: 0; }
+  .pre-thesis p { margin: 15mm 0 0; }
+  .pre-thesis p b { font-size: 12pt; }
+  .pre-thesis .research-sign { margin-top: 23mm; height: 32mm; }
+  .pre-thesis .research-sign .stamp { left: -12mm; }
+  .pre-thesis .research-sign .director-ink { left: 7mm; top: 2mm; }
+  .pre-thesis .research-sign b { left: 2mm; top: 22mm; }
+  .rdc { position: absolute; left: 21.4mm; right: 21.4mm; top: 50.7mm; font: 10.8pt/4.55mm Cambria, Caladea, Georgia, serif; }
+  .rdc h1 { font-size: 13.6pt; line-height: 5.6mm; text-underline-offset: .6mm; }
+  .rdc .line { margin-top: 11mm; padding: 0; font-size: inherit; font-weight: bold; }
+  .rdc p { margin: 4.5mm 0 0; }
+  .rdc .recipient { margin-top: 9mm; }
+  .rdc .subject { margin-top: 11mm; }
+  .rdc .research-sign { margin-top: 13mm; }
+  .rdc .research-sign b { top: 10mm; }
+  .rdc .research-sign .deputy { width: 46mm; height: 25mm; top: -4mm; left: -10mm; }
+  .rdc .research-sign .director-ink { left: 46mm; top: -2mm; }
+  .rdc .research-sign .director-label { left: 51mm; }
   @page { size: A4; margin: 0; }
   @media print { body { background: #fff; } .actions { display: none; } .page { margin: 0; box-shadow: none; } }`;
 
@@ -156,6 +231,207 @@ function courseBody(data, signature) {
     ${registrarBlock(signature)}`;
 }
 
+// Ph.D. Guide / Supervisor Allotment Letter. The paragraphs are the university's own lines, broken where its letter breaks
+// them. The space above "Director Research" is for the signature and stamp.
+function openGuideAllotmentLetter(g, images, win) {
+  const after = value => (value ? `&nbsp; ${esc(value)}` : '');
+  show(page(`Guide Allotment Letter ${g.enrollmentNumber}`, `
+  <div class="guide">
+    <h1>PH.D. GUIDE / SUPERVISOR ALLOTMENT LETTER&nbsp;&nbsp;</h1>
+    <div class="line to"><span>Date: ${esc(g.date)}</span><span>Ref. No.: ${esc(g.ref)}</span></div>
+    <p class="to">To,</p>
+    <p class="to">${esc(g.name)}</p>
+    <p class="to">Enrollment No.: ${esc(g.enrollmentNumber)}</p>
+    <p class="to">Department/Faculty:${after(g.faculty)}</p>
+    <p class="to subject">Subject: Allotment of Research Guide/Supervisor for Ph.D. Programme</p>
+    <p>Dear Research Scholar,</p>
+    <p class="fixed">With reference to your admission to the Doctor of Philosophy (Ph.D.) Programme of North East<br>
+      Christian University and based on the recommendations of the Departmental Research<br>
+      Committee and approval of the Competent Authority, the following Research Supervisor is<br>
+      hereby allotted to guide your research work:</p>
+    <p class="to">Supervisor Details</p>
+    <ul>
+      <li>Name of Supervisor:${after(g.supervisorName)}</li>
+      <li>Designation: ${esc(g.designation)}</li>
+      <li>Department/Faculty:${after(g.department)}</li>
+    </ul>
+    <p class="fixed">The Research Scholar is advised to establish regular academic interaction with the allotted<br>
+      Supervisor and carry out the research work in accordance with the University Ph.D. Ordinance,<br>
+      UGC Regulations, and directions issued by the Research Advisory Committee from time to time.</p>
+    <p class="fixed">The Supervisor shall guide, monitor, and evaluate the progress of the research work and submit<br>
+      recommendations as required under University regulations.</p>
+    <p class="fixed">This allotment shall remain valid unless modified by the University through a subsequent order.</p>
+    <p>We wish you success in your research journey.</p>
+    <p>Yours faithfully,</p>
+    ${researchSign(images)}
+  </div>`), win);
+}
+
+// Synopsis Letter (course work completion and approval of synopsis). The first line of each paragraph is the university's
+// own line, broken where its letter breaks it. Without a supervisor's name a blank is left for it. The space above
+// "Director Research" is for the signature and stamp.
+function openSynopsisLetter(x, images, win) {
+  const supervisor = x.supervisorName ? esc(x.supervisorName) : '<span class="blank"></span>';
+  show(page(`Synopsis Letter ${x.enrollmentNumber}`, `
+  <div class="synopsis">
+    <h1>SYNOPSIS LETTER</h1>
+    <div class="line"><span>Date: ${esc(x.date)}</span><span>Ref. No: ${esc(x.ref)}</span></div>
+    <p class="to">To,</p>
+    <p><b>${esc(x.name)}</b></p>
+    <p>Research Scholar</p>
+    <p>Department of ${esc(x.department)}</p>
+    <p>Enrollment No:&nbsp; ${esc(x.enrollmentNumber)}</p>
+    <p class="topic">TOPIC:&nbsp;<i>-</i> “${esc(x.topic)}”</p>
+    <p class="sub">SUB: COURSE WORK COMPLETION AND APPROVAL OF SYNOPSIS</p>
+    <p class="dear big">Dear Research Scholar,</p>
+    <p class="big"><span class="fixed">After the successful completion of course work, the Research Degree Committee has approved</span><br>
+      your synopsis under the supervision of ${supervisor}.</p>
+    <p><span class="fixed big">Instructed to start research work and complete your thesis within the stipulated period as per Ph.D.</span><br>
+      Regulations of&nbsp; <b>North East Christian University</b>&nbsp; .</p>
+    ${researchSign(images)}
+  </div>`), win);
+}
+
+function researchSign({ director, deputy } = {}, rdc = false) {
+  const ink = (cls, src, label) => src ? `<img class="${cls}" src="data:image/png;base64,${esc(src)}" alt="${label}">` : '';
+  return `<div class="research-sign">
+    ${director ? `<img class="stamp" src="${file('stamp.png')}" alt="University seal">` : ''}
+    ${rdc ? `Yours sincerely,${ink('deputy', deputy, 'Deputy Registrar signature')}<b>Deputy Registrar</b>` : ''}
+    ${ink('director-ink', director, 'Director Research signature')}<b class="director-label">Director Research</b>
+  </div>`;
+}
+
+export async function openResearchLetter(student, key) {
+  const win = window.open('', '_blank');
+  if (!win) return toast.error('Allow popups to open the letter.');
+  try {
+    const { letter, director, deputy } = await phdTeamApi.researchLetter(student._id, key);
+    const render = { guide_allotment_letter: openGuideAllotmentLetter, synopsis_letter: openSynopsisLetter, rdc_letter: openRdcLetter, pre_thesis_letter: openPreThesis, thesis_letter: openThesis, viva_voce_letter: openViva, notification: openNotification }[key];
+    if (!win.closed) render(letter, { director, deputy }, win);
+  } catch (error) {
+    win.close();
+    toast.error(error.message || 'Could not open the letter.');
+  }
+}
+
+const field = value => value ? esc(value) : '<span class="blank"></span>';
+
+function finalSign(deputy, viva = false) {
+  return `<div class="research-sign">
+    <img class="stamp" src="${file('stamp.png')}" alt="University seal">
+    <img class="green" src="data:image/png;base64,${esc(deputy)}" alt="Deputy Registrar signature">
+    <b>Deputy Registrar</b>
+    ${viva ? '<img class="exam-ink" src="' + file('signature.png') + '" alt="Controller signature"><b class="exam-label">Controller of Examination</b>' : ''}
+  </div>`;
+}
+
+function openViva(r, { deputy }, win) {
+  const father = r.fatherName ? r.relation + ' ' + r.fatherName : '';
+  const formal = r.fatherName ? r.relation + ' ' + r.fatherName.replace(/^(?!Shri\b)/i, 'Shri ') : '';
+  const faculty = r.faculty?.replace(/^Faculty of\s+/i, '');
+  show(page('Viva-Voce Letter ' + r.enrollmentNumber, `
+  <article class="viva">
+    <h1>VIVA-VOCE LETTER</h1>
+    <div class="line"><span>Date: ${field(r.date)}</span><span>Ref. No.: ${field(r.ref)}</span></div>
+    <p>To,</p><p>${field(r.name)}<br>${field(father)}</p>
+    <p>Subject: Viva-Voce Certificate</p><p>Dear Scholar,</p>
+    <p>The Academic Council of North East Christian University, upon the recommendation of the Research Board, hereby confirms that</p>
+    <p class="identity">${field(r.name)}<br>${field(formal)}<br>Regd No.: ${field(r.enrollmentNumber)}</p>
+    <p>has successfully qualified the Viva-Voce Examination for the degree of Doctor of Philosophy in ${field(r.subject)} on ${field(r.date)} under the supervision of ${field(r.supervisorName)}, Faculty of ${field(faculty)}, Department of ${field(r.subject)}.</p>
+    <p>The topic of research is <b>&ldquo;${field(r.topic)}&rdquo;</b>.</p>
+    <p class="closing"><b>Your provisional certificate will be issued soon.</b></p>
+    <p class="closing">We congratulate you on this significant achievement and wish you continued success in your academic and professional endeavors.</p>
+    ${finalSign(deputy, true)}
+  </article>`), win);
+}
+
+function openNotification(r, { deputy }, win) {
+  const name = r.name ? 'Dr. ' + r.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.?\s+/i, '') : '';
+  show(page('Notification Letter ' + r.enrollmentNumber, `
+  <article class="notification">
+    <h1>TO WHOMSOEVER IT MAY CONCERN</h1>
+    <div class="line"><span>Date: ${field(r.date)}</span><span>Ref. No: ${field(r.ref)}</span></div>
+    <p>This is to certify that <b>${field(name)}</b>, Enrollment No. <b>${field(r.enrollmentNumber)}</b>, has successfully completed the Degree of <b>Doctor of Philosophy (Ph.D.)</b> in <b>${field(r.subject)}</b> from <b>North East Christian University</b> on the research topic:</p>
+    <p><b><u>&ldquo;${field(r.topic)}&rdquo;</u></b></p>
+    <p>The Ph.D. Degree was awarded by the University on <b>${field(r.awardDate.split('-').reverse().join('/'))}</b> in accordance with the applicable University Ph.D. Ordinance and the UGC (Minimum Standards &amp; Procedure for Award of M.Phil/Ph.D Degree) Regulations 2016.</p>
+    <p>The candidate fulfills the following requirements:</p>
+    <p>a) The Ph.D. Degree was awarded through the regular research mode of the University.</p>
+    <p>b) The Ph.D. thesis was evaluated by external examiners as prescribed under the applicable regulations.</p>
+    <p>c) The candidate successfully completed the prescribed Course Work requirements of the Ph.D. Programme.</p>
+    <p>d) The candidate fulfilled the publication/presentation requirements, wherever applicable under the prevailing regulations.</p>
+    <p>e) The candidate successfully defended the thesis in an open Viva-Voce Examination conducted by the University.</p>
+    <p>This certificate is issued upon the request of the candidate for <b>academic, employment, higher studies, equivalency, verification, or any other lawful purpose.</b></p>
+    <p>Yours faithfully,</p>
+    ${finalSign(deputy)}
+    <p>North East Christian University</p>
+  </article>`), win);
+}
+
+function openThesis(r, { deputy }, win) {
+  const father = r.fatherName ? r.relation + ' ' + r.fatherName.replace(/^(?!Shri\b)/i, 'Shri ') : '';
+  show(page('Thesis Certificate ' + r.enrollmentNumber, `
+  <article class="thesis">
+    <h1>THESIS CERTIFICATE</h1>
+    <div class="line"><span>Date: ${esc(r.date)}</span><span>Ref. No.: ${esc(r.ref)}</span></div>
+    <p>The Academic Council of North East Christian University, upon the<br>recommendation of the Research Board, hereby confers</p>
+    <p class="topic">"${esc(r.topic)}"</p>
+    <p>Submitted by</p>
+    <p class="scholar">${esc(r.name)}<br>${father ? esc(father) + '<br>' : ''}(Reg. No: Ph.D. &ndash; ${esc(r.enrollmentNumber)})</p>
+    <p>To<strong>North East Christian University</strong></p>
+    <p>For the award of the degree of<br>DOCTOR OF PHILOSOPHY<br>In ${esc(r.subject)}</p>
+    <div class="research-sign">
+      <img class="stamp" src="${file('stamp.png')}" alt="University seal">
+      <img class="green" src="data:image/png;base64,${esc(deputy)}" alt="Deputy Registrar signature">
+    </div>
+    <p>The contents of this copy of the thesis, in full or in parts, have not been submitted to any<br>other institute or university for the award of any degree or diploma.</p>
+  </article>`), win);
+}
+
+function openPreThesis(r, images, win) {
+  const father = r.fatherName ? ' ' + r.relation.toUpperCase() + ' ' + r.fatherName.replace(/^(?!Shri\b)/i, 'Shri ') : '';
+  const pronoun = r.relation === 'D/o' ? 'her' : r.relation === 'S/o' ? 'him' : 'the scholar';
+  show(page(`Pre Thesis Certificate ${r.enrollmentNumber}`, `
+  <article class="pre-thesis">
+    <h1>PRE THESIS CERTIFICATE</h1>
+    <div class="line"><span>Date: ${esc(r.date)}</span><span>Ref. No.: ${esc(r.ref)}</span></div>
+    <p>This is to certify that the thesis entitled <b>"${esc(r.topic)}"</b> submitted by<br>
+    <b>${esc(r.name)}${esc(father)}, Registration No: ${esc(r.enrollmentNumber)}</b> to <b>North East Christian University</b>
+    for the award of the degree of Doctor of Philosophy by research is a bona fide record of research work carried out by ${pronoun}.
+    The contents of this Pre Copy of Thesis, in full or in parts, have not been submitted to any other institute or university for the award of any degree or diploma.</p>
+    ${researchSign(images)}
+  </article>`), win);
+}
+
+function openRdcLetter(r, images, win) {
+  const meeting = esc(r.meeting.split('-').reverse().join('/'));
+  const scholar = esc(r.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, ''));
+  const father = r.fatherName ? esc(r.fatherName.replace(/^(?!Shri\b)/i, 'Shri ')) : '';
+  const faculty = r.faculty ? esc(r.faculty.replace(/^(?!Faculty of\b)/i, 'Faculty of ')) : '';
+  show(page(`RDC Letter ${r.enrollmentNumber}`, `
+  <article class="rdc">
+    <h1>RDC LETTER</h1>
+    <div class="line"><span>Date: ${esc(r.date)}</span><span>Ref. No: ${esc(r.ref)}</span></div>
+    <p class="recipient">To,<br>${esc(r.name)}</p>
+    <p>${father ? esc(r.relation) + ' ' + father : '&nbsp;'}</p>
+    <p class="subject">Subject: Registration as Research Scholar and Approval of Research Synopsis</p>
+    <p>Dear Scholar,</p>
+    <p>It was a pleasure to meet you at the Research Development Committee (RDC) meeting held on ${meeting} at North East Christian University Campus.<br>
+    During the meeting, we discussed your synopsis and the future prospects of your research with committee members and the Head of the Department.<br>
+    We are pleased to inform you that your synopsis has been approved by the Research Development Committee.</p>
+    <p>With reference to the RDC meeting held on ${meeting} and approval of the Research Development Committee, you are hereby informed that you are research scholar with the following details:</p>
+    <p><b>Name: ${scholar}<br>
+    Father's Name: ${father}<br>
+    Registration No: ${esc(r.enrollmentNumber)}<br>
+    Department: ${faculty}, Research Area : ${esc(r.subject)}<br>
+    Approved Title: ${esc(r.topic)}<br>
+    Guide / Supervisor: ${esc(r.supervisorName)}</b></p>
+    <p>In exercise of the powers conferred by the relevant legislative acts and in accordance with the ordinances of the University, we hereby confirm your registration as a research scholar.<br>
+    You are expected to adhere to the minimum standards and procedures for the award of the Ph.D. Degree as prescribed by the University Grants Commission.</p>
+    <p>We wish you all the best in your research endeavors.</p>
+    ${researchSign(images, true)}
+  </article>`), win);
+}
+
 function registrarBlock(signature) {
   const images = signature ? `<img class="seal" src="${file('stamp.png')}" alt="University seal">
       <img class="ink" src="data:image/png;base64,${esc(signature)}" alt="Signature">` : '';
@@ -205,7 +481,7 @@ function show(html, win = window.open('', '_blank')) {
   win.document.open();
   win.document.write(html);
   win.document.close();
-  const offer = win.document.querySelector('.offer, .cert');
+  const offer = win.document.querySelector('.offer, .cert, .guide, .synopsis, .rdc, .pre-thesis, .thesis, .viva, .notification');
   if (offer) {
     const registrar = win.document.querySelector('.registrar');
     const fit = () => {
@@ -223,7 +499,7 @@ function show(html, win = window.open('', '_blank')) {
         offer.style.transform = `scale(${available / offer.offsetHeight})`;
       }
     };
-    if (registrar) {
+    if (registrar || offer.querySelector('.research-sign')) {
       fit();
       win.document.fonts.ready.then(fit);
       win.addEventListener('beforeprint', fit);

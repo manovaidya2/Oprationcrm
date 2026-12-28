@@ -481,6 +481,15 @@ export const phdTeamApi = {
   // a document made in the CRM (key: its deliverable): the coordinator sends it for verification, the accountant verifies it
   requestCheck: (id, key) => request(`/phd/scholars/${id}/deliverables/${key}/request`, { method: 'POST' }),
   verifyCheck:  (id, key, hash) => request(`/phd/scholars/${id}/deliverables/${key}/verify`, { method: 'POST', body: JSON.stringify({ hash }) }),
+  saveResearchTopic: (id, topic) => request(`/phd/scholars/${id}/research-topic`, { method: 'PUT', body: JSON.stringify({ topic }) }),   // the PhD Coordinator: printed on the synopsis letter
+  researchLetter: (id, key) => request(`/phd/scholars/${id}/research-letters/${key}`),
+  editViva: (id, changes) => request('/phd/scholars/' + id + '/viva-letter', { method: 'PATCH', body: JSON.stringify(changes) }),
+  editNotification: (id, changes) => request('/phd/scholars/' + id + '/notification-letter', { method: 'PATCH', body: JSON.stringify(changes) }),
+  editThesis: (id, changes) => request('/phd/scholars/' + id + '/thesis-letter', { method: 'PATCH', body: JSON.stringify(changes) }),
+  editPreThesis: (id, changes) => request('/phd/scholars/' + id + '/pre-thesis-letter', { method: 'PATCH', body: JSON.stringify(changes) }),
+  editRdcLetter: (id, changes) => request(`/phd/scholars/${id}/rdc-letter`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  editSynopsisLetter: (id, changes) => request(`/phd/scholars/${id}/synopsis-letter`, { method: 'PATCH', body: JSON.stringify(changes) }),   // the PhD Accountant's corrections
+  editGuideAllotment: (id, changes) => request(`/phd/scholars/${id}/guide-allotment`, { method: 'PATCH', body: JSON.stringify(changes) }),   // the PhD Accountant's corrections
   editCourseCertificate: (id, changes) => request(`/phd/scholars/${id}/course-certificate`, { method: 'PATCH', body: JSON.stringify(changes) }),   // the PhD Accountant's corrections
   // PhD Inventory: the two lists of a student (list: 'demands' | 'deliverables')
   inventory:        () => request('/phd/inventory'),

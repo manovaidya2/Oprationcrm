@@ -9,7 +9,7 @@ const { audit, notifyRole } = require('../utils/helpers');
 const { PHD_CHECKED, phdCheckMissing } = require('../utils/phdChecks');
 const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
 const { PHD_FIXED_ITEMS, savedOf, phdItemList, phdItemLists } = require('../utils/phdItems');
-const { generateEntranceResult, entranceResultView, FIRST_NUMBER } = require('../utils/phdEntranceResult');
+const { scheduleUpdate, generateEntranceResult, entranceResultView, FIRST_NUMBER } = require('../utils/phdEntranceResult');
 const PhdCounter = require('../models/PhdCounter');
 const { view, fullScholar } = require('./phd.controller');
 
@@ -51,7 +51,7 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 // what a row of the inventory is read with (the letters are made from these; phdNav.controller.js counts with them too)
-const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks';
+const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic';
 exports.INVENTORY_FIELDS = INVENTORY_FIELDS;
 
 exports.list = asyncHandler(async (_req, res) => {
@@ -104,18 +104,18 @@ exports.tick = asyncHandler(async (req, res) => {
 });
 
 exports.saveCourseMarks = asyncHandler(async (req, res) => {
-  const scholar = await studentFor(req, 'entranceResult enrollmentNumber');
+  const scholar = await studentFor(req, CHECK_FIELDS);
   if (!scholar.entranceResult?.date || !scholar.enrollmentNumber) throw fail(409, 'Registration details are incomplete');
   const { savedAt, sample, verifiedAt, ...fields } = req.body;
   if (sample) throw fail(400, 'Test marks cannot be saved as course marks');
   if (fields.start >= fields.end || fields.end > fields.issued) throw fail(400, 'Check the course period and issue date');
-  if ([0, 6].includes(new Date(fields.issued).getUTCDay())) throw fail(400, 'Choose a weekday for the issue date');
+  if ([0, 6].includes(new Date(fields.issued).getUTCDay()) && fields.issued !== entranceResultView(scholar)?.scheduledMarksheet) throw fail(400, 'Choose a weekday for the issue date');
   const record = { ...fields, savedAt: new Date(), savedBy: req.user._id };
   const updated = await PhdScholar.updateOne({
     _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, enrollmentNumber: scholar.enrollmentNumber,
     'entranceResult.courseMarks.savedAt': savedAt,
     'entranceResult.courseMarks.verifiedAt': verifiedAt ?? null,
-  }, { $set: { 'entranceResult.courseMarks': record } }, { runValidators: true });
+  }, { $set: { ...scheduleUpdate(scholar), 'entranceResult.courseMarks': record } }, { runValidators: true });
   if (!updated.modifiedCount) throw fail(409, 'Details changed. Refresh Inventory and try again');
   await audit('phd_course_marks_saved', 'PhdScholar', scholar._id, req.user,
     { before: scholar.entranceResult.courseMarks, after: record }, 'Course work marks saved for ' + scholar.name);
@@ -180,7 +180,38 @@ exports.verifiedCourseMarks = asyncHandler(async (req, res) => {
 });
 
 // ── Verification of the documents made here (utils/phdChecks.js) ──
-const CHECK_FIELDS = 'subject session fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult deliverableChecks';
+const CHECK_FIELDS = 'subject session fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult deliverableChecks researchTopic';
+exports.openResearchLetter = asyncHandler(async (req, res) => {
+  const { key } = req.params;
+  if (!['guide_allotment_letter', 'synopsis_letter', 'rdc_letter', 'pre_thesis_letter', 'thesis_letter', 'viva_voce_letter', 'notification'].includes(key)) throw fail(404, 'Unknown research letter');
+  const result = entranceResultView(await studentFor(req, CHECK_FIELDS));
+  const preview = ['PhdAccountant', 'Admin'].includes(req.user.role);
+  if (!result || (!preview && result.checks[key].state !== 'verified')) throw fail(409, 'Verify this letter first');
+  const director = ['thesis_letter', 'viva_voce_letter', 'notification'].includes(key) ? undefined : await require('node:fs/promises').readFile(require.resolve('../utils/phdDirectorSignature.png'), 'base64');
+  const deputy = ['rdc_letter', 'thesis_letter', 'viva_voce_letter', 'notification'].includes(key) ? await registrarSignature() : undefined;
+  res.set('Cache-Control', 'private, no-store').json({ letter: result[PHD_CHECKED[key].part], director, deputy });
+});
+
+const editResearch = (part, label, action) => asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, CHECK_FIELDS);
+  const before = entranceResultView(scholar)?.[part];
+  if (!before) throw fail(409, 'Generate the entrance result first');
+  const { savedAt, ...changes } = req.body;
+  if (part === 'rdc' && (changes.meeting || before.meeting) > (changes.date || before.isoDate)) throw fail(400, 'The meeting cannot follow the RDC letter');
+  const prefix = 'entranceResult.' + part + 'Edits.';
+  const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
+  for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
+  const updated = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, [prefix + 'savedAt']: savedAt }, { $set: set }, { runValidators: true });
+  if (!updated.modifiedCount) throw fail(409, 'Letter changed. Refresh and try again');
+  await audit(action, 'PhdScholar', scholar._id, req.user, { before, changes }, label + ' corrected for ' + scholar.name);
+  await done(res, scholar);
+});
+exports.editRdcLetter = editResearch('rdc', 'RDC letter', 'phd_rdc_letter_edited');
+exports.editViva = editResearch('viva', 'Viva-Voce letter', 'phd_viva_edited');
+exports.editNotification = editResearch('notification', 'Notification letter', 'phd_notification_edited');
+exports.editThesis = editResearch('thesis', 'Thesis certificate', 'phd_thesis_edited');
+exports.editPreThesis = editResearch('preThesis', 'Pre-thesis certificate', 'phd_pre_thesis_edited');
+
 exports.verifiedCourseCertificate = asyncHandler(async (req, res) => {
   const scholar = await studentFor(req, CHECK_FIELDS);
   const result = entranceResultView(scholar);
@@ -226,7 +257,7 @@ exports.verifyCheck = asyncHandler(async (req, res) => {
   if (req.body.hash !== check.hash) throw fail(409, 'The letter changed. Read it again, then verify.');
   if (check.state !== 'verified') {
     const saved = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES } },
-      { $set: { [`${at}verifiedAt`]: new Date(), [`${at}verifiedBy`]: req.user._id, [`${at}verifiedByName`]: req.user.name, [`${at}verifiedHash`]: check.hash } });
+      { $set: { ...scheduleUpdate(scholar), [`${at}verifiedAt`]: new Date(), [`${at}verifiedBy`]: req.user._id, [`${at}verifiedByName`]: req.user.name, [`${at}verifiedHash`]: check.hash } });
     if (!saved.modifiedCount) throw fail(409, 'This admission was changed just now. Refresh and try again.');
     await audit('phd_deliverable_verified', 'PhdScholar', scholar._id, req.user, { deliverable: req.params.key, hash: check.hash }, `${doc.name} of PhD scholar ${scholar.name} verified by the PhD Accountant`);
     await tellVerified(doc, scholar);
@@ -245,7 +276,7 @@ exports.editCourseCertificate = asyncHandler(async (req, res) => {
   if (changes.date) {
     const day = realDay(changes.date);
     if (!day) throw fail(400, 'Choose a valid certificate date');
-    if ([0, 6].includes(day.getUTCDay())) throw fail(400, 'Choose a weekday for the certificate date');
+    if ([0, 6].includes(day.getUTCDay()) && changes.date !== entranceResultView(scholar)?.scheduledMarksheet) throw fail(400, 'Choose a weekday for the certificate date');
     if (changes.date < certificate.minDate) throw fail(400, 'The certificate cannot be dated before the marksheet');
   }
   if (changes.registrationDate && !realDay(changes.registrationDate.split('/').reverse().join('-'))) throw fail(400, 'Write the registration date as DD/MM/YYYY');
@@ -259,9 +290,67 @@ exports.editCourseCertificate = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
+// ── PATCH /api/phd/scholars/:id/guide-allotment — the PhD Accountant's corrections on the Guide / Supervisor Allotment Letter ──
+// { savedAt (of what he had on screen; null: nothing saved yet), date, name, faculty, supervisorName, designation, department }
+exports.editGuideAllotment = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, CHECK_FIELDS);
+  const guide = entranceResultView(scholar)?.guide;
+  if (!guide) throw fail(409, 'Generate the entrance result first');
+  const { savedAt, ...changes } = req.body;
+  if (changes.date) {
+    const day = new Date(changes.date + 'T00:00:00Z');
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== changes.date) throw fail(400, 'Choose a valid letter date');
+    if (changes.date < guide.minDate) throw fail(400, 'The guide cannot be allotted before the Ph.D. registration');
+  }
+  if (!Object.keys(changes).length) return done(res, scholar);
+  const prefix = 'entranceResult.guideAllotment.';
+  const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
+  for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
+  const updated = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, [prefix + 'savedAt']: savedAt }, { $set: set }, { runValidators: true });
+  if (!updated.modifiedCount) throw fail(409, 'The letter changed. Refresh and try again');
+  await audit('phd_guide_allotment_edited', 'PhdScholar', scholar._id, req.user, { before: guide, changes }, 'Guide allotment letter corrected for ' + scholar.name);
+  await done(res, scholar);
+});
+
+// ── PUT /api/phd/scholars/:id/research-topic { topic } — the PhD Coordinator writes the topic of research ──
+// It is printed on the Synopsis Letter: a change after that letter was verified needs its verification again.
+exports.saveResearchTopic = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, 'researchTopic');
+  const { topic } = req.body, before = scholar.researchTopic || '';
+  if (topic !== before) {
+    const saved = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES } }, { $set: { researchTopic: topic } }, { runValidators: true });
+    if (!saved.matchedCount) throw fail(409, 'This admission was changed just now. Refresh and try again.');
+    await audit('phd_research_topic_saved', 'PhdScholar', scholar._id, req.user, { before, topic }, 'Topic of research ' + (before ? 'changed' : 'written') + ' for ' + scholar.name);
+  }
+  await done(res, scholar);
+});
+
+// ── PATCH /api/phd/scholars/:id/synopsis-letter — the PhD Accountant's corrections on the Synopsis Letter ──
+// { savedAt (of what he had on screen; null: nothing saved yet), date, name, department, supervisorName, topic }
+exports.editSynopsisLetter = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, CHECK_FIELDS);
+  const synopsis = entranceResultView(scholar)?.synopsis;
+  if (!synopsis) throw fail(409, 'Generate the entrance result first');
+  const { savedAt, topic, ...changes } = req.body;
+  if (changes.date) {
+    const day = new Date(changes.date + 'T00:00:00Z');
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== changes.date) throw fail(400, 'Choose a valid letter date');
+    if (changes.date < synopsis.minDate) throw fail(400, 'The synopsis letter cannot be dated before the course work marksheet');
+  }
+  if (topic === undefined && !Object.keys(changes).length) return done(res, scholar);
+  const prefix = 'entranceResult.synopsisEdits.';
+  const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
+  if (topic !== undefined) set.researchTopic = topic;
+  for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
+  const updated = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, [prefix + 'savedAt']: savedAt }, { $set: set }, { runValidators: true });
+  if (!updated.modifiedCount) throw fail(409, 'The letter changed. Refresh and try again');
+  await audit('phd_synopsis_letter_edited', 'PhdScholar', scholar._id, req.user, { before: synopsis, changes: req.body }, 'Synopsis letter corrected for ' + scholar.name);
+  await done(res, scholar);
+});
+
 function editLetter(kind) {
   return asyncHandler(async (req, res) => {
-    const scholar = await studentFor(req, 'subject fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult');
+    const scholar = await studentFor(req, CHECK_FIELDS);
     const result = entranceResultView(scholar);
     if (!result) throw fail(409, 'Generate the entrance result first');
     const registration = kind === 'registration';
@@ -288,7 +377,7 @@ exports.editAdmissionOffer = editLetter('offer');
 exports.editRegistration = editLetter('registration');
 
 exports.editEntranceResult = asyncHandler(async (req, res) => {
-  const scholar = await studentFor(req, 'subject fatherName motherName gender entranceForm.maritalStatus entranceResult');
+  const scholar = await studentFor(req, CHECK_FIELDS);
   const before = entranceResultView(scholar);
   if (!before) throw fail(409, 'Generate the result letter first');
   const { savedAt, ...changes } = req.body;
@@ -297,7 +386,10 @@ exports.editEntranceResult = asyncHandler(async (req, res) => {
     if (field === 'date') {
       const date = new Date(value + 'T00:00:00+05:30');
       if (Number.isNaN(date.getTime()) || new Date(+date + 330 * 60000).toISOString().slice(0, 10) !== value) throw fail(400, 'Choose a valid result date');
-      if (value !== before.date) modified.date = date;
+      if (value !== before.date) {
+        modified.date = date;
+        modified.dateOverride = true;
+      }
     } else if (value !== before.letter[field]) {
       modified[field] = value;
     }

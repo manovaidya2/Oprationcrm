@@ -51,6 +51,7 @@ function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra
         const text = (
           <span className="min-w-0 flex-1">
             <span className="block break-words text-sm font-medium text-slate-900">{item.name}</span>
+            {item.scheduledDate && <span className="block text-xs text-slate-600">Scheduled for {phdDate(item.scheduledDate)}</span>}
             <span className={`block text-xs ${item.done ? 'text-emerald-700' : 'text-slate-500'}`}>
               {item.done ? `${words.done} on ${phdDate(item.doneAt)}${item.doneBy?.name ? ` · ${item.doneBy.name}` : ''}` : words.notDone}
             </span>

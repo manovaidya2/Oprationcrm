@@ -5,6 +5,41 @@ export const courses = [
   ['CW104', 'Research and Publication Ethics', 2],
 ];
 
+// The grade of a subject by its total marks (out of 100), as the university's table gives it:
+// 90-100 A+, 80-89 A, 70-79 B+, 60-69 B, 50-59 C+, 40-49 C. Below 40 the table has no grade ('': the accountant types it).
+const GRADES = [[90, 'A+'], [80, 'A'], [70, 'B+'], [60, 'B'], [50, 'C+'], [40, 'C']];
+export function courseGrade(total) {
+  const marks = Number(total);
+  if (total === '' || total === null || !Number.isFinite(marks) || marks > 100) return '';
+  return GRADES.find(([from]) => marks >= from)?.[1] || '';
+}
+
+// Stable suggestions for the accountant's editor only. Never replace recorded scores.
+export function initialCourseScores(saved, studentId) {
+  function suggest(code, field, min, max) {
+    let seed = 0;
+    for (const char of `${studentId}/${code}/${field}`) {
+      seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0;
+    }
+    return min + ((seed ^ (seed >>> 16)) >>> 0) % (max - min + 1);
+  }
+  return courseSummary(saved).rows.map((summary, i) => {
+    const row = { ...summary };
+    delete row.total;   // worked out from the marks, not kept
+    if (saved.savedAt || saved.scores?.[i]) return row;
+    const external = suggest(row.code, 'external', 42, 58), internal = suggest(row.code, 'internal', 22, 25);
+    return { ...row, external, internal, grade: courseGrade(external + internal) };   // the grade of those marks
+  });
+}
+
+// A CGPA of 6.00 or more is a pass: the marksheet editor selects "Pass" by itself then ('' below it, or while a mark
+// is missing: the accountant selects the result). The accountant can still change what is selected.
+export const PASS_CGPA = 6;
+export function autoCourseResult(data) {
+  const cgpa = Number(courseSummary(data).cgpa);   // '—' while a mark is missing -> NaN
+  return cgpa >= PASS_CGPA ? 'Pass' : '';
+}
+
 export function courseSummary(data) {
   const rows = courses.map(([defaultCode, defaultTitle, defaultCredits], index) => {
     const {

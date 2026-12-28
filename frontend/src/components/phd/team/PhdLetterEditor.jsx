@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export function PhdLetterEditor({ fields, initial, onSave, onClose, busy, setBusy }) {
+export function PhdLetterEditor({ fields, initial, optional = [], onSave, onClose, busy, setBusy }) {
   const [values, setValues] = useState(initial);
   async function submit(event) {
     event.preventDefault();
@@ -25,8 +25,8 @@ export function PhdLetterEditor({ fields, initial, onSave, onClose, busy, setBus
         return <label key={key} className="block text-sm font-medium">{label}
           {options ? <select {...props} className="block h-10 w-full rounded-md border px-3">
             {options.map(option => <option key={option}>{option}</option>)}
-          </select> : <Input {...props} type={type} required={!['childOf', 'address'].includes(key)}
-            maxLength={key === 'address' ? 1000 : 200} min={type === 'number' ? 0 : undefined}
+          </select> : <Input {...props} type={type} required={!['childOf', 'address', 'supervisorName', ...optional].includes(key)}
+            maxLength={key === 'address' ? 1000 : key === 'topic' ? 300 : 200} min={type === 'number' ? 0 : undefined}
             max={type === 'number' ? 100 : undefined} step="any" />}
         </label>;
       })}

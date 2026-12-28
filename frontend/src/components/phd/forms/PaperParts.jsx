@@ -93,27 +93,9 @@ export function PaperField({ path, label, need, className = '', locked, value, t
   );
 }
 
-// a line with one box for each character (PIN code, Aadhaar)
-export function PaperBoxes({ path, label, need, length, locked }) {
-  const { data, set, marks, readOnly } = usePaper();
-  const value = String(getAt(data, path) ?? '').replace(/\D/g, '').slice(0, length);
-  const marked = marks.has(path);
-  const W = 24;
-  const style = {
-    width: length * W + 1, letterSpacing: `calc(${W}px - 1ch)`, paddingLeft: `calc((${W}px - 1ch) / 2)`,
-    backgroundImage: `repeating-linear-gradient(to right, ${marked ? '#ef4444' : '#94a3b8'} 0 1px, transparent 1px ${W}px)`,
-  };
-  const box = `h-8 max-w-full overflow-hidden whitespace-nowrap border-y font-mono text-sm leading-8 text-slate-900 ${marked ? 'border-red-500 bg-red-50' : 'border-slate-400'}`;
-  const fixed = readOnly || locked;
-  const Label = fixed ? 'span' : 'label';
+export function PaperDigits({ length, ...props }) {
   return (
-    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-      {label && <Label htmlFor={fixed ? undefined : paperId(path)} className="shrink-0 text-sm text-slate-700">{label}{need && !locked && <Need />}</Label>}
-      {fixed
-        ? <span className={`block ${box} ${locked && !readOnly ? 'bg-sky-50/70' : ''}`} style={style}>{value}</span>
-        : <input id={paperId(path)} aria-label={label ? undefined : 'Digits'} aria-invalid={marked || undefined} inputMode="numeric" autoComplete="off" value={value}
-            onChange={e => set(path, e.target.value.replace(/\D/g, '').slice(0, length))} className={`${box} bg-transparent outline-none focus:bg-teal-50 focus:ring-2 focus:ring-teal-600`} style={style} />}
-    </div>
+    <PaperField inputMode="numeric" clean={value => value.replace(/\D/g, '').slice(0, length)} {...props} />
   );
 }
 

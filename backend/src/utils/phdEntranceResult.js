@@ -1,6 +1,8 @@
 const { randomInt } = require('node:crypto');
 const { phdChecksView } = require('./phdChecks');
 
+const { phdSchedule, previousSchedule } = require('./phdSessions');
+
 const FIRST_NUMBER = 1034;
 const MAX_MARKS = 100;
 const ENTRANCE_PASS = 50;
@@ -10,10 +12,9 @@ const fail = message => Object.assign(new Error(message), { status: 400 });
 const ist = d => new Date(new Date(d).getTime() + IST_OFFSET_MS);   // read it with the getUTC… methods
 
 function generateEntranceResult(session) {
-  const year = String(session || '').match(/\b(20\d{2})\b/)?.[1];
-  if (!year || Number(year) < 2012) throw fail('Set a valid admission session before generating the result');
-  const day = randomInt(10, 14);
-  return { marks: randomInt(60, 71), date: new Date(year + '-08-' + day + 'T00:00:00+05:30') };
+  const schedule = phdSchedule(session);
+  if (!schedule) throw fail('Select a listed PhD session before generating the result');
+  return { marks: randomInt(60, 71), date: new Date(schedule.entrance + 'T00:00:00+05:30'), dateOverride: false, scheduleVersion: 2 };
 }
 
 // "RAHUL KUMAR SHARMA" -> "Rahul Kumar Sharma"; what is not typed all in capitals stays as it is
@@ -51,9 +52,9 @@ function letterDates(base, registration = false) {
   return weekdays.length ? weekdays : dates.slice(2);
 }
 
-function admissionOffer(s, letter) {
+function admissionOffer(s, letter, schedule) {
   const edits = s.entranceResult.offerEdits || {};
-  const dates = letterDates(ist(s.entranceResult.date));
+  const dates = schedule ? [new Date(schedule.offer)] : letterDates(ist(s.entranceResult.date));
   const date = dates.find(d => +d - +ist(s.entranceResult.date) === edits.dayOffset * 86400000) || dates[0];
   const number = String(s.entranceResult.number).padStart(4, '0');
   return {
@@ -66,10 +67,10 @@ function admissionOffer(s, letter) {
   };
 }
 
-function registrationLetter(s, offer) {
+function registrationLetter(s, offer, schedule) {
   const edits = s.entranceResult.registrationEdits || {};
   const base = new Date(offer.isoDate);
-  const dates = letterDates(base, true);
+  const dates = schedule?.registration ? [new Date(schedule.registration)] : letterDates(base, true);
   const date = dates.find(day => +day - +base === edits.dayOffset * 86400000) || dates[0];
   const enrollmentNumber = s.enrollmentNumber?.trim() || '';
   const suffix = enrollmentNumber.match(/\d{4}$/)?.[0];
@@ -92,30 +93,31 @@ function addMonths(day, months) {
   return date;
 }
 
-function courseMarksView(registration, saved) {
+function courseMarksView(registration, saved, schedule) {
   if (saved?.savedAt) return saved;
   const base = registration.date.split('/').reverse().join('-');
-  const start = addMonths(base, 1);
-  const issued = addMonths(base, 10);
-  while ([0, 6].includes(issued.getUTCDay())) issued.setUTCDate(issued.getUTCDate() + 1);
+  const coursework = schedule?.marksheet;
+  const start = schedule?.courseworkStart ? new Date(schedule.courseworkStart) : addMonths(base, 1);
+  const issued = coursework ? new Date(coursework) : addMonths(base, 10);
+  while (!coursework && [0, 6].includes(issued.getUTCDay())) issued.setUTCDate(issued.getUTCDate() + 1);
   const iso = date => date.toISOString().slice(0, 10);
   const { name, childOf, faculty, subject, enrollmentNumber } = registration;
   return {
     name: name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, ''), childOf, faculty, subject, enrollmentNumber,
-    start: iso(start), end: iso(addMonths(start, 8)), issued: iso(issued), savedAt: null,
+    start: iso(start), end: schedule?.courseworkEnd || iso(new Date(Math.min(+addMonths(start, 8), +issued))), issued: iso(issued), savedAt: null,
   };
 }
 
 // The Course Work Completion Certificate. It is made from the marksheet once the PhD Accountant verified it with the
 // result Pass (null before that): the scholar, the credits and the CGPA are the marksheet's, the registration date is the
-// registration letter's, the academic session is the admission's one year. Its date is one week after the marksheet's
-// (never a Saturday or Sunday) until the accountant sets another. certificateEdits: what the accountant corrected.
+// registration letter's. Use the scheduled coursework day unless the accountant corrected it or issued marks later.
 const COURSE_CREDITS = [4, 4, 2, 2];   // of a row that has none, as the marksheet prints them (frontend lib/phdCourseMarks.js)
-function courseCertificateView(s, registration, marks) {
+function courseCertificateView(s, registration, marks, coursework) {
   if (!marks?.verifiedAt || marks.result !== 'Pass' || marks.scores?.length !== 4) return null;
   const edits = s.entranceResult.certificateEdits || {};
-  const day = new Date(edits.date || +new Date(marks.issued) + 7 * 86400000);
-  if (!edits.date) while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  const fixed = edits.date || (coursework >= marks.issued && coursework);
+  const day = new Date(fixed || +new Date(marks.issued) + 7 * 86400000);
+  if (!fixed) while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
   const isoDate = day.toISOString().slice(0, 10);
   const suffix = String(marks.enrollmentNumber || '').match(/\d{4}$/)?.[0];
   const year = String(s.session || '').match(/\b(20\d{2})\b/)?.[1];
@@ -135,16 +137,159 @@ function courseCertificateView(s, registration, marks) {
   };
 }
 
+// The Ph.D. Guide / Supervisor Allotment Letter. The scholar is the registration letter's (the faculty is what the PhD
+// Coordinator filled). The supervisor: the name stays empty for now, the designation is Assistant Professor, the department
+// is the scholar's faculty. The date is the session's "Guide Allotment Letter" date of the university's date sheet (also for
+// a record whose earlier letters keep their old dates; not when it falls before the registration). The PhD Accountant can
+// correct each of them ('' date: the date sheet gives none, the accountant sets it). Still empty: phdCheckMissing.
+const GUIDE_DESIGNATION = 'Assistant Professor';
+function guideAllotmentView(s, registration) {
+  const g = s.entranceResult.guideAllotment || {};
+  const minDate = registration.date.split('/').reverse().join('-');
+  const listed = phdSchedule(s.session)?.guideAllotment;
+  const faculty = (g.faculty ?? registration.faculty ?? '').replace(/^faculty\s+of\s+/i, '');
+  const isoDate = g.date || (listed >= minDate ? listed : '');
+  const suffix = registration.enrollmentNumber.match(/\d{4}$/)?.[0];
+  return {
+    date: isoDate.split('-').reverse().join('/'), isoDate, minDate,
+    ref: suffix && isoDate ? `NECU/Ph.D./${isoDate.slice(0, 4)}/${suffix}` : '',
+    name: g.name ?? registration.name, enrollmentNumber: registration.enrollmentNumber,
+    faculty, supervisorName: g.supervisorName ?? '', designation: g.designation ?? GUIDE_DESIGNATION, department: g.department ?? faculty,
+    savedAt: g.savedAt ?? null,
+  };
+}
+
+// The Synopsis Letter (course work completion and approval of synopsis). The scholar is the registration letter's, the
+// department is the subject; the topic of research is written by the PhD Coordinator (researchTopic); the supervisor is the
+// guide allotment letter's (empty until it is written). The date is the session's "Synopsis" date of the university's date
+// sheet, not when it falls before the course work marksheet. The PhD Accountant can correct each of them ('' date: the
+// date sheet gives none, the accountant sets it). Still empty: phdCheckMissing.
+function synopsisLetterView(s, registration, courseMarks, guide) {
+  const edits = s.entranceResult.synopsisEdits || {};
+  const minDate = courseMarks.issued;
+  const listed = phdSchedule(s.session)?.synopsis;
+  const isoDate = edits.date || (listed >= minDate ? listed : '');
+  const suffix = registration.enrollmentNumber.match(/\d{4}$/)?.[0];
+  return {
+    date: isoDate.split('-').reverse().join('/'), isoDate, minDate,
+    ref: suffix && isoDate ? `NECU/Ph.D./SL/${isoDate.slice(0, 4)}/${suffix}` : '',
+    name: edits.name ?? registration.name, enrollmentNumber: registration.enrollmentNumber,
+    department: edits.department ?? registration.subject ?? '',
+    topic: String(s.researchTopic || '').replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, ''),   // the letter puts it in quotes itself
+    supervisorName: edits.supervisorName ?? guide.supervisorName,
+    savedAt: edits.savedAt ?? null,
+  };
+}
+
+function rdcLetterView(s, registration) {
+  const edits = s.entranceResult.rdcEdits || {};
+  const dates = phdSchedule(s.session);
+  const isoDate = edits.date || dates?.rdcLetter || '';
+  const meeting = edits.meeting || dates?.rdcMeeting || '';
+  const suffix = registration.enrollmentNumber.match(/\d{4}$/)?.[0];
+  const name = edits.name ?? registration.name;
+  const fatherName = edits.fatherName ?? nameCase(s.fatherName);
+  return {
+    date: isoDate.split('-').reverse().join('/'), isoDate, meeting,
+    ref: suffix && isoDate ? `NECU/Ph.D./RDC/${isoDate.slice(0, 4)}/${suffix}` : '',
+    name, fatherName, relation: CHILD_OF[s.gender] || 'C/o',
+    enrollmentNumber: registration.enrollmentNumber, faculty: edits.faculty ?? registration.faculty,
+    subject: edits.subject ?? registration.subject, topic: edits.topic ?? '', supervisorName: edits.supervisorName ?? '',
+    savedAt: edits.savedAt ?? null,
+  };
+}
+
+function usesLegacyDates(s) {
+  return !s.entranceResult?.scheduleVersion && (s.entranceResult?.courseMarks?.savedAt ||
+    Object.values(s.deliverableChecks || {}).some(check => check?.verifiedAt));
+}
+
+// Pin the schedule before the first verification or marks save on a pre-schedule record.
+function scheduleUpdate(s) {
+  const schedule = phdSchedule(s.session);
+  if (!schedule || s.entranceResult?.scheduleVersion || usesLegacyDates(s)) return {};
+  const update = { 'entranceResult.scheduleVersion': 2 };
+  if (!s.entranceResult?.dateOverride) {
+    update['entranceResult.dateOverride'] = false;
+    update['entranceResult.date'] = new Date(schedule.entrance + 'T00:00:00+05:30');
+  }
+  return update;
+}
+
+function preThesisView(s, rdc, synopsis) {
+  const edits = s.entranceResult.preThesisEdits || {};
+  const isoDate = edits.date || phdSchedule(s.session)?.preThesis || '';
+  const suffix = rdc.enrollmentNumber.match(/\d{4}$/)?.[0];
+  return {
+    isoDate, date: isoDate.split('-').reverse().join('/'),
+    ref: isoDate && suffix ? 'NECU/Ph.D./' + isoDate.slice(0, 4) + '/' + suffix : '',
+    name: edits.name ?? rdc.name, fatherName: edits.fatherName ?? rdc.fatherName,
+    relation: rdc.relation, enrollmentNumber: rdc.enrollmentNumber,
+    topic: edits.topic ?? (rdc.topic || synopsis.topic), savedAt: edits.savedAt ?? null,
+  };
+}
+
+function thesisView(s, preThesis, rdc) {
+  const edits = s.entranceResult.thesisEdits || {};
+  const isoDate = edits.date || phdSchedule(s.session)?.thesis || '';
+  const suffix = preThesis.enrollmentNumber.match(/\d{4}$/)?.[0];
+  return {
+    ...preThesis, isoDate, date: isoDate.split('-').reverse().join('/'),
+    ref: isoDate && suffix ? 'NECU/Ph.D./THC/' + isoDate.slice(0, 4) + '/' + suffix : '',
+    name: edits.name ?? preThesis.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, ''),
+    fatherName: edits.fatherName ?? preThesis.fatherName,
+    topic: edits.topic ?? preThesis.topic, subject: edits.subject ?? rdc.subject,
+    savedAt: edits.savedAt ?? null,
+  };
+}
+
+function finalLetter(thesis, edits = {}, scheduledDate, prefix) {
+  const isoDate = edits.date || scheduledDate || '';
+  const suffix = thesis.enrollmentNumber.match(/\d{4}$/)?.[0];
+  return {
+    isoDate, date: isoDate.split('-').reverse().join('/'),
+    ref: isoDate && suffix ? prefix + isoDate.slice(0, 4) + '/' + suffix : '',
+    enrollmentNumber: thesis.enrollmentNumber, name: edits.name ?? thesis.name,
+    topic: edits.topic ?? thesis.topic, subject: edits.subject ?? thesis.subject,
+    savedAt: edits.savedAt ?? null,
+  };
+}
+
 function entranceResultView(s) {
+  const record = s.entranceResult;
+  if (!record?.date) return undefined;
+  // Before version 2, verified letters used either relative dates or the previous date sheets.
+  const schedule = usesLegacyDates(s)
+    ? (record.dateOverride == null ? undefined : previousSchedule(s.session))
+    : phdSchedule(s.session);
+  if (schedule && !record.dateOverride) {
+    s = { ...s, entranceResult: { ...record, date: new Date(schedule.entrance + 'T00:00:00+05:30') } };
+  }
   const letter = entranceLetter(s);
   if (!letter) return undefined;
   const { marks, date, savedBy, savedAt } = s.entranceResult;
-  const offer = admissionOffer(s, letter);
-  const registration = registrationLetter(s, offer);
-  const courseMarks = courseMarksView(registration, s.entranceResult.courseMarks);
-  const certificate = courseCertificateView(s, registration, s.entranceResult.courseMarks);
-  return { marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks, certificate,
-    checks: phdChecksView(s, { letter, offer, registration, courseMarks, certificate }) };   // each document's verification
+  const offer = admissionOffer(s, letter, schedule);
+  const registration = registrationLetter(s, offer, schedule);
+  const courseMarks = courseMarksView(registration, record.courseMarks, schedule);
+  const certificate = courseCertificateView(s, registration, record.courseMarks, schedule?.marksheet);
+  const guide = guideAllotmentView(s, registration);
+  const synopsis = synopsisLetterView(s, registration, courseMarks, guide);
+  const rdc = rdcLetterView(s, registration);
+  const preThesis = preThesisView(s, rdc, synopsis);
+  const thesis = thesisView(s, preThesis, rdc);
+  const dates = phdSchedule(s.session);
+  const viva = {
+    ...finalLetter(thesis, record.vivaEdits, dates?.viva, 'NECU/Ph.D./VV/'),
+    fatherName: record.vivaEdits?.fatherName ?? thesis.fatherName, relation: thesis.relation,
+    faculty: record.vivaEdits?.faculty ?? rdc.faculty,
+    supervisorName: record.vivaEdits?.supervisorName ?? (rdc.supervisorName || synopsis.supervisorName || ''),
+  };
+  const notification = {
+    ...finalLetter(thesis, record.notificationEdits, dates?.notification, 'Ph.D./NL/'),
+    awardDate: record.notificationEdits?.awardDate ?? '',
+  };
+  return { viva, notification, thesis, preThesis, rdc, scheduledMarksheet: schedule?.marksheet, marks, date: ist(date).toISOString().slice(0, 10), savedBy, savedAt, letter, offer, registration, courseMarks, certificate, guide, synopsis,
+    checks: phdChecksView(s, { letter, offer, registration, courseMarks, certificate, guide, synopsis, rdc, preThesis, thesis, viva, notification }) };   // each document's verification
 }
 
-module.exports = { FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };
+module.exports = { scheduleUpdate, FIRST_NUMBER, MAX_MARKS, ENTRANCE_PASS, generateEntranceResult, nameCase, entranceLetter, entranceResultView };

@@ -3,7 +3,7 @@ import {
   EMPTY_EXPERIENCE, ENTRANCE_DECLARATION, PHD_ACADEMICS, PHD_EMPLOYMENT_NATURE, PHD_FROM_EXAM, PHD_JOB_NATURE, PHD_SOCIAL, PHD_STUDY,
   ageOn, examPercent, experienceTotal, isIndianText, paperId, usePaper,
 } from '@/lib/phdForms';
-import { PaperBoxes, PaperChoice, PaperField, PaperItem, PaperPhoto, PaperSheet, PaperSignature, PaperTable } from './PaperParts';
+import { PaperDigits, PaperChoice, PaperField, PaperItem, PaperPhoto, PaperSheet, PaperSignature, PaperTable } from './PaperParts';
 
 const phone = v => v.replace(/[^\d+ ]/g, '').slice(0, 16);
 
@@ -75,7 +75,7 @@ export default function PhdEntrancePaper() {
       </PaperItem>
       <PaperItem no={7} title="Id Proof" hint="(keep a photo copy of this ID in the documents PDF)">
         <div className="space-y-2">
-          <PaperBoxes path="aadharNumber" label="7a) Aadhaar No." length={12} locked />
+          <PaperDigits path="aadharNumber" label="7a) Aadhaar No." length={12} locked />
           {(!data.aadharNumber || e.voterId || e.drivingLicence || e.pan) && (
             <>
               <p className="pt-1 text-sm text-slate-700">If Aadhaar is not available, provide the following details:</p>

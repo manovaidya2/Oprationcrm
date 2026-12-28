@@ -2,6 +2,7 @@
 // ticks them. phase (deliverables): the phase of the admission they belong to (only a heading: a tick is not tied to the
 // timeline's dates); the demands have no phases.
 // The key is what is saved with a tick, so a name can be corrected here later; never reuse or change a key.
+const { phdSchedule } = require('./phdSessions');
 const PHD_FIXED_ITEMS = {
   demands: [
     { key: 'guide',                        name: 'Guide' },
@@ -39,11 +40,18 @@ const savedOf = (saved, fixed) => saved.find(i => i.key === fixed.key) || saved.
 // A list as the pages get it: the fixed items first (their _id is their key), then the ones added for this student only
 function phdItemList(scholar, list) {
   const saved = scholar[list] || [];
+  const dates = list === 'deliverables' && phdSchedule(scholar.session);
+  const scheduled = dates && {
+    entrance_exam_letter: dates.entrance, admission_offer_letter: dates.offer, registration_letter: dates.registration,
+    course_work_marksheet: dates.marksheet, course_work_certificate: dates.marksheet,
+    guide_allotment_letter: dates.guideAllotment, synopsis_letter: dates.synopsis, rdc_letter: dates.rdcLetter,
+    pre_thesis_letter: dates.preThesis, thesis_letter: dates.thesis, viva_voce_letter: dates.viva, notification: dates.notification,
+  };
   const used = new Set();
   const fixed = PHD_FIXED_ITEMS[list].map(f => {
     const s = savedOf(saved, f);
     if (s) used.add(s);
-    return { _id: f.key, name: f.name, phase: f.phase, fixed: true, done: !!s?.done, ...(s?.done ? { doneAt: s.doneAt, doneBy: s.doneBy } : {}) };
+    return { _id: f.key, ...(scheduled?.[f.key] ? { scheduledDate: scheduled[f.key] } : {}), name: f.name, phase: f.phase, fixed: true, done: !!s?.done, ...(s?.done ? { doneAt: s.doneAt, doneBy: s.doneBy } : {}) };
   });
   return [...fixed, ...saved.filter(i => !used.has(i) && !i.key)];
 }

@@ -83,7 +83,7 @@ export default function PhdVerificationPage() {
 
       {opened && (
         <PhdDeliverableDialog key={`${open.id}:${open.key}`} student={opened} itemKey={open.key} canAct={false} canEditLetter onClose={() => setOpen(null)}
-          onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult } : s)))} />
+          onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult, researchTopic: fresh.researchTopic } : s)))} />
       )}
     </div>
   );

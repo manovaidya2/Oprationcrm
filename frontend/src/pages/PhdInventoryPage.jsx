@@ -54,7 +54,7 @@ export default function PhdInventoryPage({ embedded = false }) {
     return (
       <PhdInventoryStudent key={openId} student={opened} canEditLetter={user?.role === 'PhdAccountant'} canAct={canAct} onBack={() => setParams({})}
         suggestions={{ demands: namesUsed(all, 'demands'), deliverables: namesUsed(all, 'deliverables') }}
-        onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult } : s)))} />
+        onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult, researchTopic: fresh.researchTopic } : s)))} />
     );
   }
 

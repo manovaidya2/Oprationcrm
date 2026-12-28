@@ -1,5 +1,5 @@
 import { APPLICATION_DECLARATION, PHD_CATEGORIES, PHD_EXAMS, PHD_LEVELS, PHD_NATIONALITY, guardianDeclaration, usePaper } from '@/lib/phdForms';
-import { PaperBoxes, PaperChoice, PaperField, PaperItem, PaperPhoto, PaperSheet, PaperSignature, PaperTable } from './PaperParts';
+import { PaperDigits, PaperChoice, PaperField, PaperItem, PaperPhoto, PaperSheet, PaperSignature, PaperTable } from './PaperParts';
 
 const decimal = v => v.replace(/[^\d.]/g, '').slice(0, 8);
 const phone = v => v.replace(/[^\d+ ]/g, '').slice(0, 16);
@@ -50,7 +50,7 @@ export default function PhdApplicationPaper() {
       <PaperItem no={7}>
         <div className="space-y-2.5">
           <PaperField path="address" label="Address for Correspondence" need maxLength={280} />
-          <PaperBoxes path="pinCode" label="Pin Code" need length={6} />
+          <PaperDigits path="pinCode" label="Pin Code" need length={6} className="max-w-60" autoComplete="postal-code" placeholder="6-digit PIN" />
         </div>
       </PaperItem>
       <div className="grid md:grid-cols-2 md:gap-x-6">
@@ -64,7 +64,7 @@ export default function PhdApplicationPaper() {
         </PaperItem>
         <PaperItem no={13}><PaperField path="applicationForm.nationality" label="Nationality" need options={PHD_NATIONALITY} /></PaperItem>
       </div>
-      <PaperItem no={14}><PaperBoxes path="aadharNumber" label="Aadhaar no. (if any)" length={12} /></PaperItem>
+      <PaperItem no={14}><PaperDigits path="aadharNumber" label="Aadhaar no. (if any)" length={12} className="max-w-sm" placeholder="12-digit Aadhaar" /></PaperItem>
 
       <h3 className="mt-5 mb-2 text-sm font-bold text-slate-900">Details of the last Examination passed</h3>
       <PaperTable path="applicationForm.exams" first="Name of Examination" rows={PHD_EXAMS.map(([, label]) => label)} cols={exams} />

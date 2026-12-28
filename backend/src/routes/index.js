@@ -419,6 +419,45 @@ router.put('/phd/scholars/:id/course-marks', protect, requireRole('PhdAccountant
     grade: z.string().trim().min(1).max(5),
   }).strict()).length(4),
 }).strict()), phdInvC.saveCourseMarks);
+// the Guide / Supervisor Allotment Letter: the PhD Accountant's corrections (the supervisor's name may stay empty)
+router.patch('/phd/scholars/:id/guide-allotment', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(), faculty: courseText.optional(),
+  supervisorName: z.string().trim().max(200).optional(), designation: courseText.optional(), department: courseText.optional(),
+}).strict()), phdInvC.editGuideAllotment);
+// the Synopsis Letter: the coordinator writes the topic of research, the PhD Accountant corrects the letter
+const researchTopic = z.string().trim().min(1).max(300);
+router.put('/phd/scholars/:id/research-topic', protect, requireRole('PhdCoordinator'), val(z.object({ topic: researchTopic }).strict()), phdInvC.saveResearchTopic);
+router.patch('/phd/scholars/:id/synopsis-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(), department: courseText.optional(),
+  topic: researchTopic.optional(), supervisorName: z.string().trim().max(200).optional(),
+}).strict()), phdInvC.editSynopsisLetter);
+router.get('/phd/scholars/:id/research-letters/:key', protect, requireRole('PhdAccountant', 'PhdCoordinator', 'Admin'), phdInvC.openResearchLetter);
+const finalLetterFields = {
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(),
+  topic: z.string().trim().max(300).optional(), subject: z.string().trim().max(200).optional(),
+};
+router.patch('/phd/scholars/:id/viva-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  ...finalLetterFields, fatherName: z.string().trim().max(200).optional(),
+  supervisorName: z.string().trim().max(200).optional(), faculty: z.string().trim().max(200).optional(),
+}).strict()), phdInvC.editViva);
+router.patch('/phd/scholars/:id/notification-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  ...finalLetterFields, awardDate: courseDate.or(z.literal('')).optional(),
+}).strict()), phdInvC.editNotification);
+router.patch('/phd/scholars/:id/thesis-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(),
+  fatherName: z.string().trim().max(200).optional(), topic: z.string().trim().max(300).optional(),
+  subject: courseText.optional(),
+}).strict()), phdInvC.editThesis);
+router.patch('/phd/scholars/:id/pre-thesis-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(),
+  fatherName: z.string().trim().max(200).optional(), topic: z.string().trim().max(300).optional(),
+}).strict()), phdInvC.editPreThesis);
+router.patch('/phd/scholars/:id/rdc-letter', protect, requireRole('PhdAccountant'), val(z.object({
+  savedAt: z.string().datetime().nullable(), date: courseDate.optional(), meeting: courseDate.optional(),
+  name: courseText.optional(), fatherName: z.string().trim().max(200).optional(),
+  faculty: courseText.optional(), subject: courseText.optional(),
+  topic: z.string().trim().max(300).optional(), supervisorName: z.string().trim().max(200).optional(),
+}).strict()), phdInvC.editRdcLetter);
 const letterFields = {
   savedAt: z.string().datetime().nullable(),
   name: z.string().trim().min(1).max(200).optional(),

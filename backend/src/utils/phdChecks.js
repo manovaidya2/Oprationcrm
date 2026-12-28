@@ -15,12 +15,19 @@ const PARTS = {
   registration_letter:    { part: 'registration', printed: ['date', 'ref', 'name', 'childOf', 'subject', 'enrollmentNumber', 'faculty', 'mode'] },
   course_work_marksheet:  { part: 'courseMarks' },
   course_work_certificate: { part: 'certificate', printed: ['date', 'ref', 'name', 'scholarName', 'enrollmentNumber', 'faculty', 'subject', 'session', 'registrationDate', 'credits', 'cgpa'] },
+  guide_allotment_letter: { part: 'guide', printed: ['date', 'ref', 'name', 'enrollmentNumber', 'faculty', 'supervisorName', 'designation', 'department'] },
+  viva_voce_letter: { part: 'viva', printed: ['date', 'ref', 'name', 'fatherName', 'relation', 'enrollmentNumber', 'topic', 'subject', 'faculty', 'supervisorName'] },
+  notification: { part: 'notification', printed: ['date', 'ref', 'name', 'enrollmentNumber', 'topic', 'subject', 'awardDate'] },
+  thesis_letter: { part: 'thesis', printed: ['date', 'ref', 'name', 'fatherName', 'relation', 'enrollmentNumber', 'topic', 'subject'] },
+  pre_thesis_letter: { part: 'preThesis', printed: ['date', 'ref', 'name', 'fatherName', 'relation', 'enrollmentNumber', 'topic'] },
+  rdc_letter: { part: 'rdc', printed: ['date', 'meeting', 'ref', 'name', 'fatherName', 'relation', 'enrollmentNumber', 'faculty', 'subject', 'topic', 'supervisorName'] },
+  synopsis_letter:        { part: 'synopsis', printed: ['date', 'ref', 'name', 'department', 'enrollmentNumber', 'topic', 'supervisorName'] },
 };
 const PHD_CHECKED = Object.fromEntries(Object.entries(PARTS).map(([key, def]) => [key, { ...def, name: PHD_FIXED_ITEMS.deliverables.find(f => f.key === key).name }]));
 
 const fingerprint = (key, content) => createHash('sha1').update(JSON.stringify([key, ...PHD_CHECKED[key].printed.map(k => content?.[k] ?? null)])).digest('hex');
 
-// parts: { letter, offer, registration, courseMarks, certificate } as entranceResultView makes them
+// parts: { letter, offer, registration, courseMarks, certificate, guide, synopsis } as entranceResultView makes them
 // -> { key: { state: 'none' | 'requested' | 'changed' | 'verified', requestedAt, requestedByName, verifiedAt, verifiedByName, hash } }
 function phdChecksView(scholar, parts) {
   const out = {};
@@ -51,6 +58,30 @@ function phdCheckMissing(key, result, scholar) {
   }
   if (key === 'course_work_certificate' && !result.certificate) missing.push('the course work marksheet, verified by the PhD Accountant with the result Pass');
   if (key === 'course_work_marksheet' && !number) missing.push('the university enrollment number (ending in four digits)');
+  if (key === 'guide_allotment_letter') {
+    const g = result.guide;
+    if (!number) missing.push('the university enrollment number (ending in four digits)');
+    if (!g.faculty) missing.push('the faculty of registration');
+    if (!g.isoDate) missing.push('the date of the letter (the date sheet gives none for this student: the PhD Accountant sets it)');
+  }
+  if (key === 'synopsis_letter') {
+    const x = result.synopsis;
+    if (!number) missing.push('the university enrollment number (ending in four digits)');
+    if (!x.department) missing.push('the subject');
+    if (!x.topic) missing.push('the topic of research (write it in the letter\'s window)');
+    if (!x.isoDate) missing.push('the date of the letter (the date sheet gives none for this student: the PhD Accountant sets it)');
+  }
+  if (['pre_thesis_letter', 'thesis_letter', 'viva_voce_letter', 'notification'].includes(key)) {
+    const certificate = result[PHD_CHECKED[key].part];
+    if (key !== 'pre_thesis_letter' && !certificate.subject) missing.push('the research subject');
+    if (!certificate.ref) missing.push('the letter date and enrollment number ending in four digits');
+    if (!certificate.topic) missing.push('the thesis title');
+    if (!certificate.name) missing.push('the scholar name');
+  }
+  if (key === 'rdc_letter') {
+    if (!number) missing.push('the university enrollment number ending in four digits');
+    if (!result.rdc.isoDate || !result.rdc.meeting) missing.push('RDC meeting and letter dates');
+  }
   return missing;
 }
 

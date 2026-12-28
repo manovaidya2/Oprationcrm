@@ -21,10 +21,10 @@ import PhdEntrancePaper from './forms/PhdEntrancePaper';
 const STEPS = [
   { no: 1, key: 'application', label: 'Application Form' },
   { no: 2, key: 'entrance', label: 'Entrance Exam Form' },
-  { no: 3, key: 'rest', label: 'Fee, payment and documents' },
+  { no: 3, key: 'rest', label: 'Fee, documents and payment' },
 ];
-// 2013 to 2026, the newest first; a new year is added by itself when it starts
-const SESSIONS = Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2013 + 1 }, (_, i) => String(2013 + i)).reverse();
+const SESSIONS = ['2025-2028', '2024-2027', '2023-2026', '2022-2025', '2021-2024', '2020-2023', '2019-2022',
+  '2018-2021', '2017-2020', '2016-2019', '2015-2018', '2014-2017', '2013-2016'];
 const isNecu = u => /north\s*east\s*christian/i.test(u.name || '') || /^necu$/i.test(u.shortName || '');
 // the first step that is not complete (3 when both forms are)
 const openStep = s => (!s?.forms?.application?.complete ? 1 : !s.forms.entrance.complete ? 2 : 3);
@@ -84,6 +84,8 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
   const top = useRef(null);
 
   const form = data;
+  const current = form.session?.trim().replace(/\s*[-\u2013\u2014/]\s*/g, '-').replace(/-(\d{2})$/, '-20$1').replace(/^2020-2024$/, '2020-2023');
+  const session = SESSIONS.find(range => range === current || range.slice(0, 4) === current) || '';
 
   // the universities this centre may apply to (all active ones when no list was set for it); NECU is chosen by itself
   useEffect(() => {
@@ -168,6 +170,7 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
       if (payErr) return toast.error(payErr.replace(/^Payment:/, 'Research Work payment:'));
     }
     if (how === 'submit') {
+      if (!session) return toast.error('Please select a PhD session');
       if (!form.universityId) return toast.error('Please select a university');
       if (!(admissionFee > 0)) return toast.error('Enter the admission fee');
       const workErr = phdWorkProblem(work);
@@ -181,6 +184,7 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
     if (work.selected && work.document) files.workDocument = work.document;
     const body = {
       ...data,
+      session: session || data.session,
       admissionFee,
       phdWork: phdWorkData(work),
       removeDocuments: removePdf && !pdf,
@@ -298,11 +302,10 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
                   </Select>
                 </Field>
                 <Field label="Session">
-                  <Select value={form.session} onValueChange={v => set('session', v)}>
+                  <Select value={session} onValueChange={v => set('session', v)}>
                     <SelectTrigger className="mt-1 h-10 border-slate-200" aria-label="Session"><SelectValue placeholder="Select session…" /></SelectTrigger>
                     <SelectContent className="max-h-72">
-                      {/* a session typed before this list came stays selectable */}
-                      {[...(form.session && !SESSIONS.includes(form.session) ? [form.session] : []), ...SESSIONS].map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+                      {SESSIONS.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </Field>
@@ -313,6 +316,33 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
             <div className="sm:max-w-xs">
               <Field id="phd-fee" label="Total admission fee (₹) *" type="text" inputMode="numeric" autoComplete="off" value={form.admissionFee}
                 onChange={e => set('admissionFee', digitsOnly(e.target.value))} />
+            </div>
+          </Section>
+
+          <Section title="Documents *" hint="All the student's documents (marksheets, ID proof …) in one PDF file. Maximum file size: 10 MB.">
+            <div className={`flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${hasPdf ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-700">{PHD_DOCUMENTS_NAME}</p>
+                {pdf && <p className="mt-0.5 truncate text-xs font-medium text-teal-800">New file: {pdf.name}</p>}
+                {!pdf && savedPdf && (
+                  <a href={`${MEDIA}${savedPdf.fileUrl}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-teal-700 hover:underline">
+                    <Paperclip className="h-3 w-3 shrink-0" /><span className="truncate">{savedPdf.fileName || 'View the PDF'}</span>
+                  </a>
+                )}
+                {!hasPdf && <p className="text-xs text-slate-400">Accepted format: PDF only.</p>}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <label className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-teal-600">
+                  {hasPdf ? 'Change PDF' : 'Choose PDF'}
+                  <input type="file" accept="application/pdf,.pdf" className="sr-only" aria-label={hasPdf ? 'Change the documents PDF' : 'Choose the documents PDF'}
+                    onChange={e => { pickPdf(e.target.files?.[0] || null); e.target.value = ''; }} />
+                </label>
+                {hasPdf && (
+                  <button type="button" onClick={clearPdf} aria-label="Remove the documents PDF" className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </Section>
 
@@ -370,33 +400,6 @@ export default function PhdScholarForm({ centerId, scholar, startStep, onBack, o
               <span className="text-sm font-semibold text-slate-800">{payments.length ? 'Add another payment now' : 'Add a payment now'}</span>
             </label>
             {payOn && <div className="mt-3"><PhdPaymentFields value={payment} onChange={v => { touch(); setPayment(v); }} onAccounts={setAccounts} /></div>}
-          </Section>
-
-          <Section title="Documents *" hint="All the student's documents (marksheets, ID proof …) in one PDF file. Maximum file size: 10 MB.">
-            <div className={`flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between ${hasPdf ? 'border-teal-200 bg-teal-50/60' : 'border-slate-200 bg-slate-50'}`}>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-700">{PHD_DOCUMENTS_NAME}</p>
-                {pdf && <p className="mt-0.5 truncate text-xs font-medium text-teal-800">New file: {pdf.name}</p>}
-                {!pdf && savedPdf && (
-                  <a href={`${MEDIA}${savedPdf.fileUrl}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-teal-700 hover:underline">
-                    <Paperclip className="h-3 w-3 shrink-0" /><span className="truncate">{savedPdf.fileName || 'View the PDF'}</span>
-                  </a>
-                )}
-                {!hasPdf && <p className="text-xs text-slate-400">Accepted format: PDF only.</p>}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <label className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-teal-600">
-                  {hasPdf ? 'Change PDF' : 'Choose PDF'}
-                  <input type="file" accept="application/pdf,.pdf" className="sr-only" aria-label={hasPdf ? 'Change the documents PDF' : 'Choose the documents PDF'}
-                    onChange={e => { pickPdf(e.target.files?.[0] || null); e.target.value = ''; }} />
-                </label>
-                {hasPdf && (
-                  <button type="button" onClick={clearPdf} aria-label="Remove the documents PDF" className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            </div>
           </Section>
 
           </div>
