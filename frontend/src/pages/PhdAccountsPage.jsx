@@ -38,7 +38,7 @@ export default function PhdAccountsPage() {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Accounts" onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} backLabel="PhD Admissions" onBack={() => { setOpenId(null); load(); }} />;
 
   const list = rows || [];
   const running = list.filter(s => s.status !== 'Cancelled');
@@ -70,7 +70,7 @@ export default function PhdAccountsPage() {
     <div className="space-y-5">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-800">PhD Accounts</h1>
+          <h1 className="text-2xl font-bold text-slate-800">PhD Admissions</h1>
           <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-bold text-white">PhD</span>
         </div>
         <p className="mt-1 text-sm text-slate-500">PhD admissions the PhD Coordinator sent to you. Check the details and every payment, then approve for the university.</p>

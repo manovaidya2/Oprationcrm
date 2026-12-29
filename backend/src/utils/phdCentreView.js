@@ -16,12 +16,12 @@ function centreText(text) {
 function forCentre(obj, user) {
   if (!CENTRE_SIDE.includes(user?.role)) return obj;
   const { accountantCheck: _check, entranceResult: _result, ...rest } = obj;   // the letter reaches the centre when the PhD team sends it
-  const own = role => !['PhdAccountant', 'University'].includes(role);
   return {
     ...rest,
     cancelReason: centreText(obj.cancelReason),
-    payments: (obj.payments || []).map(({ verifiedBy: _by, ...p }) => p),
-    statusHistory: (obj.statusHistory || []).map(h => ({ ...h, note: centreText(h.note), ...(own(h.role) ? {} : { role: 'PhD team', changedBy: { name: 'PhD team' } }) })),
+    payments: (obj.payments || []).map(({ verifiedBy: _by, place: _place, withCoordinator: _with, sentAt: _sent, sentBy: _sentBy, ...p }) => p),
+    // its page shows no history; what the PhD team did does not even reach it (it sees the reason, the payment, the timeline in their place on the page)
+    statusHistory: (obj.statusHistory || []).filter(h => CENTRE_SIDE.includes(h.role)),
   };
 }
 

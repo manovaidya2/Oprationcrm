@@ -61,7 +61,7 @@ export default function PhdAdmissionsPage({ embedded = false }) {
   return (
     <div className="space-y-5">
       <PhdPageHead title="PhD Admissions" embedded={embedded}
-        about="New PhD requests from the centres. Open a request, check it and send it to the PhD Accountant: after that it is listed in PhD Students." />
+        about="New PhD requests from the centres. Open a request, check it, make its timeline and send it to the PhD Accountant: after that it is listed in PhD Students." />
 
       <PhdStatTiles tiles={tiles} loading={!rows} />
 
@@ -84,7 +84,7 @@ export default function PhdAdmissionsPage({ embedded = false }) {
           title={filtering ? 'No results found' : tab === 'check' ? 'No new request to check' : 'Nothing is with a centre for correction'}
           about={filtering ? 'Change the search or the centre' : tab === 'check' ? 'A PhD admission shows here when a centre submits it' : 'A request you send back shows here until the centre sends it again'} />
       ) : (
-        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'PhD' }, { label: 'Admission fee', right: true }, { label: 'Research Work' }, { label: tab === 'check' ? 'Came to you' : 'What to correct' }, { label: '' }]}>
+        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'PhD' }, { label: 'Admission fee', right: true }, { label: 'Research Work' }, ...(tab === 'check' ? [{ label: 'Timeline' }] : []), { label: tab === 'check' ? 'Came to you' : 'What to correct' }, { label: '' }]}>
           {filtered.map(s => {
             const fees = s.fees || {};
             const days = phdDaysSince(s.sentAt);
@@ -104,6 +104,13 @@ export default function PhdAdmissionsPage({ embedded = false }) {
                     <span className="whitespace-nowrap rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700">Applied · {rupee(s.phdWork.fee)}</span>
                   ) : <span className="text-xs text-slate-400">Not taken</span>}
                 </td>
+                {tab === 'check' && (
+                  <td className="px-4 py-3">
+                    {s.timeline?.startDate
+                      ? <span className="whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Made</span>
+                      : <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">To make</span>}
+                  </td>
+                )}
                 <td className="max-w-72 px-4 py-3">
                   {tab === 'check' ? (
                     <>

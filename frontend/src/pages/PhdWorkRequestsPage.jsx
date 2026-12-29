@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, ChevronRight, ClipboardCheck, ClipboardList, Undo2 } from 'lucide-react';
+import { CalendarClock, ChevronRight, ClipboardCheck, ClipboardList, Fingerprint, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_TIMELINE_STATUSES, PHD_WORK_STAGE, phdDate, phdPhaseText, phdStatus, rupee } from '@/lib/phd';
+import { PHD_MAKE_TIMELINE, PHD_WORK_STAGE, phdDate, phdOrcidMissing, phdPhaseText, phdStatus, phdWorkCameBack, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
-import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
+import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdOrcidCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
 // Every scholar Research Work is asked for: taken with the admission, or applied for later by the centre.
 // Research Work is apart from the admission: its fee is not in the admission fee, and it has its own timeline. A row opens the
-// Research Work side of the scholar. Its payment comes later.
+// Research Work side of the scholar, where the coordinator checks the request: he fills an ORCID iD the centre left empty
+// and makes its timeline (without these two the request cannot be sent on), then sends it to the PhD Accountant.
 // embedded: shown as a tab of Admin's PhD page, which has the heading already.
 export default function PhdWorkRequestsPage({ embedded = false }) {
   const { user } = useAuth();
@@ -39,34 +40,34 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
   const when = s => new Date(s.phdWork?.appliedAt || s.submittedAt || 0);
   const all = [...(rows || [])].sort((a, b) => when(b) - when(a));
   const later = s => s.phdWork?.appliedWith === 'later';
-  // its timeline can be made once the admission is checked and sent on
-  const toMake = s => PHD_TIMELINE_STATUSES.includes(s.status) && !s.workTimeline?.startDate;
+  // its timeline is made before the request is sent on
+  const toMake = s => PHD_MAKE_TIMELINE.includes(s.status) && !s.workTimeline?.startDate;
   const live = s => s.status !== 'Cancelled';   // nothing is left to do on a cancelled admission
   const groups = {
-    all, check: all.filter(s => live(s) && s.workStage === 'check'), back: all.filter(s => live(s) && s.workStage === 'back'),
+    all, check: all.filter(s => live(s) && s.workStage === 'check'), orcid: all.filter(phdOrcidMissing), back: all.filter(s => live(s) && s.workStage === 'back'),
     sent: all.filter(s => live(s) && s.workStage === 'forwarded'),
-    make: all.filter(toMake), admission: all.filter(s => !later(s)), later: all.filter(later),
+    make: all.filter(toMake), later: all.filter(later),
   };
   const centres = [...new Map(all.filter(s => s.center?._id).map(s => [s.center._id, s.center])).values()]
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const q = search.trim().toLowerCase();
   const filtered = groups[tab].filter(s => (centre === 'all' || s.center?._id === centre)
-    && (!q || [s.name, s.phone, s.subject, s.center?.name].some(v => String(v || '').toLowerCase().includes(q))));
+    && (!q || [s.name, s.phone, s.subject, s.center?.name, s.phdWork?.orcidId].some(v => String(v || '').toLowerCase().includes(q))));
   const filtering = q || centre !== 'all';
 
   const tiles = [
-    { label: 'Research Work requests',  caption: 'Every scholar who asked for it', icon: ClipboardList, tone: 'bg-teal-50 text-teal-700',     value: all.length },
-    { label: 'To check',           caption: 'Waiting for the PhD Coordinator', icon: ClipboardCheck, tone: 'bg-amber-50 text-amber-700',  value: groups.check.length },
+    { label: 'To check',           caption: 'Waiting for the PhD Coordinator', icon: ClipboardCheck, tone: 'bg-teal-50 text-teal-700',    value: groups.check.length },
+    { label: 'ORCID iD to fill',   caption: 'Cannot be sent on without it',   icon: Fingerprint,   tone: 'bg-amber-50 text-amber-700',   value: groups.orcid.length },
     { label: 'Sent back',          caption: 'With the centre to correct',     icon: Undo2,         tone: 'bg-rose-50 text-rose-700',     value: groups.back.length },
     { label: 'Timeline to make',   caption: 'Research Work timeline not made',     icon: CalendarClock, tone: 'bg-violet-50 text-violet-700', value: groups.make.length },
   ];
   const tabs = [
     { key: 'check',     label: 'To check',           count: groups.check.length },
+    { key: 'orcid',     label: 'ORCID iD to fill',   count: groups.orcid.length },
     { key: 'back',      label: 'Sent back',          count: groups.back.length },
     { key: 'sent',      label: 'With PhD Accountant', count: groups.sent.length },
     { key: 'all',       label: 'All requests',       count: groups.all.length },
     { key: 'make',      label: 'Timeline to make',   count: groups.make.length },
-    { key: 'admission', label: 'With the admission', count: groups.admission.length },
     { key: 'later',     label: 'Applied later',      count: groups.later.length },
   ];
 
@@ -79,7 +80,7 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
 
       <div className="flex flex-col gap-3">
         <PhdTabs work label="Research Work requests by when they were asked" tabs={tabs} value={tab} onChange={setTab} loading={!rows} />
-        <PhdFilters search={search} onSearch={setSearch} label="Search Research Work" placeholder="Search by scholar or centre…"
+        <PhdFilters search={search} onSearch={setSearch} label="Search Research Work" placeholder="Search by scholar, centre or ORCID iD…"
           centres={centres} centre={centre} onCentre={setCentre} />
       </div>
 
@@ -87,7 +88,7 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
         <PhdEmpty icon={ClipboardList} title={filtering ? 'No results found' : all.length === 0 ? 'No Research Work request yet' : 'No request in this tab'}
           about={filtering ? 'Change the search or the centre' : all.length === 0 ? 'A scholar shows here when the centre asks for Research Work, with the admission or later' : 'Look in the other tabs'} />
       ) : (
-        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Asked on' }, { label: 'Request' }, { label: 'Admission' }, { label: 'Research Work charge', right: true }, { label: 'Research Work timeline' }, { label: '' }]}>
+        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Asked on' }, { label: 'ORCID iD' }, { label: 'Charge', right: true }, { label: 'Request' }, { label: 'Admission' }, { label: 'Timeline' }, { label: '' }]}>
           {filtered.map(s => {
             const st = phdStatus(s.status);
             const stage = live(s) ? PHD_WORK_STAGE[s.workStage] : null;
@@ -98,18 +99,20 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
                   <div className="whitespace-nowrap text-slate-800">{phdDate(s.phdWork?.appliedAt || s.submittedAt)}</div>
                   <div className={`whitespace-nowrap text-xs font-medium ${later(s) ? 'text-amber-700' : 'text-slate-500'}`}>{later(s) ? 'Applied later' : 'With the admission'}</div>
                 </td>
-                <td className="px-4 py-3">{stage ? <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${stage.color}`}>{stage.label}</span> : <span className="text-xs text-slate-400">—</span>}</td>
-                <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span></td>
+                <PhdOrcidCell scholar={s} onFill={coordinator && phdOrcidMissing(s) ? setOpenId : undefined} />
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <div className="font-semibold tabular-nums text-slate-900">{rupee(s.phdWork?.fee)}</div>
                   <div className={`text-xs tabular-nums ${s.fees?.work?.paid > 0 ? 'text-slate-600' : 'text-amber-700'}`}>{s.fees?.work?.paid > 0 ? `${rupee(s.fees.work.paid)} paid` : 'No payment'}</div>
                 </td>
+                <td className="px-4 py-3">{stage ? <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${stage.color}`}>{stage.label}</span> : <span className="text-xs text-slate-400">—</span>}
+                  {live(s) && phdWorkCameBack(s) && <div className="mt-1 whitespace-nowrap text-xs font-medium text-rose-700">{coordinator ? 'Came back to you' : 'Came back'}</div>}</td>
+                <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span></td>
                 <td className="px-4 py-3">
                   {s.workTimeline?.startDate ? <span className="whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-800">{phdPhaseText(s.workTimeline, s.workTimelineNow)}</span>
                     : toMake(s) ? (coordinator
                       ? <button type="button" onClick={e => { e.stopPropagation(); setMaking(true); setOpenId(s._id); }} className="whitespace-nowrap rounded-lg bg-violet-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-1">Make timeline</button>
                       : <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">To make</span>)
-                    : <span className="text-xs text-slate-500">{s.status === 'Cancelled' ? 'Admission cancelled' : 'After the admission is checked'}</span>}
+                    : <span className="text-xs text-slate-500">{s.status === 'Cancelled' ? 'Admission cancelled' : 'Admission is with the centre'}</span>}
                 </td>
                 <td className="px-2 py-3 text-slate-300"><ChevronRight className="h-4 w-4" /></td>
               </tr>

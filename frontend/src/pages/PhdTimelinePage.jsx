@@ -4,12 +4,15 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_PHASES, PHD_PHASE_STYLES, PHD_WORK_PHASES, phdDate, phdDaysSince, rupee } from '@/lib/phd';
+import { PHD_PHASES, PHD_PHASE_STYLES, PHD_WORK_PHASES, phdDate, phdDaysSince, phdStatus, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
 const days = n => `${n} day${n === 1 ? '' : 's'}`;
 const shortDate = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '');
+const notSent = s => s.status === 'Submitted';   // still with the coordinator: nothing is cancelled before the admission is sent on
+const willCancel = s => s.fees?.due > 0 && !notSent(s);
+const NotSent = () => <span className="whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">Not sent to accountant yet</span>;
 const SOON_DAYS = 5;   // "cancels in N days" turns red from this many days before
 
 // One scholar on the board, under the phase running today
@@ -19,7 +22,8 @@ function PhaseCard({ s, stage, onOpen }) {
   const phase = s.timeline.phases[stage.no - 1] || {};
   const pct = fees.total > 0 ? Math.min(100, Math.round(((fees.paid || 0) / fees.total) * 100)) : 0;
   const lastPhase = stage.no === PHD_PHASES;
-  const cancelSoon = fees.due > 0 && now.cancelInDays <= SOON_DAYS;
+  const unpaid = willCancel(s);
+  const cancelSoon = unpaid && now.cancelInDays <= SOON_DAYS;
   return (
     <button type="button" onClick={() => onOpen(s._id)}
       className={`w-full rounded-lg border bg-white p-3 text-left shadow-sm transition hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${cancelSoon ? 'border-red-300 ring-1 ring-red-200' : 'border-slate-200 hover:border-slate-300'}`}>
@@ -43,10 +47,11 @@ function PhaseCard({ s, stage, onOpen }) {
         </div>
       </div>
 
-      {(fees.pending > 0 || ((cancelSoon || lastPhase) && fees.due > 0)) && (
+      {(notSent(s) || fees.pending > 0 || ((cancelSoon || lastPhase) && unpaid)) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          {notSent(s) && <NotSent />}
           {fees.pending > 0 && <span className="rounded-full bg-blue-50 px-2 py-0.5 font-medium text-blue-700">{rupee(fees.pending)} to be checked</span>}
-          {fees.due > 0 && (cancelSoon || lastPhase) && (
+          {unpaid && (cancelSoon || lastPhase) && (
             <span className={`rounded-full px-2 py-0.5 font-semibold ${cancelSoon ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700'}`}>
               {now.cancelInDays > 0 ? `Auto-cancel in ${days(now.cancelInDays)}` : 'Auto-cancel today'}
             </span>
@@ -74,6 +79,7 @@ function WorkCard({ s, stage, onOpen }) {
       <div className="mt-2 rounded-md bg-violet-50/70 px-2.5 py-2 text-xs text-slate-800">
         Research Work charge <span className="font-semibold tabular-nums">{rupee(s.phdWork?.fee)}</span>
       </div>
+      {s.workStage !== 'forwarded' && <div className="mt-2"><NotSent /></div>}
     </button>
   );
 }
@@ -83,7 +89,7 @@ const KINDS = [
   { key: 'work',      label: 'Research Work timeline',  icon: ClipboardList, on: 'bg-violet-700 text-white', focus: 'focus-visible:ring-violet-600' },
 ];
 
-// PhD Timeline: two boards kept apart, the admission timelines and the Research Work timelines (kind). On a board: every scholar whose timeline is made, as a board: one tall column for each phase, the scholar
+// Timeline: two boards kept apart, the admission timelines and the Research Work timelines (kind). On a board: every scholar whose timeline is made, as a board: one tall column for each phase, the scholar
 // under the phase that is running today (as the Admission Timeline of the regular courses has its columns).
 // The other tabs: who still needs a timeline, who has not started, whose phases are over, who was cancelled.
 // embedded: shown as a tab of Admin's PhD page, which has the heading already.
@@ -109,7 +115,7 @@ export default function PhdTimelinePage({ embedded = false }) {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdTeamScholar scholarId={openId} area={kind} section="timeline" backLabel="PhD Timeline" make={making} onBack={() => { setOpenId(null); setMaking(false); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} area={kind} section="timeline" backLabel="Timeline" make={making} onBack={() => { setOpenId(null); setMaking(false); load(); }} />;
 
   const isWork = kind === 'work';
   const source = isWork ? data?.work : data;
@@ -129,7 +135,7 @@ export default function PhdTimelinePage({ embedded = false }) {
   const onBoard = rows.filter(s => nowOf(s)?.phase >= 1 && !nowOf(s).over);
   const upcoming = inPhase(0);
   const over = inPhase(phaseCount + 1);
-  const cancelSoon = isWork ? 0 : rows.filter(s => s.fees?.due > 0 && s.timelineNow?.phase >= 1 && s.timelineNow?.cancelInDays <= SOON_DAYS).length;
+  const cancelSoon = isWork ? 0 : rows.filter(s => willCancel(s) && s.timelineNow?.phase >= 1 && s.timelineNow?.cancelInDays <= SOON_DAYS).length;
   const filtering = q || centre !== 'all';
 
   const tabs = [
@@ -154,7 +160,7 @@ export default function PhdTimelinePage({ embedded = false }) {
 
   return (
     <div className="space-y-5">
-      <PhdPageHead title="PhD Timeline" embedded={embedded}
+      <PhdPageHead title="Timeline" embedded={embedded}
         about="Each scholar stands under the phase that is running today. The admission has 4 phases, the Research Work has its own 2 phases." />
 
       <div role="tablist" aria-label="Which timeline" className="inline-flex w-full gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-auto">
@@ -228,16 +234,21 @@ export default function PhdTimelinePage({ embedded = false }) {
           </div>
         </section>
       ) : tab === 'make' ? (
-        waiting.length === 0 ? nothing('No timeline is waiting to be made', isWork ? 'A scholar with Research Work shows here after the admission is sent to the PhD Accountant, until the Research Work timeline is made' : 'A scholar shows here after the request is sent to the PhD Accountant, until the timeline is made') : (
-          <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Sent to accountant' }, ...moneyHeads]}>
+        waiting.length === 0 ? nothing('No timeline is waiting to be made', isWork ? 'A scholar shows here when the centre applies for Research Work, until its timeline is made' : 'A scholar shows here when the centre submits the admission, until its timeline is made') : (
+          <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Admission' }, { label: isWork ? 'Asked on' : 'Submitted on' }, ...moneyHeads]}>
             {waiting.map(s => {
-              const waited = phdDaysSince(s.coordinatorCheck?.at);
+              const st = phdStatus(s.status);
+              const came = (isWork && s.phdWork?.appliedAt) || s.submittedAt;
+              const waited = phdDaysSince(came);
               return (
                 <tr key={s._id} onClick={() => setOpenId(s._id)} className={rowClass}>
                   <PhdNameCell scholar={s} onOpen={setOpenId} line={s.subject ? `PhD in ${s.subject}` : ''} />
                   <td className="px-4 py-3">
-                    <div className="whitespace-nowrap text-slate-800">{phdDate(s.coordinatorCheck?.at)}</div>
-                    {s.coordinatorCheck?.at && <div className={`text-xs font-medium ${waited >= 2 ? 'text-amber-700' : 'text-slate-500'}`}>{waited <= 0 ? 'Today' : `${days(waited)} ago`}</div>}
+                    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="whitespace-nowrap text-slate-800">{phdDate(came)}</div>
+                    {came && <div className={`text-xs font-medium ${waited >= 2 ? 'text-amber-700' : 'text-slate-500'}`}>{waited <= 0 ? 'Today' : `${days(waited)} ago`}</div>}
                   </td>
                   {money(s)}
                   <td className="px-4 py-3 text-right">
@@ -274,10 +285,10 @@ export default function PhdTimelinePage({ embedded = false }) {
                 <PhdNameCell scholar={s} onOpen={setOpenId} line={s.subject ? `PhD in ${s.subject}` : ''} />
                 <td className="whitespace-nowrap px-4 py-3 text-slate-800">{phdDate(timelineOf(s).phases.at(-1).endDate)}</td>
                 {!isWork && <td className="px-4 py-3">
-                  {s.fees?.due > 0
+                  {notSent(s) ? <NotSent /> : s.fees?.due > 0
                     ? <span className="whitespace-nowrap rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white">{s.timelineNow.cancelInDays > 0 ? `Auto-cancel in ${days(s.timelineNow.cancelInDays)}` : 'Auto-cancel today'}</span>
                     : <span className="whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Fee complete</span>}
-                  {s.fees?.due > 0 && <div className="mt-1 text-xs text-slate-500">on {phdDate(s.timeline.cancelOn)}</div>}
+                  {willCancel(s) && <div className="mt-1 text-xs text-slate-500">on {phdDate(s.timeline.cancelOn)}</div>}
                 </td>}
                 {money(s)}{arrow}
               </tr>

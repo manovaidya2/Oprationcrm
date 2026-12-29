@@ -13,8 +13,8 @@ function cleanOrcid(value) {
   return /^\d{15}[\dX]$/.test(chars) ? chars.match(/.{4}/g).join('-') : null;
 }
 
-// What the centre sent -> what is stored. Only the fee is needed; the ORCID iD is optional (and so is the document,
-// which the controller saves). `strict`: the admission is being submitted (or the work applied for), so it
+// What the centre sent -> what is stored. Only the fee is needed; the centre may leave the ORCID iD empty (the PhD
+// Coordinator fills it before the request is sent on) and the document too, which the controller saves. `strict`: the admission is being submitted (or the work applied for), so it
 // must be complete; a draft may be half filled.
 function cleanPhdWork(input, { strict = false } = {}) {
   const src = input && typeof input === 'object' ? input : {};
@@ -30,11 +30,22 @@ function cleanPhdWork(input, { strict = false } = {}) {
 
 // Where a Research Work request is: 'check' (with the PhD Coordinator), 'back' (sent back to the centre to correct),
 // 'forwarded' (the coordinator sent it on to the PhD Accountant); '' when Research Work is not applied for.
+// A request cannot be with the PhD Accountant without an ORCID iD: one that was sent on before that rule is with the
+// coordinator again ('check') until he fills the iD and sends it.
+const SENT_ON = ['With_Accountant', 'Accepted'];
+const NO_ORCID = { $in: ['', null] };   // (null: also a request saved before the field was there)
+const phdWorkCameBack = work => !!work?.selected && SENT_ON.includes(work.status) && !work.orcidId;
 function phdWorkStage(work) {
   if (!work?.selected) return '';
   if (work.status === 'Changes_Requested') return 'back';
-  return ['With_Accountant', 'Accepted'].includes(work.status) ? 'forwarded' : 'check';
+  return SENT_ON.includes(work.status) && work.orcidId ? 'forwarded' : 'check';
 }
+// the same as filters for the lists and the badges
+const PHD_WORK_FORWARDED = { 'phdWork.selected': true, 'phdWork.status': { $in: SENT_ON }, 'phdWork.orcidId': { $nin: ['', null] } };
+const PHD_WORK_TO_CHECK = { 'phdWork.selected': true, $or: [
+  { 'phdWork.status': { $nin: ['Changes_Requested', ...SENT_ON] } },
+  { 'phdWork.status': { $in: SENT_ON }, 'phdWork.orcidId': NO_ORCID },
+] };
 
 // The admission fee against the payments entered for it (a rejected payment counts for nothing).
 // Research Work is apart from it: its charge is NOT in the total, and a payment entered for it (purpose 'work') is
@@ -55,4 +66,4 @@ function phdFees(scholar) {
   return { admissionFee, phdWorkFee, total, verified, pending, paid: verified + pending, due: Math.max(0, total - verified - pending), work };
 }
 
-module.exports = { cleanPhdWork, phdFees, phdWorkStage };
+module.exports = { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack, PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK };

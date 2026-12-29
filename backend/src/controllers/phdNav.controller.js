@@ -2,27 +2,21 @@
 // ({ '/phd-admissions': 3, … }; a page with nothing to count is left out). Apart from the regular /nav-counts.
 const asyncHandler = require('express-async-handler');
 const PhdScholar = require('../models/PhdScholar');
-const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
-const { phdWorkStage } = require('../utils/phdWork');
+const { PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE } = require('../utils/phdTimeline');
+const { PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK } = require('../utils/phdWork');
+const { phdPaymentPlace, PHD_PLACE_FIELDS } = require('../utils/phdPayments');
 const { entranceResultView } = require('../utils/phdEntranceResult');
 const { PHD_CHECKED } = require('../utils/phdChecks');
 const { INVENTORY_FIELDS } = require('./phdInventory.controller');
 
 const count = filter => PhdScholar.countDocuments(filter);
 const LIVE = { $nin: ['Draft', 'Cancelled'] };
-// a Research Work request the coordinator has not decided on yet (utils/phdWork.js phdWorkStage 'check')
-const WORK_TO_CHECK = { status: LIVE, 'phdWork.selected': true, 'phdWork.status': { $nin: ['Changes_Requested', 'With_Accountant', 'Accepted'] } };
-const PAYMENT_CHECK = [...PHD_TIMELINE_STATUSES, 'Cancelled'];   // as in phdAccountant.controller.js
 
-// payments the PhD Accountant can check now (a Research Work payment: once its request is sent on)
-async function paymentsToCheck() {
-  const rows = await PhdScholar.find({ status: { $in: PAYMENT_CHECK }, 'payments.status': 'pending' })
-    .select('status phdWork.selected phdWork.status payments.status payments.purpose').lean();
-  let n = 0;
-  for (const s of rows) {
-    const workOpen = s.status === 'Cancelled' || phdWorkStage(s.phdWork) === 'forwarded';
-    n += (s.payments || []).filter(p => p.status === 'pending' && (p.purpose !== 'work' || workOpen)).length;
-  }
+// unchecked payments that wait at one place ('coordinator' | 'accountant'): { admission, work }
+async function paymentsAt(place) {
+  const rows = await PhdScholar.find({ status: { $ne: 'Draft' }, 'payments.status': 'pending' }).select(PHD_PLACE_FIELDS).lean();
+  const n = { admission: 0, work: 0 };
+  for (const s of rows) for (const p of s.payments || []) if (p.status === 'pending' && phdPaymentPlace(p, s) === place) n[p.purpose === 'work' ? 'work' : 'admission'] += 1;
   return n;
 }
 
@@ -38,17 +32,22 @@ exports.counts = asyncHandler(async (req, res) => {
   const jobs = {};
   if (role === 'PhdCoordinator') {
     jobs['/phd-admissions'] = count({ status: 'Submitted' });                       // sent by a centre, to check
-    jobs['/phd-research-work'] = count(WORK_TO_CHECK);                               // Research Work requests to check
+    jobs['/phd-research-work'] = count({ status: LIVE, ...PHD_WORK_TO_CHECK });                               // Research Work requests to check
+    const toSend = paymentsAt('coordinator');                                        // payments of centres to send to the accountant
+    jobs['/phd-fees'] = toSend.then(n => n.admission);
+    jobs['/phd-research-payments'] = toSend.then(n => n.work);
     jobs['/phd-timeline'] = Promise.all([                                            // timelines to make
-      count({ status: { $in: PHD_TIMELINE_STATUSES }, 'timeline.startDate': { $exists: false } }),
-      count({ status: { $in: PHD_TIMELINE_STATUSES }, 'phdWork.selected': true, 'workTimeline.startDate': { $exists: false } }),
+      count({ status: { $in: PHD_MAKE_TIMELINE }, 'timeline.startDate': { $exists: false } }),
+      count({ status: { $in: PHD_MAKE_TIMELINE }, 'phdWork.selected': true, 'workTimeline.startDate': { $exists: false } }),
     ]).then(([a, b]) => a + b);
   } else if (role === 'PhdAccountant') {
     jobs['/phd-accounts'] = count({ status: 'With_Accountant' });                    // waiting for the accountant's decision
-    jobs['/phd-payments'] = paymentsToCheck();
+    const toCheck = paymentsAt('accountant');
+    jobs['/phd-payments'] = toCheck.then(n => n.admission);
+    jobs['/phd-research-payments'] = toCheck.then(n => n.work);
     // Research Work requests sent on to him that have a payment to check
-    jobs['/phd-research-accounts'] = count({ status: { $ne: 'Draft' }, 'phdWork.selected': true, 'phdWork.status': { $in: ['With_Accountant', 'Accepted'] },
-      payments: { $elemMatch: { status: 'pending', purpose: 'work' } } });
+    jobs['/phd-research-accounts'] = count({ status: { $ne: 'Draft' }, ...PHD_WORK_FORWARDED,
+      payments: { $elemMatch: { status: 'pending', purpose: 'work', withCoordinator: { $ne: true } } } });
     jobs['/phd-verification'] = documentsToVerify();
   } else if (role === 'Center' && req.user.centerId) {
     // sent back to the centre to correct: the admission, or its Research Work request

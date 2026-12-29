@@ -12,14 +12,15 @@ const University = require('../models/University');
 const PhdBank = require('../models/PhdBank');
 const { audit } = require('../utils/helpers');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
-const { cleanPhdWork, phdFees, phdWorkStage } = require('../utils/phdWork');
+const { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack } = require('../utils/phdWork');
 const { notifyRole } = require('../utils/helpers');
 const { phdItemLists } = require('../utils/phdItems');
 const { cleanApplicationForm, cleanEntranceForm, syncForms, phdFormsState, phdFormsProblem } = require('../utils/phdForms');
 const { PHD_ROLES } = require('../utils/phdRoles');
 const { entranceResultView } = require('../utils/phdEntranceResult');
 const { forCentre } = require('../utils/phdCentreView');
-const { PHD_TIMELINE_STATUSES, phdTimelines } = require('../utils/phdTimeline');
+const { phdTimelines } = require('../utils/phdTimeline');
+const { phdPastCoordinator, phdPaymentPlace } = require('../utils/phdPayments');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -149,7 +150,8 @@ function applyPhdWorkOfForm(scholar, d, files, user, strict) {
     appliedWith: clean.selected ? (keep && before.appliedWith ? before.appliedWith : 'admission') : '',
     appliedAt:   clean.selected ? (keep && before.appliedAt ? before.appliedAt : new Date()) : undefined,
     appliedBy:   clean.selected ? (keep && before.appliedBy ? before.appliedBy : user._id) : undefined,
-    status:      clean.selected && keep ? (before.status || '') : '',
+    // (one that came back to the coordinator for its ORCID iD does not go on by itself when the centre fills it here)
+    status:      clean.selected && keep ? (phdWorkCameBack(before) ? 'Requested' : before.status || '') : '',
     sentBackReason: clean.selected && keep ? (before.sentBackReason || '') : '',
     forwardedAt: clean.selected && keep ? before.forwardedAt : undefined,
     forwardedBy: clean.selected && keep ? before.forwardedBy : undefined,
@@ -260,7 +262,8 @@ function markSubmitted(scholar, user) {
 // what the pages get: the scholar with its fee figures
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
-  return { ...obj, fees: phdFees(obj), workStage: phdWorkStage(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj), entranceResult: entranceResultView(obj) };
+  const payments = (obj.payments || []).map(p => ({ ...p, place: phdPaymentPlace(p, obj) }));   // whose turn each payment is
+  return { ...obj, payments, fees: phdFees(obj), workStage: phdWorkStage(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj), entranceResult: entranceResultView(obj) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
@@ -310,7 +313,7 @@ exports.list = asyncHandler(async (req, res) => {
 // ── GET /api/phd/admissions — the PhD team's list: the PhD admissions of every centre (drafts are not in it) ──
 exports.listAll = asyncHandler(async (_req, res) => {
   const rows = await PhdScholar.find({ status: { $ne: 'Draft' } })
-    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status payments.purpose center createdAt submittedAt statusHistory.status statusHistory.at')
+    .select('name phone subject universityName session status changesRequested enrollmentNumber admissionFee phdWork payments.amount payments.status payments.purpose center timeline.startDate createdAt submittedAt statusHistory.status statusHistory.at')
     .populate('center', 'name city state')
     .sort({ submittedAt: -1, createdAt: -1 })
     .lean();
@@ -395,14 +398,14 @@ exports.remove = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
-// once the admission is past the coordinator, a new payment waits for the PhD Accountant's check
-async function tellAccountantOfPayment(scholar, amount, forWork) {
-  if (!PHD_TIMELINE_STATUSES.includes(scholar.status)) return;
-  if (forWork && phdWorkStage(scholar.phdWork) !== 'forwarded') return;   // the request is still with the coordinator or the centre
-  await notifyRole('PhdAccountant', { message: `A ${forWork ? 'Research Work' : 'PhD'} payment of ₹${amount.toLocaleString('en-IN')} is entered for ${scholar.name}. Open PhD Payments to check it.`, type: 'general' });
+// a new payment comes to the PhD Coordinator, who sends it to the PhD Accountant (not while the form is with the centre)
+async function tellCoordinatorOfPayment(scholar, payment) {
+  if (phdPaymentPlace(payment, scholar) !== 'coordinator') return;
+  const work = payment.purpose === 'work';
+  await tellCoordinators(`A ${work ? 'Research Work' : 'PhD'} payment of ₹${payment.amount.toLocaleString('en-IN')} is entered for ${scholar.name} by the centre. Open ${work ? 'Research Work Payments' : 'Fees Submitted by Centre'} to send it for verification.`);
 }
 
-// ── POST /api/phd/scholars/:id/payments — a payment entered by the centre (it waits for the PhD team's check) ──
+// ── POST /api/phd/scholars/:id/payments — a payment entered by the centre: the PhD Coordinator sends it to the PhD Accountant ──
 exports.addPayment = withUploads(async (req, res) => {
   const scholar = await loadScholar(req);
   if (scholar.status === 'Cancelled') throw fail(400, 'This admission is cancelled. No payment can be added.');
@@ -411,9 +414,11 @@ exports.addPayment = withUploads(async (req, res) => {
   const forWork = d.purpose === 'work';
   if (forWork && !scholar.phdWork?.selected) throw fail(400, 'Research Work is not applied for this scholar');
   const amount = await addPaymentTo(scholar, d, filesOf(req).get('paymentScreenshot'), req.user, forWork ? 'work' : 'admission');
+  const payment = scholar.payments.at(-1);
+  if (phdPastCoordinator(payment, scholar)) payment.withCoordinator = true;   // it did not go on with the admission: the coordinator sends it
   await scholar.save();
   await audit('phd_payment_added', 'PhdScholar', scholar._id, req.user, { amount, purpose: forWork ? 'work' : 'admission' }, `${forWork ? 'Research Work payment' : 'PhD payment'} ₹${amount} entered for ${scholar.name}`);
-  await tellAccountantOfPayment(scholar, amount, forWork);
+  await tellCoordinatorOfPayment(scholar, payment);
   res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
@@ -424,6 +429,7 @@ exports.removePayment = asyncHandler(async (req, res) => {
   if (!payment) throw fail(404, 'Payment not found');
   if (!CENTRE_EDITABLE.includes(scholar.status)) throw fail(400, 'This admission is with the PhD team now: its payments cannot be removed');
   if (payment.status !== 'pending') throw fail(400, 'A checked payment cannot be removed');
+  if (payment.sentAt) throw fail(400, 'This payment is being checked: it cannot be removed');
   const amount = payment.amount;
   payment.deleteOne();
   await scholar.save();
@@ -478,7 +484,6 @@ exports.applyPhdWork = withUploads(async (req, res) => {
   pushHistory(scholar, req.user, `Research Work applied for (charge ₹${clean.fee}${paid ? `, payment of ₹${paid} entered` : ''})`);
   await scholar.save();
   await audit('phd_work_applied', 'PhdScholar', scholar._id, req.user, { fee: clean.fee, orcidId: clean.orcidId, document: !!document, payment: paid }, `Research Work applied for ${scholar.name}`);
-  if (paid) await tellAccountantOfPayment(scholar, paid, true);
-  await tellCoordinators(`Research Work is applied for ${scholar.name} by the centre. Open Research Work to see it.`);
+  await tellCoordinators(`Research Work is applied for ${scholar.name} by the centre${clean.orcidId ? '' : ', without an ORCID iD'}. Open Research Work to ${clean.orcidId ? 'check it' : 'fill it and check the request'}.`);
   res.status(201).json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });

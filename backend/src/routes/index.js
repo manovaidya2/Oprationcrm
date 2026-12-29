@@ -371,6 +371,7 @@ router.delete('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.remove);
 const phdCoordC = require('../controllers/phdCoordinator.controller');
 router.post  ('/phd/scholars/:id/send-back',          protect, requireRole('PhdCoordinator'), phdCoordC.sendBack);
 router.post  ('/phd/scholars/:id/send-to-accountant', protect, requireRole('PhdCoordinator'), phdCoordC.sendToAccountant);
+router.post  ('/phd/scholars/:id/payments/:payId/send', protect, requireRole('PhdCoordinator'), phdCoordC.sendPayment);   // a centre's payment: on to the accountant
 router.put   ('/phd/scholars/:id/faculty',            protect, requireRole('PhdCoordinator'), phdCoordC.saveFaculty);
 router.put   ('/phd/scholars/:id/timeline',           protect, requireRole('PhdCoordinator'), phdCoordC.saveTimeline);
 router.put   ('/phd/scholars/:id/work-timeline',      protect, requireRole('PhdCoordinator'), phdCoordC.saveWorkTimeline);
@@ -493,7 +494,7 @@ router.post  ('/phd/university/:id/enrollment', protect, requireRole('University
 // Admin's PhD pages (read only): the PhD dashboard and every PhD payment — counted apart from the regular admissions
 const phdAdminC = require('../controllers/phdAdmin.controller');
 router.get   ('/phd/dashboard', protect, requireRole('Admin'), phdAdminC.dashboard);
-router.get   ('/phd/payments',  protect, requireRole('Admin', 'PhdAccountant'), phdAdminC.payments);
+router.get   ('/phd/payments',  protect, requireRole('Admin', 'PhdCoordinator', 'PhdAccountant'), phdAdminC.payments);
 // PhD-team logins (Admin → PhD Settings): made and managed here only
 const phdLoginC = require('../controllers/phdLogin.controller');
 router.get   ('/phd/logins',              protect, requireRole('Admin'), phdLoginC.list);

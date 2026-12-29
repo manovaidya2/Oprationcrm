@@ -457,6 +457,7 @@ export const phdTeamApi = {
   // the PhD Coordinator's work on a submitted admission
   sendBack:         (id, reason) => request(`/phd/scholars/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }),
   sendToAccountant: (id, checks) => request(`/phd/scholars/${id}/send-to-accountant`, { method: 'POST', body: JSON.stringify({ checks }) }),
+  sendPayment:      (id, payId)  => request(`/phd/scholars/${id}/payments/${payId}/send`, { method: 'POST' }),   // a centre's payment: on to the PhD Accountant
   saveFaculty: (id, faculty, registrationMode) => request(`/phd/scholars/${id}/faculty`, { method: 'PUT', body: JSON.stringify({ faculty, registrationMode }) }),
   saveCourseMarks: (id, data) => request(`/phd/scholars/${id}/course-marks`, { method: 'PUT', body: JSON.stringify(data) }),
   verifyCourseMarks: (id, savedAt) => request(`/phd/scholars/${id}/course-marks/verify`, { method: 'POST', body: JSON.stringify({ savedAt }) }),

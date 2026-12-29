@@ -5,6 +5,7 @@ const asyncHandler = require('express-async-handler');
 const PhdScholar = require('../models/PhdScholar');
 const PhdBank = require('../models/PhdBank');
 const { phdFees, phdWorkStage } = require('../utils/phdWork');
+const { phdPaymentPlace } = require('../utils/phdPayments');
 
 const NO_BANK = 'none';   // payments that name no PhD bank (should not happen: a PhD bank is required)
 
@@ -60,10 +61,12 @@ exports.dashboard = asyncHandler(async (_req, res) => {
   });
 });
 
-// ── GET /api/phd/payments — every PhD payment, newest first ──
-exports.payments = asyncHandler(async (_req, res) => {
+// ── GET /api/phd/payments — every PhD payment, newest first (Admin, the PhD Coordinator) ──
+// The PhD Accountant gets the ones that were sent to him. place: whose turn a payment is (utils/phdPayments.js).
+exports.payments = asyncHandler(async (req, res) => {
+  const his = req.user.role === 'PhdAccountant';
   const scholars = await PhdScholar.find({ status: { $ne: 'Draft' }, 'payments.0': { $exists: true } })
-    .select('name phone status center payments phdWork.selected phdWork.status')
+    .select('name phone status center payments phdWork.selected phdWork.status phdWork.orcidId')
     .populate('center', 'name city')
     .populate('payments.recordedBy', 'name role')
     .populate('payments.verifiedBy', 'name role')
@@ -71,12 +74,14 @@ exports.payments = asyncHandler(async (_req, res) => {
   const rows = [];
   for (const s of scholars) {
     for (const p of s.payments) {
+      const place = phdPaymentPlace(p, s);
+      if (his && p.status === 'pending' && place !== 'accountant') continue;
       rows.push({
         _id: p._id, purpose: p.purpose === 'work' ? 'work' : 'admission', amount: p.amount, mode: p.mode, utrRef: p.utrRef, note: p.note, paidAt: p.paidAt, createdAt: p.createdAt,
         paidToAccount: p.paidToAccount || null, paidToAccountLabel: p.paidToAccountLabel || '', paymentScreenshot: p.paymentScreenshot || '',
         bankName: p.bankName || '', accountHolder: p.accountHolder || '', accountNumber: p.accountNumber || '', ifscCode: p.ifscCode || '',
         verifiedAt: p.verifiedAt || null, verifiedBy: p.verifiedBy ? { name: p.verifiedBy.name } : null,
-        status: p.status, statusNote: p.statusNote || '', recordedBy: p.recordedBy ? { name: p.recordedBy.name, role: p.recordedBy.role } : null,
+        status: p.status, place, sentAt: p.sentAt || null, statusNote: p.statusNote || '', recordedBy: p.recordedBy ? { name: p.recordedBy.name, role: p.recordedBy.role } : null,
         scholar: { _id: s._id, name: s.name, phone: s.phone, status: s.status, workStage: phdWorkStage(s.phdWork) },
         center: s.center ? { _id: s.center._id, name: s.center.name, city: s.center.city } : null,
       });

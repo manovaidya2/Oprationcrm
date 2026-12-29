@@ -8,13 +8,18 @@ export const EMPTY_PHD_WORK = { selected: false, fee: '', orcidId: '', document:
 // an ORCID iD while it is typed: 0000-0002-1825-0097 (16 characters in four groups; the last one may be X)
 export const phdOrcid = v => (String(v ?? '').replace(/^https?:\/\/(www\.)?orcid\.org\//i, '').toUpperCase().replace(/[^0-9X]/g, '').slice(0, 16).match(/.{1,4}/g) || []).join('-');
 // what goes to the server with a Research Work (its file goes apart, as "workDocument")
+export const phdOrcidOk = v => /^(\d{4}-){3}\d{3}[\dX]$/.test(v || '');
+// a request that is with the PhD Coordinator and has no ORCID iD: he fills it before he can send it on
+export const phdOrcidMissing = scholar => scholar.workStage === 'check' && scholar.status !== 'Cancelled' && !scholar.phdWork?.orcidId;
+// it was sent to the PhD Accountant before and is with the PhD Coordinator again (it had no ORCID iD)
+export const phdWorkCameBack = scholar => scholar.workStage === 'check' && !!scholar.phdWork?.forwardedAt;
 export const phdWorkData = work => ({ selected: !!work?.selected, fee: Number(work?.fee) || 0, orcidId: work?.orcidId || '', removeDocument: !!work?.removeDocument && !work?.document });
 
 // what is missing in a Research Work that is switched on ('' when complete)
 export function phdWorkProblem(work) {
   if (!work?.selected) return '';
   if (!(Number(work.fee) > 0)) return 'Research Work: enter its charge';
-  if (work.orcidId && !/^(\d{4}-){3}\d{3}[\dX]$/.test(work.orcidId)) return 'Research Work: the ORCID iD has 16 digits, like 0000-0002-1825-0097';
+  if (work.orcidId && !phdOrcidOk(work.orcidId)) return 'Research Work: the ORCID iD has 16 digits, like 0000-0002-1825-0097';
   const fileErr = phdFileProblem(work.document);
   if (fileErr) return `Research Work document: ${fileErr}`;
   return '';
@@ -45,12 +50,13 @@ export const PHD_STEPS = ['Submitted', 'PhD Coordinator', 'Verification', 'Final
 const STEP_AT = { Draft: 0, Changes_Requested: 0, Submitted: 1, With_Accountant: 2, On_Hold: 2, Sent_To_University: 3, Enrolled: 5 };
 export const phdStepAt = status => (status in STEP_AT ? STEP_AT[status] : -1);
 
-// The admission's timeline (made by the PhD Coordinator once the admission is sent to the PhD Accountant):
+// The admission's timeline (made by the PhD Coordinator before he sends the admission to the PhD Accountant):
 // always 4 phases of the same number of days; 5 days after the last phase an unpaid admission is cancelled automatically.
 // The Research Work has its own, of 2 phases. A phase is only its dates: no document and no money is tied to it.
 export const PHD_PHASES = 4;
 export const PHD_WORK_PHASES = 2;
-export const PHD_TIMELINE_STATUSES = ['With_Accountant', 'On_Hold', 'Sent_To_University', 'Enrolled'];
+export const PHD_TIMELINE_STATUSES = ['With_Accountant', 'On_Hold', 'Sent_To_University', 'Enrolled'];   // sent on
+export const PHD_MAKE_TIMELINE = ['Submitted', ...PHD_TIMELINE_STATUSES];   // a timeline can be made or changed
 // a date as a date box wants it (YYYY-MM-DD), in India time
 export const phdDayInput = d => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '');
 // the dates the server will make from a start date (YYYY-MM-DD) and the days in a phase, to show while the form is filled
@@ -77,7 +83,23 @@ export const PHD_PAY_STATUS = {
   rejected: { label: 'Rejected',          color: 'bg-red-50 text-red-600' },
 };
 
-// The timeline board (PhD Timeline): one column for each phase. The colour grows warmer towards the last phase,
+// The same for the PhD team, who also see whose turn a waiting payment is (payment.place, from the server): the PhD
+// Coordinator sends it to the PhD Accountant, who checks it. viewer: 'coordinator' | 'accountant' | '' (Admin)
+const WITH_COORDINATOR = 'bg-sky-100 text-sky-800';
+export function phdPayLabel(payment, viewer = '') {
+  if (payment.status !== 'pending' || !payment.place) return PHD_PAY_STATUS[payment.status] || PHD_PAY_STATUS.pending;
+  if (payment.place === 'centre') return { label: 'With centre to correct', color: 'bg-slate-100 text-slate-700' };
+  if (payment.place === 'coordinator') return { label: viewer === 'coordinator' ? 'To send' : 'With PhD Coordinator', color: WITH_COORDINATOR };
+  return viewer === 'coordinator' ? { label: 'With PhD Accountant', color: PHD_PAY_STATUS.pending.color } : PHD_PAY_STATUS.pending;
+}
+export const phdPayToSend = payment => payment.status === 'pending' && payment.place === 'coordinator';
+// how many payments wait for the one looking: [count, what to do]
+export function phdPayTodo(payments, viewer = '') {
+  if (viewer === 'coordinator') return [payments.filter(phdPayToSend).length, 'to send'];
+  return [payments.filter(p => p.status === 'pending' && (viewer !== 'accountant' || p.place === 'accountant')).length, 'to check'];
+}
+
+// The timeline board (Timeline): one column for each phase. The colour grows warmer towards the last phase,
 // after which an unpaid admission is cancelled.
 export const PHD_PHASE_STYLES = [
   { no: 1, hint: 'First phase',
@@ -128,11 +150,8 @@ export const PHD_WORK_STAGE = {
 };
 
 // ── the PhD Accountant's pages ──
-// a payment can be checked once the coordinator sent the admission on (money that came is counted after a cancel too)
-export const PHD_PAYMENT_CHECK_STATUSES = [...PHD_TIMELINE_STATUSES, 'Cancelled'];
-// a Research Work payment is checked after the coordinator sent its request on (payment: { purpose }, scholar: { status, workStage })
-export const phdPaymentCheckable = (payment, scholar) => PHD_PAYMENT_CHECK_STATUSES.includes(scholar?.status)
-  && (payment?.purpose !== 'work' || scholar.status === 'Cancelled' || scholar.workStage === 'forwarded');
+// a payment can be checked once the coordinator sent it on, alone or with its admission / Research Work request
+export const phdPaymentCheckable = payment => payment?.place === 'accountant';
 export const phdIsImage = url => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(String(url || ''));
 // the fee as the money bar draws it: verified, waiting for the check, not paid yet
 export function phdMoney(fees) {

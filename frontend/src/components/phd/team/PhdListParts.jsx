@@ -2,6 +2,8 @@ import { Loader2, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
+import { MEDIA } from '@/lib/api';
+
 // The pieces the PhD team's list pages share, so they look and work alike.
 
 // the page's heading; embedded (a tab of Admin's PhD page, which has the heading already): only the line under it
@@ -119,6 +121,21 @@ export function PhdNameCell({ scholar, onOpen, line }) {
         className="text-left font-semibold text-slate-900 hover:text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">{scholar.name}</button>
       <div className="text-xs text-slate-600">{scholar.center?.name || 'Centre not found'}{scholar.center?.city ? `, ${scholar.center.city}` : ''}</div>
       {line && <div className="text-xs text-slate-500">{line}</div>}
+    </td>
+  );
+}
+
+// the ORCID iD of a Research Work request, with the centre's document under it
+// onFill(scholar): the PhD Coordinator fills a missing one (the scholar opens at the box for it)
+export function PhdOrcidCell({ scholar, onFill }) {
+  const { orcidId, document: file } = scholar.phdWork || {};
+  return (
+    <td className="px-4 py-3">
+      {orcidId ? <div className="whitespace-nowrap tabular-nums text-slate-800">{orcidId}</div>
+        : onFill ? <button type="button" onClick={e => { e.stopPropagation(); onFill(scholar._id); }}
+            className="whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">Fill ORCID iD</button>
+          : <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Not filled</span>}
+      {file?.fileUrl && <a href={`${MEDIA}${file.fileUrl}`} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} title={file.fileName} className="mt-1 block w-fit whitespace-nowrap text-xs font-medium text-violet-800 hover:underline">Open document</a>}
     </td>
   );
 }

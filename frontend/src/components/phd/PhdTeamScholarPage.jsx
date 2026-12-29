@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { MEDIA, phdAccountantApi, phdApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
-  PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdStatus, rupee,
+  PHD_MAKE_TIMELINE, PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdPaymentCheckable, phdPayTodo, phdStatus, rupee,
 } from '@/lib/phd';
 import { monthText } from '@/lib/phdForms';
 import { PhdCoordinatorCheck } from './PhdCoordinatorPanel';
@@ -137,8 +137,10 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   const opened = allPayments.find(p => p._id === payId) || null;
   const asking = DECISIONS[decision];
   const accountant = mode === 'accountant';
-  const sentOn = PHD_TIMELINE_STATUSES.includes(scholar.status);                 // past the coordinator's check
-  const canMake = !accountant && canAct && sentOn;                                 // the coordinator makes the timelines
+  const mine = waiting.filter(phdPaymentCheckable);   // what the PhD Accountant can check now: the coordinator sent it
+  const [todo, todoWord] = phdPayTodo(payments, !canAct ? '' : accountant ? 'accountant' : 'coordinator');
+  const mineSum = mine.reduce((n, p) => n + (Number(p.amount) || 0), 0);
+  const canMake = !accountant && canAct && PHD_MAKE_TIMELINE.includes(scholar.status);   // the coordinator makes the timelines, before he sends it on
   const showWork = area === 'work' && pw.selected;
   const toCheck = !accountant && canAct && scholar.status === 'Submitted';       // the coordinator's turn
 
@@ -168,7 +170,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   }
   // the parts of the admission: [key, label, how many things wait there]
   const sections = [
-    ['payments', 'Fee and payments', waiting.length || ''],
+    ['payments', 'Fee and payments', todo || ''],
     ['timeline', 'Timeline', ''],
     // kept in PhD Inventory: the PhD Accountant and Admin look at it here too, the PhD Coordinator does not
     ...(accountant || !canAct ? [['inventory', 'Demands and deliverables', '']] : []),
@@ -182,11 +184,12 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
       aside={<span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span>}>
       <ul className="-mt-2 divide-y divide-slate-100">
         {accountant ? (
-          <Ready ok={waiting.length === 0}
-            action={waiting.length > 0 && canAct && <button type="button" onClick={() => setPayId(waiting[waiting.length - 1]._id)} className={linkBtn}>Check now</button>}>
+          <Ready ok={mine.length === 0}
+            action={mine.length > 0 && canAct && <button type="button" onClick={() => setPayId(mine[mine.length - 1]._id)} className={linkBtn}>Check now</button>}>
             {payments.length === 0 ? 'No payment is entered yet'
               : waiting.length === 0 ? `All ${payments.length} payment${payments.length === 1 ? ' is' : 's are'} checked`
-              : `${waiting.length} payment${waiting.length === 1 ? ' waits' : 's wait'} for your check (${rupee(money.waiting)})`}
+              : mine.length === 0 ? `${waiting.length} payment${waiting.length === 1 ? ' is' : 's are'} not sent to you yet`
+              : `${mine.length} payment${mine.length === 1 ? ' waits' : 's wait'} for your check (${rupee(mineSum)})`}
           </Ready>
         ) : (
           <Ready ok={payments.length > 0} action={payments.length > 0 && <button type="button" onClick={() => setSection('payments')} className={linkBtn}>See</button>}>
@@ -200,6 +203,9 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
           action={documents[0] && <a href={`${MEDIA}${documents[0].fileUrl}`} target="_blank" rel="noreferrer" className={linkBtn}>Open PDF</a>}>
           {documents.length > 0 ? 'Documents PDF is uploaded' : 'No documents PDF is uploaded'}
         </Ready>
+        {toCheck && <Ready ok={!!scholar.timeline?.startDate} action={scholar.timeline?.startDate && <button type="button" onClick={() => setSection('timeline')} className={linkBtn}>See</button>}>
+          {scholar.timeline?.startDate ? `Timeline is made: 4 phases of ${scholar.timeline.phaseDays} days from ${phdDate(scholar.timeline.startDate)}` : 'The admission timeline is not made'}
+        </Ready>}
         {(accountant || scholar.coordinatorCheck?.at) && <Ready ok={!!scholar.coordinatorCheck?.at}>
           {scholar.coordinatorCheck?.at
             ? <>Checked by the PhD Coordinator{scholar.coordinatorCheck.by?.name ? ` (${scholar.coordinatorCheck.by.name})` : ''} on {phdDate(scholar.coordinatorCheck.at)}</>
@@ -207,7 +213,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
         </Ready>}
       </ul>
 
-      {toCheck && <PhdCoordinatorCheck scholar={scholar} apply={setScholar} />}
+      {toCheck && <PhdCoordinatorCheck scholar={scholar} apply={setScholar} onMake={() => setFormKind('admission')} />}
       {!accountant && !toCheck && (
         <div className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-600">
           <p>
@@ -223,10 +229,10 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
       )}
       {accountant && withMe && canAct && (
         <div className="mt-3 space-y-2 border-t border-slate-100 pt-4">
-          <Button onClick={() => ask('approve')} disabled={!!busy || waiting.length > 0} className="h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
+          <Button onClick={() => ask('approve')} disabled={!!busy || mine.length > 0} className="h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
             <Send className="mr-1.5 h-4 w-4" />Approve and send to university
           </Button>
-          {waiting.length > 0 && <p className="text-xs text-slate-500">Check the waiting payment{waiting.length === 1 ? '' : 's'} first, then you can approve.</p>}
+          {mine.length > 0 && <p className="text-xs text-slate-500">Check the waiting payment{mine.length === 1 ? '' : 's'} first, then you can approve.</p>}
           <div className="grid grid-cols-2 gap-2">
             {onHold ? (
               <Button variant="outline" onClick={resume} disabled={!!busy} className="h-10 border-slate-300 text-slate-800">
@@ -251,8 +257,8 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
           {scholar.status === 'Submitted' && 'It is with the PhD Coordinator. Your decision opens when it is sent to you.'}
           {scholar.status === 'Changes_Requested' && 'It is with the centre for correction. It comes to you again through the PhD Coordinator.'}
           {['Sent_To_University', 'Enrolled'].includes(scholar.status) && (scholar.accountantCheck?.at
-            ? `Approved${scholar.accountantCheck.by?.name ? ` by ${scholar.accountantCheck.by.name}` : ''} on ${phdDate(scholar.accountantCheck.at)}. New payments of this scholar still come to you to check.`
-            : 'It is past your check. New payments of this scholar still come to you to check.')}
+            ? `Approved${scholar.accountantCheck.by?.name ? ` by ${scholar.accountantCheck.by.name}` : ''} on ${phdDate(scholar.accountantCheck.at)}. New payments come to you when the PhD Coordinator sends them.`
+            : 'It is past your check. New payments come to you when the PhD Coordinator sends them.')}
           {scholar.status === 'Cancelled' && 'This admission is cancelled. Money that came for it can still be checked.'}
         </p>
       )}
@@ -310,7 +316,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
       <PhdAreaSwitch scholar={scholar} area={showWork ? 'work' : 'admission'} onArea={setArea} canMake={canMake} onMake={setFormKind} />
 
       {showWork ? <PhdWorkSide scholar={scholar} canMake={canMake} onMake={() => setFormKind('work')} payments={workPayments} onOpenPayment={setPayId}
-        canCheck={accountant && canAct && (scholar.workStage === 'forwarded' || scholar.status === 'Cancelled')} canDecide={!accountant && canAct} onChanged={setScholar} /> : (
+        canCheck={accountant && canAct} canDecide={!accountant && canAct} onChanged={setScholar} /> : (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
           {/* on a small screen the decision comes first */}
           <div className="xl:order-2 xl:sticky xl:top-4">{decisionCard}</div>
@@ -368,18 +374,18 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
       </section>
 
           <Card id="phd-acc-payments" title="Payments" flush
-            aside={<span className="text-xs text-slate-500">{payments.length} entered{waiting.length ? ` · ${waiting.length} to check` : ''}</span>}>
+            aside={<span className="text-xs text-slate-500">{payments.length} entered{todo ? ` · ${todo} ${todoWord}` : ''}</span>}>
             {payments.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-slate-500">The centre has not entered any payment yet.</p>
             ) : (
-              <PhdPaymentRows payments={payments} onOpen={setPayId} canCheck={accountant && canAct} />
+              <PhdPaymentRows payments={payments} onOpen={setPayId} canCheck={accountant && canAct} canSend={!accountant && canAct} />
             )}
           </Card>
               </>
             )}
             {section === 'timeline' && <PhdTimelineCard kind="admission" scholar={scholar} canMake={canMake} onMake={() => setFormKind('admission')} />}
             {section === 'inventory' && (
-              <PhdItemsOverview scholar={scholar} aside={accountant && sentOn && (
+              <PhdItemsOverview scholar={scholar} aside={accountant && PHD_TIMELINE_STATUSES.includes(scholar.status) && (
                 <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />Open PhD Inventory</Button>
               )} />
             )}
@@ -477,7 +483,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
 
       {correcting > 0 && <PhdFormsEditor scholar={scholar} start={correcting} onClose={() => setCorrecting(0)} onSaved={setScholar} />}
       <PhdTimelineFormDialog kind={canMake ? formKind : ''} scholar={scholar} onClose={() => setFormKind('')} onSaved={timelineSaved} />
-      <PhdPaymentCheckDialog payment={opened} scholar={scholar} canCheck={accountant && canAct} onClose={() => setPayId(null)} onChecked={setScholar} />
+      <PhdPaymentCheckDialog payment={opened} scholar={scholar} canCheck={accountant && canAct} canSend={!accountant && canAct} onClose={() => setPayId(null)} onChecked={setScholar} />
 
       <Dialog open={!!asking} onOpenChange={open => { if (!open && !busy) setDecision(''); }}>
         <DialogContent className="sm:max-w-md">

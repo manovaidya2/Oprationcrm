@@ -111,8 +111,8 @@ export default function PhdDashboard() {
                 <tfoot>
                   <tr className="border-t border-slate-200 text-sm font-semibold text-slate-800">
                     <td className="py-2.5 pr-3">Total</td>
-                    <td className="py-2.5 pr-3 text-right tabular-nums">{rupee(money.verified)}</td>
-                    <td className="py-2.5 pr-3 text-right tabular-nums text-amber-700">{rupee(money.pending)}</td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums">{rupee(banks.reduce((n, b) => n + b.verified, 0))}</td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums text-amber-700">{rupee(banks.reduce((n, b) => n + b.pending, 0))}</td>
                     <td className="py-2.5 text-right tabular-nums">{banks.reduce((n, b) => n + b.count, 0)}</td>
                   </tr>
                 </tfoot>

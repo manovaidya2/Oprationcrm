@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { CheckCircle2, ExternalLink, FileText, Loader2, RotateCcw, XCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileText, Loader2, RotateCcw, Send, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { MEDIA, phdAccountantApi } from '@/lib/api';
-import { PHD_PAY_STATUS, phdDate, phdIsImage, phdPaymentCheckable, rupee } from '@/lib/phd';
+import { MEDIA, phdAccountantApi, phdTeamApi } from '@/lib/api';
+import { phdDate, phdIsImage, phdPayLabel, phdPaymentCheckable, phdPayToSend, rupee } from '@/lib/phd';
 
 function Fact({ label, value, mono = false }) {
   if (!value) return null;
@@ -18,15 +18,15 @@ function Fact({ label, value, mono = false }) {
   );
 }
 
-function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
+function CheckBody({ payment, scholar, canCheck, canSend, onClose, onChecked }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState('');   // '' | 'verified' | 'rejected' | 'pending'
+  const [busy, setBusy] = useState('');   // '' | 'verified' | 'rejected' | 'pending' | 'send'
   const [broken, setBroken] = useState(false);   // the screenshot did not load
 
-  const ps = PHD_PAY_STATUS[payment.status] || PHD_PAY_STATUS.pending;
+  const ps = phdPayLabel(payment, canSend ? 'coordinator' : canCheck ? 'accountant' : '');
   const proof = payment.paymentScreenshot ? `${MEDIA}${payment.paymentScreenshot}` : '';
-  const sentOn = phdPaymentCheckable(payment, scholar);   // with the PhD Accountant: the admission, and for a Research Work payment its request too
+  const sentOn = phdPaymentCheckable(payment);   // the PhD Coordinator sent it to the PhD Accountant
   const checker = payment.verifiedBy?.name;
 
   async function decide(decision) {
@@ -38,6 +38,17 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
       onChecked?.(fresh);
       onClose();
     } catch (e) { toast.error(e.message || 'Could not save the check'); }
+    finally { setBusy(''); }
+  }
+
+  async function send() {
+    setBusy('send');
+    try {
+      const fresh = await phdTeamApi.sendPayment(scholar._id, payment._id);
+      toast.success(`Payment of ${rupee(payment.amount)} sent to the PhD Accountant for verification`);
+      onChecked?.(fresh);
+      onClose();
+    } catch (e) { toast.error(e.message || 'Could not send the payment'); }
     finally { setBusy(''); }
   }
 
@@ -96,7 +107,13 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
           )}
 
           {canCheck && !sentOn && (
-            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{payment.purpose === 'work' ? 'This Research Work request is not with you yet. You can check its payment after the PhD Coordinator sends the request on.' : 'This admission is not with you yet. You can check the payment after the PhD Coordinator sends it on.'}</p>
+            <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">This payment is not with you yet. You can check it after the PhD Coordinator sends it.</p>
+          )}
+
+          {canSend && phdPayToSend(payment) && (
+            <Button onClick={send} disabled={!!busy} className="mt-3 h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
+              {busy === 'send' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send to accountant for verification
+            </Button>
           )}
 
           {canCheck && sentOn && payment.status === 'pending' && (
@@ -139,12 +156,13 @@ function CheckBody({ payment, scholar, canCheck, onClose, onChecked }) {
 
 // One PhD payment opened to be checked: the screenshot beside what the centre entered, then Verify or Reject (with a
 // reason). A checked payment can be taken back to "waiting" when the click was wrong.
-// payment null: closed. scholar: { _id, name, status }. canCheck: the PhD Accountant (others only look).
-export function PhdPaymentCheckDialog({ payment, scholar, canCheck = false, onClose, onChecked }) {
+// payment null: closed. scholar: { _id, name }. canCheck: the PhD Accountant. canSend: the PhD Coordinator, who sends it to
+// the accountant (others only look).
+export function PhdPaymentCheckDialog({ payment, scholar, canCheck = false, canSend = false, onClose, onChecked }) {
   return (
     <Dialog open={!!payment} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-3xl">
-        {payment && <CheckBody key={payment._id} payment={payment} scholar={scholar} canCheck={canCheck} onClose={onClose} onChecked={onChecked} />}
+        {payment && <CheckBody key={payment._id} payment={payment} scholar={scholar} canCheck={canCheck} canSend={canSend} onClose={onClose} onChecked={onChecked} />}
       </DialogContent>
     </Dialog>
   );

@@ -1,4 +1,5 @@
-// The timelines of a PhD scholar, made by the PhD Coordinator after the admission is sent to the PhD Accountant.
+// The timelines of a PhD scholar, made by the PhD Coordinator BEFORE he sends the admission / the Research Work request to
+// the PhD Accountant: neither can be sent on without its timeline. They can still be changed later.
 // A timeline is only phases with their dates: it says in which phase the scholar is today. Documents and money are NOT tied
 // to a phase; what is taken from and given to the scholar is ticked in PhD Inventory (phdInventory.controller.js).
 //  - the admission: 4 phases. The days in a phase are chosen for each scholar (10, 15, 20 …), the same for all its phases.
@@ -10,8 +11,10 @@ const PHD_PHASES = 4;
 const PHD_WORK_PHASES = 2;
 const PHD_CANCEL_AFTER_DAYS = 5;
 const PHD_PHASE_DAYS_MAX = 180;
-// the stages in which a timeline can be made or changed: from "sent to the PhD Accountant" onwards
+// the stages from "sent to the PhD Accountant" onwards (a student)
 const PHD_TIMELINE_STATUSES = ['With_Accountant', 'On_Hold', 'Sent_To_University', 'Enrolled'];
+// the stages in which a timeline can be made or changed: also while the admission waits for the coordinator's check
+const PHD_MAKE_TIMELINE = ['Submitted', ...PHD_TIMELINE_STATUSES];
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 86400000;
@@ -67,4 +70,4 @@ function phdTimelines(scholar) {
   return { timeline, workTimeline, timelineNow: phdTimelineNow(timeline), workTimelineNow: phdTimelineNow(workTimeline) };
 }
 
-module.exports = { PHD_PHASES, PHD_WORK_PHASES, PHD_CANCEL_AFTER_DAYS, PHD_TIMELINE_STATUSES, buildPhdTimeline, phdTimelineNow, phdTimelines, istDay };
+module.exports = { PHD_PHASES, PHD_WORK_PHASES, PHD_CANCEL_AFTER_DAYS, PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE, buildPhdTimeline, phdTimelineNow, phdTimelines, istDay };

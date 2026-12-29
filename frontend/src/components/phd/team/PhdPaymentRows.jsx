@@ -1,15 +1,17 @@
 import { Button } from '@/components/ui/button';
 import { MEDIA } from '@/lib/api';
-import { PHD_PAY_STATUS, phdDate, rupee } from '@/lib/phd';
+import { phdDate, phdPayLabel, phdPaymentCheckable, phdPayToSend, rupee } from '@/lib/phd';
 import { PhdProofThumb } from './PhdScholarParts';
 
 // The payments of one side of a scholar (the admission fee, or the Research Work charge), as the PhD team sees them.
-// onOpen(id) opens a payment with its proof; canCheck: the one looking can verify or reject a waiting payment.
-export function PhdPaymentRows({ payments, onOpen, canCheck }) {
+// onOpen(id) opens a payment with its proof; canCheck: the PhD Accountant, who verifies or rejects a
+// payment that was sent to him; canSend: the PhD Coordinator, who sends a new one to the accountant.
+export function PhdPaymentRows({ payments, onOpen, canCheck, canSend }) {
   return (
     <ul className="divide-y divide-slate-100">
       {payments.map(p => {
-        const ps = PHD_PAY_STATUS[p.status] || PHD_PAY_STATUS.pending;
+        const ps = phdPayLabel(p, canSend ? 'coordinator' : canCheck ? 'accountant' : '');
+        const todo = canCheck && p.status === 'pending' && phdPaymentCheckable(p) ? 'Check payment' : canSend && phdPayToSend(p) ? 'Open and send' : '';
         const proof = p.paymentScreenshot ? `${MEDIA}${p.paymentScreenshot}` : '';
         const from = [p.bankName, p.accountHolder, p.accountNumber && `a/c ${p.accountNumber}`, p.ifscCode].filter(Boolean).join(' · ');
         return (
@@ -34,9 +36,9 @@ export function PhdPaymentRows({ payments, onOpen, canCheck }) {
               {p.status === 'verified' && <div className="mt-1 text-xs text-emerald-700">Verified{p.verifiedBy?.name ? ` by ${p.verifiedBy.name}` : ''}{p.verifiedAt ? ` on ${phdDate(p.verifiedAt)}` : ''}</div>}
               {p.status === 'rejected' && <div className="mt-1 text-xs text-red-700">Rejected{p.verifiedAt ? ` on ${phdDate(p.verifiedAt)}` : ''}{p.statusNote ? `: ${p.statusNote}` : ''}</div>}
             </div>
-            <Button onClick={() => onOpen(p._id)} variant={p.status === 'pending' && canCheck ? 'default' : 'outline'}
-              className={`h-10 shrink-0 ${p.status === 'pending' && canCheck ? 'bg-teal-700 text-white hover:bg-teal-800' : 'border-slate-300 text-slate-800'}`}>
-              {p.status === 'pending' && canCheck ? 'Check payment' : 'Open proof'}
+            <Button onClick={() => onOpen(p._id)} variant={todo ? 'default' : 'outline'}
+              className={`h-10 shrink-0 ${todo ? 'bg-teal-700 text-white hover:bg-teal-800' : 'border-slate-300 text-slate-800'}`}>
+              {todo || 'Open proof'}
             </Button>
           </li>
         );

@@ -5,7 +5,7 @@ import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
 import { phdDate, phdStatus, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
-import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
+import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdOrcidCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
 // The PhD Accountant's Research Work page: the requests the PhD Coordinator checked and sent on.
 // The accountant checks the payments of the Research Work charge here; a row opens the Research Work side of the scholar.
@@ -15,19 +15,20 @@ export default function PhdAccountantWorkPage() {
   const [openId, setOpenId] = useState(null);
   const [search, setSearch] = useState('');
   const [centre, setCentre] = useState('all');
-  const [tab, setTab] = useState('check');   // once its payments are checked a request moves to the Verified tab
+  const [picked, setTab] = useState('');     // the tab; until one is chosen: the payments to check, or every request when none waits
 
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick(t => t + 1), []);
   useEffect(() => {
     let alive = true;
     phdTeamApi.workRequests()
-      .then(list => { if (alive) setRows(list || []); })
+      .then(list => { if (alive) { setRows(list || []); setTab(t => t || ((list || []).some(s => s.workWaitingPayments > 0) ? 'check' : 'all')); } })
       .catch(e => { if (alive) { toast.error(e.message || 'Problem loading Research Work'); setRows(prev => prev || []); } });
     return () => { alive = false; };
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
+  const tab = picked || 'check';   // once its payments are checked a request moves to the Verified tab
   if (openId) return <PhdTeamScholar scholarId={openId} area="work" backLabel="Research Work" onBack={() => { setOpenId(null); load(); }} />;
 
   // the requests with a payment to check on top, then the newest sent
@@ -43,7 +44,7 @@ export default function PhdAccountantWorkPage() {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const q = search.trim().toLowerCase();
   const filtered = groups[tab].filter(s => (centre === 'all' || s.center?._id === centre)
-    && (!q || [s.name, s.phone, s.subject, s.center?.name].some(v => String(v || '').toLowerCase().includes(q))));
+    && (!q || [s.name, s.phone, s.subject, s.center?.name, s.phdWork?.orcidId].some(v => String(v || '').toLowerCase().includes(q))));
   const filtering = q || centre !== 'all';
   const sum = key => all.reduce((n, s) => n + money(s, key), 0);
   const waiting = all.reduce((n, s) => n + (s.workWaitingPayments || 0), 0);
@@ -64,13 +65,13 @@ export default function PhdAccountantWorkPage() {
   return (
     <div className="space-y-5">
       <PhdPageHead title="Research Work"
-        about="Research Work requests the PhD Coordinator checked and sent to you. Open one to check the payments of its charge. The charge is apart from the admission fee." />
+        about="Research Work requests the PhD Coordinator checked and sent to you. Open one to see its details and check the payments of its charge. The charge is apart from the admission fee." />
 
       <PhdStatTiles tiles={tiles} loading={!rows} />
 
       <div className="flex flex-col gap-3">
         <PhdTabs work label="Research Work requests sent to you" tabs={tabs} value={tab} onChange={setTab} loading={!rows} />
-        <PhdFilters search={search} onSearch={setSearch} label="Search Research Work" placeholder="Search by scholar or centre…"
+        <PhdFilters search={search} onSearch={setSearch} label="Search Research Work" placeholder="Search by scholar, centre or ORCID iD…"
           centres={centres} centre={centre} onCentre={setCentre} />
       </div>
 
@@ -78,7 +79,7 @@ export default function PhdAccountantWorkPage() {
         <PhdEmpty icon={ClipboardCheck} title={filtering ? 'No results found' : all.length === 0 ? 'No Research Work request is sent to you yet' : tab === 'check' ? 'No payment is waiting for your check' : 'No request in this tab'}
           about={filtering ? 'Change the search or the centre' : all.length === 0 ? 'A request shows here when the PhD Coordinator checks it and sends it on' : tab === 'check' ? 'The requests whose payments are checked are in the Verified tab' : 'Look in the other tabs'} />
       ) : (
-        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Sent to you' }, { label: 'Admission' }, { label: 'Research Work charge', right: true }, { label: 'Payments' }, { label: '' }]}>
+        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Sent to you' }, { label: 'ORCID iD' }, { label: 'Admission' }, { label: 'Charge', right: true }, { label: 'Payments' }, { label: '' }]}>
           {filtered.map(s => {
             const st = phdStatus(s.status);
             const n = s.workWaitingPayments || 0;
@@ -89,6 +90,7 @@ export default function PhdAccountantWorkPage() {
                   <div className="whitespace-nowrap text-slate-800">{phdDate(s.phdWork?.forwardedAt || s.phdWork?.appliedAt || s.submittedAt)}</div>
                   <div className="whitespace-nowrap text-xs text-slate-500">{s.phdWork?.appliedWith === 'later' ? 'Applied later' : 'With the admission'}</div>
                 </td>
+                <PhdOrcidCell scholar={s} />
                 <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span></td>
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <div className="font-semibold tabular-nums text-slate-900">{rupee(s.phdWork?.fee)}</div>

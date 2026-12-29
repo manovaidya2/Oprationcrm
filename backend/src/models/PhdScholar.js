@@ -20,7 +20,11 @@ const phdPaymentSchema = new mongoose.Schema({
   recordedBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   // what it pays: the admission fee, or the Research Work charge (kept apart: it is never counted in the admission fee)
   purpose:       { type: String, enum: ['admission', 'work'], default: 'admission' },
-  // checked by the PhD team
+  // the PhD Coordinator sends it to the PhD Accountant (utils/phdPayments.js)
+  withCoordinator: { type: Boolean },   // entered after the admission / its request was sent on: waits for the coordinator
+  sentAt:        { type: Date },
+  sentBy:        { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  // checked by the PhD Accountant
   status:        { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
   statusNote:    { type: String, trim: true },
   verifiedBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -150,7 +154,7 @@ const phdScholarSchema = new mongoose.Schema({
     items:       { type: [String], default: undefined },
     otherName:   { type: String, trim: true },
     fee:         { type: Number, default: 0, min: 0 },
-    orcidId:     { type: String, trim: true, default: '' },   // optional: 0000-0002-1825-0097
+    orcidId:     { type: String, trim: true, default: '' },   // 0000-0002-1825-0097; the centre may leave it empty, the PhD Coordinator fills it before sending the request on
     // optional: one file (a PDF or a photo) the centre sends with the request
     document:    { fileUrl: { type: String }, fileName: { type: String }, sizeKb: { type: Number }, uploadedAt: { type: Date } },
     appliedWith: { type: String, enum: ['admission', 'later', ''], default: '' },

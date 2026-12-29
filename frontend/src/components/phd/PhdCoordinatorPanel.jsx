@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2, Send, Undo2 } from 'lucide-react';
+import { CalendarClock, Loader2, Send, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,8 +8,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
 
 // The PhD Coordinator's check of a submitted admission (inside the scholar page's decision card): tick what was checked,
-// then send it to the PhD Accountant, or send it back to the centre with what has to be corrected.
-export function PhdCoordinatorCheck({ scholar, apply }) {
+// make the timeline (onMake opens its form), then send it to the PhD Accountant; or send it back to the centre with what
+// has to be corrected. Without its timeline the admission cannot be sent on.
+export function PhdCoordinatorCheck({ scholar, apply, onMake }) {
+  const made = !!scholar.timeline?.startDate;
   const [checks, setChecks] = useState({});
   const [busy, setBusy] = useState('');            // '' | 'send' | 'back'
   const [backOpen, setBackOpen] = useState(false);
@@ -25,7 +27,7 @@ export function PhdCoordinatorCheck({ scholar, apply }) {
   async function sendToAccountant() {
     if (ticked < parts.length) return toast.error('Tick every part after you check it, then send');
     setBusy('send');
-    try { apply(await phdTeamApi.sendToAccountant(scholar._id, checks)); toast.success('Sent to the PhD Accountant. Now make the timeline.'); }
+    try { apply(await phdTeamApi.sendToAccountant(scholar._id, checks)); toast.success('Sent to the PhD Accountant'); }
     catch (e) { toast.error(e.message || 'Could not send'); }
     finally { setBusy(''); }
   }
@@ -52,9 +54,15 @@ export function PhdCoordinatorCheck({ scholar, apply }) {
         ))}
       </div>
       <div className="mt-3 space-y-2">
-        <Button onClick={sendToAccountant} disabled={!!busy} className="h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
+        {!made && (
+          <Button onClick={onMake} disabled={!!busy} className="h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
+            <CalendarClock className="mr-1.5 h-4 w-4" />Make admission timeline
+          </Button>
+        )}
+        <Button onClick={sendToAccountant} disabled={!!busy || !made} className="h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
           {busy === 'send' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send to PhD Accountant
         </Button>
+        {!made && <p className="text-xs text-slate-600">Make the timeline first. Then you can send it to the PhD Accountant.</p>}
         <Button variant="outline" onClick={() => setBackOpen(true)} disabled={!!busy} className="h-10 w-full border-slate-300 text-slate-800">
           <Undo2 className="mr-1.5 h-4 w-4" />Send back to centre
         </Button>

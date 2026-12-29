@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarClock, FileText, ImageOff, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { phdIsImage } from '@/lib/phd';
+import { PHD_TIMELINE_STATUSES, phdIsImage } from '@/lib/phd';
 import { PhdTimelineView } from '../PhdTimelineView';
 
 // ── the parts of a scholar's page that its Admission side and its Research Work side share ──
@@ -36,7 +36,7 @@ export function PhdTimelineCard({ kind, scholar, canMake, onMake }) {
   const timeline = isWork ? scholar.workTimeline : scholar.timeline;
   const made = !!timeline?.startDate;
   const cancelled = scholar.status === 'Cancelled';
-  const sentOn = !['Submitted', 'Changes_Requested', 'Cancelled'].includes(scholar.status);
+  const sentOn = PHD_TIMELINE_STATUSES.includes(scholar.status);
   const button = isWork ? 'bg-violet-700 text-white hover:bg-violet-800' : 'bg-teal-700 text-white hover:bg-teal-800';
   return (
     <PhdCard title={isWork ? 'Research Work timeline' : 'Admission timeline'}
@@ -55,7 +55,8 @@ export function PhdTimelineCard({ kind, scholar, canMake, onMake }) {
               {canMake ? (isWork ? 'Choose the start date and the days in a phase. The Research Work has 2 phases.' : 'Choose the start date and the days in a phase. The admission has 4 phases.')
                 : cancelled ? 'This admission is cancelled.'
                 : sentOn ? 'The PhD Coordinator makes it.'
-                : 'It is made after the admission is checked and sent to the PhD Accountant.'}
+                : scholar.status === 'Changes_Requested' ? 'The admission is with the centre to correct. The timeline is made after it comes back.'
+                : 'The PhD Coordinator makes it, then sends the admission to the PhD Accountant.'}
             </p>
           </div>
           {canMake && <Button onClick={onMake} className={`h-10 ${button}`}><CalendarClock className="mr-1.5 h-4 w-4" />{isWork ? 'Make Research Work timeline' : 'Make admission timeline'}</Button>}

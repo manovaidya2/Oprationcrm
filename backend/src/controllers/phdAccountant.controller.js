@@ -11,18 +11,16 @@ const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
 const User = require('../models/User');
 const { audit, notify, notifyRole } = require('../utils/helpers');
-const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
 const { formAnswers, formChanges, phdFormsState } = require('../utils/phdForms');
 const { centreText } = require('../utils/phdCentreView');
 const { view, fullScholar, applyForms, withUploads, readData, filesOf } = require('./phd.controller');
 
-const { phdWorkStage } = require('../utils/phdWork');
+const { phdWithAccountant } = require('../utils/phdPayments');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const inr = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
 
 const WITH_ACCOUNTANT = ['With_Accountant', 'On_Hold'];              // waiting for the accountant's decision
-const PAYMENT_CHECK = [...PHD_TIMELINE_STATUSES, 'Cancelled'];       // once the coordinator sent it on (money that came is counted even after a cancel)
 
 async function loadScholar(req) {
   const scholar = mongoose.isValidObjectId(req.params.id) ? await PhdScholar.findById(req.params.id) : null;
@@ -53,13 +51,10 @@ async function done(res, scholar) { res.json(view(await fullScholar(scholar._id)
 // 'pending' takes a check back (a wrong click), so the payment waits again.
 exports.checkPayment = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
-  if (!PAYMENT_CHECK.includes(scholar.status)) throw fail(400, 'The PhD Coordinator has not sent this admission to you yet');
   const payment = mongoose.isValidObjectId(req.params.payId) ? scholar.payments.id(req.params.payId) : null;
   if (!payment) throw fail(404, 'Payment not found');
-  // a Research Work payment comes with its request: after the coordinator checked the request and sent it on
-  if (payment.purpose === 'work' && scholar.status !== 'Cancelled' && phdWorkStage(scholar.phdWork) !== 'forwarded') {
-    throw fail(400, 'The PhD Coordinator has not sent this Research Work request to you yet');
-  }
+  // it comes alone, or with its admission / Research Work request, when the coordinator sends it on
+  if (!phdWithAccountant(payment, scholar)) throw fail(400, 'The PhD Coordinator has not sent this payment to you yet');
   const decision = req.body?.decision;
   if (!['verified', 'rejected', 'pending'].includes(decision)) throw fail(400, 'Choose verified or rejected');
 
@@ -127,7 +122,8 @@ exports.approve = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
   mustBeWithAccountant(scholar);
   // a Research Work payment is apart from the admission: it does not hold the admission back
-  const waiting = scholar.payments.filter(p => p.status === 'pending' && p.purpose !== 'work').length;
+  // (and one that is still with the coordinator comes to be checked later)
+  const waiting = scholar.payments.filter(p => p.status === 'pending' && p.purpose !== 'work' && phdWithAccountant(p, scholar)).length;
   if (waiting) throw fail(400, `Check ${waiting === 1 ? 'the payment that is' : `the ${waiting} payments that are`} waiting first, then approve`);
   scholar.status = 'Sent_To_University';
   scholar.holdReason = '';

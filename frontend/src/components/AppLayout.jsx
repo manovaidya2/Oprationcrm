@@ -137,15 +137,18 @@ const NAV_CONFIG = {
   PhdCoordinator: [
     { to: '/phd-admissions', label: 'PhD Admissions', icon: BookOpen },
     { to: '/phd-students',   label: 'PhD Students',   icon: GraduationCap },
+    { to: '/phd-fees',       label: 'Fees Submitted by Centre', icon: IndianRupee, wrap: true },   // to send to the accountant
     { to: '/phd-research-work', label: 'Research Work', icon: ClipboardCheck },
-    { to: '/phd-timeline',   label: 'PhD Timeline',   icon: CalendarClock },
+    { to: '/phd-research-payments', label: 'Research Work Payments', icon: Banknote, wrap: true },
+    { to: '/phd-timeline',   label: 'Timeline',       icon: CalendarClock },
   ],
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
   PhdAccountant: [
-    { to: '/phd-accounts', label: 'PhD Accounts', icon: Wallet },
+    { to: '/phd-accounts', label: 'PhD Admissions', icon: Wallet },
     { to: '/phd-students', label: 'PhD Students', icon: GraduationCap },
     { to: '/phd-research-accounts', label: 'Research Work', icon: ClipboardCheck },   // the requests the coordinator sent on
     { to: '/phd-payments', label: 'PhD Payments', icon: IndianRupee },
+    { to: '/phd-research-payments', label: 'Research Work Payments', icon: Banknote, wrap: true },
     { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
     { to: '/phd-verification', label: 'Verification', icon: BadgeCheck },
   ],
@@ -337,7 +340,7 @@ export function AppLayout() {
                     active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                   )}>
                   <item.icon className={cn('h-4 w-4 flex-shrink-0', collapsed && 'lg:h-5 lg:w-5')} />
-                  <span className={cn('truncate', collapsed && 'lg:hidden')}>{item.label}</span>
+                  <span className={cn(item.wrap ? 'min-w-0 leading-snug' : 'truncate', collapsed && 'lg:hidden')}>{item.label}</span>
                   {['/chat', '/help'].includes(item.to) && chatUnread > 0 && (
                     <span className={cn(
                       'ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold',
