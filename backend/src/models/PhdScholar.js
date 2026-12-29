@@ -117,7 +117,15 @@ const phdScholarSchema = new mongoose.Schema({
   studyMode:      { type: String, enum: ['Full-time', 'Part-time', ''], default: '' },
   // filled later by the PhD team
   researchTopic:    { type: String, trim: true },   // the topic of research, written by PhD Inventory: printed on the Synopsis Letter
+  // filled by the TF Panel with the Research Work: seen in the student's details and on the lines Guide and Topics of the demands
+  topics: {
+    thesis:   { type: String, trim: true },
+    synopsis: { type: String, trim: true },
+    rp1:      { type: String, trim: true },   // research paper 1
+    rp2:      { type: String, trim: true },
+  },
   guideName:        { type: String, trim: true },
+  topicsSaved:      { at: { type: Date }, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: { type: String } },
   enrollmentNumber: { type: String, trim: true },   // given by the university (phdUniversity.controller.js)
   enrollment: {
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

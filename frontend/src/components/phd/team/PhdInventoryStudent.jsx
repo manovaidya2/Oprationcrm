@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
-import { PHD_CHECK_KEYS, PHD_LISTS, phdCheckOf, phdItemsCount, phdStatus } from '@/lib/phd';
+import { PHD_CHECK_KEYS, PHD_LISTS, phdCheckOf, phdDemandFill, phdItemsCount, phdStatus } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
 import { PhdCheckChip } from './PhdCheckParts';
 import { PhdDeliverableDialog } from './PhdDeliverableDialog';
+import { PhdTopicsCard } from './PhdTopicsCard';
 
 const LIST_ICONS = { demands: Inbox, deliverables: PackageCheck };
 const DOC_BUTTON = { entrance_exam_letter: 'Result letter', admission_offer_letter: 'Offer letter', registration_letter: 'Registration letter', course_work_marksheet: 'Course marksheet', course_work_certificate: 'Certificate', guide_allotment_letter: 'Guide letter', synopsis_letter: 'Synopsis letter', rdc_letter: 'RDC letter', pre_thesis_letter: 'Pre-thesis certificate', thesis_letter: 'Thesis certificate', viva_voce_letter: 'Viva-Voce letter', notification: 'Notification letter' };
@@ -112,6 +113,8 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
         </div>
       </header>
 
+      <PhdTopicsCard scholar={student} />
+
       <div role="tablist" aria-label="Demands or deliverables" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {Object.entries(PHD_LISTS).map(([key, w]) => {
           const Icon = LIST_ICONS[key];
@@ -136,6 +139,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
           <PhdCard title={words.label} about={canAct ? words.tickHint : ''} flush>
             {items.length ? (
               <PhdItemRows list={list} items={items} canEdit={canAct} busy={busy} extra={list === 'deliverables' ? docButton : undefined}
+                fill={list === 'demands' ? item => phdDemandFill(student, item) : undefined}
                 onTick={item => run(item._id, () => phdTeamApi.tickItem(student._id, list, item._id, !item.done))}
                 onRemove={item => run(item._id, () => phdTeamApi.removeItem(student._id, list, item._id))} />
             ) : (

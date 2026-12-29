@@ -23,6 +23,7 @@ import { PhdTimelineFormDialog } from './PhdTimelineForm';
 import { PhdAreaSwitch } from './team/PhdAreaSwitch';
 import { PhdCard as Card, PhdTimelineCard } from './team/PhdScholarParts';
 import { PhdItemsOverview } from './team/PhdItemLists';
+import { PhdTopicsCard } from './team/PhdTopicsCard';
 import { PhdWorkSide } from './team/PhdWorkSide';
 import { PhdPaymentRows } from './team/PhdPaymentRows';
 import { PhdMoneyBar } from './accountant/PhdMoneyBar';
@@ -391,6 +392,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
             )}
             {section === 'details' && (
               <>
+          <PhdTopicsCard scholar={scholar} />
           <Card title="Forms filled by the centre"><PhdFormsView scholar={scholar} onFill={accountant && canAct && withMe ? setCorrecting : undefined} />
             {accountant && canAct && withMe && <p className="mt-2 text-sm text-slate-600">If an answer does not match the documents, press Edit and correct it, or send the admission back to the centre.</p>}
             {!accountant && canAct && scholar.status !== 'Cancelled' && <PhdFacultyBox scholar={scholar} apply={setScholar} />}</Card>

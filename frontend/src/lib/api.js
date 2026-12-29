@@ -519,6 +519,7 @@ export const phdTfApi = {
   get:    id => request(`/phd/tf/requests/${id}`),
   opened: id => request(`/phd/tf/requests/${id}/opened`, { method: 'POST' }),   // the first time its page is open
   setStatus: (id, status) => request(`/phd/tf/requests/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),   // 'working' | 'completed'
+  saveTopics: (id, body) => request(`/phd/tf/requests/${id}/topics`, { method: 'PUT', body: JSON.stringify(body) }),   // { topics, guideName, savedAt }
 };
 
 export const phdAccountantApi = {

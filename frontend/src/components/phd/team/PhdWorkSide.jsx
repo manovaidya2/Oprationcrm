@@ -1,6 +1,7 @@
 import { MEDIA } from '@/lib/api';
 import { PHD_WORK_STAGE, phdDate, phdStatus, rupee, phdPayTodo } from '@/lib/phd';
 import { PhdCard, PhdTimelineCard } from './PhdScholarParts';
+import { PhdTopicsCard } from './PhdTopicsCard';
 import { PhdPaymentRows } from './PhdPaymentRows';
 import { PhdWorkDecision } from './PhdWorkDecision';
 
@@ -25,6 +26,7 @@ export function PhdWorkSide({ scholar, canMake, onMake, payments = [], onOpenPay
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
       <div className="space-y-4 xl:col-span-2">
         <PhdWorkDecision scholar={scholar} canDecide={canDecide} mine={canCheck} onMake={canMake ? onMake : undefined} onChanged={onChanged} />
+        <PhdTopicsCard scholar={scholar} />
         <PhdCard title="Research Work payments" flush
           aside={<span className="text-xs text-slate-500">{payments.length} entered{todo ? ` · ${todo} ${todoWord}` : ''}</span>}>
           {payments.length === 0

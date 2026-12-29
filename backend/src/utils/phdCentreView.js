@@ -22,11 +22,13 @@ function centreWork(work, stage) {
 // a scholar as the pages get it (controllers/phd.controller.js view) -> as a centre gets it
 function forCentre(obj, user) {
   if (!CENTRE_SIDE.includes(user?.role)) return obj;
-  const { accountantCheck: _check, entranceResult: _result, ...rest } = obj;   // the letter reaches the centre when the PhD team sends it
+  // the letter reaches the centre when the PhD team sends it; the topics and the guide are the TF Panel's work
+  const { accountantCheck: _check, entranceResult: _result, topics: _topics, guideName: _guide, topicsSaved: _saved, ...rest } = obj;
   return {
     ...rest,
     ...centreWork(obj.phdWork, obj.workStage),
     cancelReason: centreText(obj.cancelReason),
+    ...(obj.demands ? { demands: obj.demands.map(({ doneBy: _by, ...item }) => item) } : {}),
     payments: (obj.payments || []).map(({ verifiedBy: _by, place: _place, withCoordinator: _with, sentAt: _sent, sentBy: _sentBy, ...p }) => p),
     // its page shows no history; what the PhD team did does not even reach it (it sees the reason, the payment, the timeline in their place on the page)
     statusHistory: (obj.statusHistory || []).filter(h => CENTRE_SIDE.includes(h.role)),

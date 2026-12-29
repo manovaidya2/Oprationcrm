@@ -51,7 +51,7 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 // what a row of the inventory is read with (the letters are made from these; phdNav.controller.js counts with them too)
-const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic';
+const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic topics guideName topicsSaved';
 exports.INVENTORY_FIELDS = INVENTORY_FIELDS;
 
 exports.list = asyncHandler(async (_req, res) => {
@@ -79,27 +79,32 @@ exports.add = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
+// a tick on one line of a list, or the tick taken off (item: as phdItemList gives it)
+async function markItem(scholar, list, item, on, user) {
+  const by = { doneAt: new Date(), doneBy: user._id };
+  const mark = match => PhdScholar.updateOne(
+    { _id: scholar._id, [list]: { $elemMatch: match } },
+    on ? { $set: { [`${list}.$.done`]: true, [`${list}.$.doneAt`]: by.doneAt, [`${list}.$.doneBy`]: by.doneBy } }
+      : { $set: { [`${list}.$.done`]: false }, $unset: { [`${list}.$.doneAt`]: 1, [`${list}.$.doneBy`]: 1 } },
+  );
+  const saved = item.fixed ? savedOf(scholar[list] || [], PHD_FIXED_ITEMS[list].find(f => f.key === item._id)) : item;
+  if (saved) await mark({ _id: saved._id });
+  else {   // a fixed item ticked for the first time: its line is saved now (once, also when two people tick it together)
+    const first = await PhdScholar.updateOne({ _id: scholar._id, [`${list}.key`]: { $ne: item._id } }, { $push: { [list]: { key: item._id, name: item.name, done: true, ...by, addedBy: user._id, addedAt: by.doneAt } } });
+    if (!first.modifiedCount) await mark({ key: item._id });
+  }
+  const words = LISTS[list];
+  await audit('phd_item_ticked', 'PhdScholar', scholar._id, user, { list, name: item.name, done: on }, `${words.one} "${item.name}" of PhD scholar ${scholar.name} ${on ? `marked ${words.done}` : `marked not ${words.done}`}`);
+}
+exports.markItem = markItem;   // the TF Panel's topics and guide tick their demands too (phdTf.controller.js)
+
 // ── PATCH /api/phd/scholars/:id/items/:list/:itemId { done } — tick or take the tick off ──
 exports.tick = asyncHandler(async (req, res) => {
-  const { list, words, scholar, items } = await loadFor(req);
+  const { list, scholar, items } = await loadFor(req);
   const item = findItem(items, req.params.itemId);
   if (typeof req.body?.done !== 'boolean') throw fail(400, 'Tick or untick');
   const on = req.body.done;
-  if (on !== !!item.done) {   // ticked twice: who ticked it first stays
-    const by = { doneAt: new Date(), doneBy: req.user._id };
-    const mark = match => PhdScholar.updateOne(
-      { _id: scholar._id, [list]: { $elemMatch: match } },
-      on ? { $set: { [`${list}.$.done`]: true, [`${list}.$.doneAt`]: by.doneAt, [`${list}.$.doneBy`]: by.doneBy } }
-        : { $set: { [`${list}.$.done`]: false }, $unset: { [`${list}.$.doneAt`]: 1, [`${list}.$.doneBy`]: 1 } },
-    );
-    const saved = item.fixed ? savedOf(scholar[list] || [], PHD_FIXED_ITEMS[list].find(f => f.key === item._id)) : item;
-    if (saved) await mark({ _id: saved._id });
-    else {   // a fixed item ticked for the first time: its line is saved now (once, also when two people tick it together)
-      const first = await PhdScholar.updateOne({ _id: scholar._id, [`${list}.key`]: { $ne: item._id } }, { $push: { [list]: { key: item._id, name: item.name, done: true, ...by, addedBy: req.user._id, addedAt: by.doneAt } } });
-      if (!first.modifiedCount) await mark({ key: item._id });
-    }
-    await audit('phd_item_ticked', 'PhdScholar', scholar._id, req.user, { list, name: item.name, done: on }, `${words.one} "${item.name}" of PhD scholar ${scholar.name} ${on ? `marked ${words.done}` : `marked not ${words.done}`}`);
-  }
+  if (on !== !!item.done) await markItem(scholar, list, item, on, req.user);   // ticked twice: who ticked it first stays
   await done(res, scholar);
 });
 

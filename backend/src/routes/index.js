@@ -494,6 +494,11 @@ router.get   ('/phd/tf/requests',            protect, requireRole('PhdTf'), phdT
 router.get   ('/phd/tf/requests/:id',        protect, requireRole('PhdTf'), phdTfC.get);
 router.post  ('/phd/tf/requests/:id/opened', protect, requireRole('PhdTf'), phdTfC.opened);
 router.post  ('/phd/tf/requests/:id/status', protect, requireRole('PhdTf'), phdTfC.setStatus);
+const tfTopic = z.string().max(300);
+router.put   ('/phd/tf/requests/:id/topics', protect, requireRole('PhdTf'), val(z.object({
+  topics: z.object({ thesis: tfTopic, synopsis: tfTopic, rp1: tfTopic, rp2: tfTopic }).strict(),
+  guideName: z.string().max(200), savedAt: z.string().datetime().nullable(),
+}).strict()), phdTfC.saveTopics);
 // The university's own login: the PhD admissions approved for it, and the enrollment number it gives
 const phdUniC = require('../controllers/phdUniversity.controller');
 router.get   ('/phd/university',                protect, requireRole('University'), phdUniC.list);

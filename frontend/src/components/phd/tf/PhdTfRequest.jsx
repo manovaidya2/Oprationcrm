@@ -8,6 +8,7 @@ import { PHD_TF_STATUS, phdDate, phdDetailGroups } from '@/lib/phd';
 import { PhdCard, PhdQualifications } from '@/components/phd/team/PhdScholarParts';
 import { PhdTimelineView } from '../PhdTimelineView';
 import { PhdTfPhoto } from './PhdTfPhoto';
+import { PhdTfTopics } from './PhdTfTopics';
 
 const linkBtn = 'inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-violet-300 bg-white px-3.5 text-sm font-semibold text-violet-800 hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600';
 
@@ -68,8 +69,8 @@ function StatusBar({ id, work, cancelled, onDone }) {
   );
 }
 
-// One Research Work request as the TF Panel sees it: the Research Work on top (ORCID iD, topic, document), its timeline,
-// the scholar's documents and details. Opening it the first time moves it from New to Opened. No money is on it.
+// One Research Work request as the TF Panel sees it: the Research Work on top (ORCID iD, document), its timeline,
+// the scholar's documents and details, with the topics and the guide's name to fill. Opening it the first time moves it from New to Opened. No money is on it.
 // onMoved(status): it was moved to Working or Completed here
 export function PhdTfRequest({ id, onBack, onMoved }) {
   const [scholar, setScholar] = useState(null);
@@ -153,10 +154,12 @@ export function PhdTfRequest({ id, onBack, onMoved }) {
                 <a href={`https://orcid.org/${work.orcidId}`} target="_blank" rel="noreferrer" className={linkBtn}><ExternalLink className="h-4 w-4" />Open on orcid.org</a>
               </div>
             </div>
-            <div className="px-5 py-4">
-              <div className="text-xs font-medium text-slate-500">Topic of research</div>
-              <p className={`mt-0.5 break-words text-base font-semibold ${scholar.researchTopic ? 'text-slate-900' : 'text-slate-400'}`}>{scholar.researchTopic || 'Not written yet'}</p>
-            </div>
+            {scholar.researchTopic && (   // written by PhD Inventory for its letter; the TF Panel's own topics are in the student details
+              <div className="px-5 py-4">
+                <div className="text-xs font-medium text-slate-500">Topic on the synopsis letter</div>
+                <p className="mt-0.5 break-words text-base font-semibold text-slate-900">{scholar.researchTopic}</p>
+              </div>
+            )}
             <div className="px-5 py-4">
               <div className="text-xs font-medium text-slate-500">Research Work document</div>
               {file ? (
@@ -180,6 +183,7 @@ export function PhdTfRequest({ id, onBack, onMoved }) {
 
       <PhdCard title="Student details">
         <div className="space-y-5">
+          <PhdTfTopics scholar={scholar} onSaved={setScholar} />
           {groups.map(group => (
             <div key={group.title}>
               <h3 className="text-xs font-semibold text-slate-500">{group.title}</h3>

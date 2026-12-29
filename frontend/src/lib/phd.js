@@ -123,6 +123,16 @@ export const PHD_LISTS = {
   demands:      { label: 'Demands',      about: 'What we take from the student', done: 'Received', notDone: 'Not received yet', tickHint: 'Tick each one when it is received from the student' },
   deliverables: { label: 'Deliverables', about: 'What we send to the student',   done: 'Sent',     notDone: 'Not sent yet',     tickHint: 'Tick each one when it is sent to the student' },
 };
+// ── the topics and the guide's name, filled by the TF Panel with the Research Work ──
+export const PHD_TOPICS = [['thesis', 'Thesis topic'], ['synopsis', 'Synopsis topic'], ['rp1', 'RP 1 topic'], ['rp2', 'RP 2 topic']];
+export const phdTopicsFilled = student => PHD_TOPICS.filter(([key]) => student.topics?.[key]).length;
+// what stands under the demands "Guide" and "Topics": { lines: [[label, text]], left: said in place of "Not received yet" }
+export function phdDemandFill(student, item) {
+  if (item._id === 'guide' && student.guideName) return { lines: [['', student.guideName]] };
+  const n = item._id === 'topics' ? phdTopicsFilled(student) : 0;
+  if (!n) return null;
+  return { lines: PHD_TOPICS.filter(([key]) => student.topics[key]).map(([key, label]) => [label, student.topics[key]]), left: n < PHD_TOPICS.length ? `${n} of ${PHD_TOPICS.length} topics filled` : '' };
+}
 export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done).length, total: (items || []).length });
 
 // ── Verification of the documents made in the CRM: the coordinator sends one to the PhD Accountant, and can open it only
