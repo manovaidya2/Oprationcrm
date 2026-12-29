@@ -10,6 +10,8 @@ const { PHD_CHECKED, phdCheckMissing } = require('../utils/phdChecks');
 const { PHD_TIMELINE_STATUSES } = require('../utils/phdTimeline');
 const { PHD_FIXED_ITEMS, savedOf, phdItemList, phdItemLists } = require('../utils/phdItems');
 const { scheduleUpdate, generateEntranceResult, entranceResultView, FIRST_NUMBER } = require('../utils/phdEntranceResult');
+const { phdConfirmed, phdWithTf } = require('../utils/phdTopics');
+const { phdWorkStage } = require('../utils/phdWork');
 const PhdCounter = require('../models/PhdCounter');
 const { view, fullScholar } = require('./phd.controller');
 
@@ -51,7 +53,8 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 // what a row of the inventory is read with (the letters are made from these; phdNav.controller.js counts with them too)
-const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic topics guideName topicsSaved';
+const TF_FIELDS = 'topics guideName topicsSaved phdWork.selected phdWork.status phdWork.orcidId phdWork.tf.sentAt';   // what the TF Panel filled, and whether the scholar is with it
+const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic ' + TF_FIELDS;
 exports.INVENTORY_FIELDS = INVENTORY_FIELDS;
 
 exports.list = asyncHandler(async (_req, res) => {
@@ -62,7 +65,7 @@ exports.list = asyncHandler(async (_req, res) => {
     .populate('demands.doneBy deliverables.doneBy', 'name')
     .sort({ 'coordinatorCheck.at': -1, submittedAt: -1 })
     .lean();
-  res.json(rows.map(row => ({ ...row, ...phdItemLists(row), entranceResult: entranceResultView(row) })));
+  res.json(rows.map(({ phdWork, ...row }) => ({ ...row, workStage: phdWorkStage(phdWork), ...phdItemLists(row), entranceResult: entranceResultView(row) })));
 });
 
 // ── POST /api/phd/scholars/:id/items/:list { names } — add to a list ──
@@ -185,7 +188,8 @@ exports.verifiedCourseMarks = asyncHandler(async (req, res) => {
 });
 
 // ── Verification of the documents made here (utils/phdChecks.js) ──
-const CHECK_FIELDS = 'subject session fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult deliverableChecks researchTopic';
+const CHECK_FIELDS = 'subject session fatherName motherName gender address city state pinCode entranceForm.maritalStatus entranceForm.faculty registrationMode enrollmentNumber entranceResult deliverableChecks researchTopic ' + TF_FIELDS;
+exports.CHECK_FIELDS = CHECK_FIELDS;
 exports.openResearchLetter = asyncHandler(async (req, res) => {
   const { key } = req.params;
   if (!['guide_allotment_letter', 'synopsis_letter', 'rdc_letter', 'pre_thesis_letter', 'thesis_letter', 'viva_voce_letter', 'notification'].includes(key)) throw fail(404, 'Unknown research letter');
@@ -318,9 +322,11 @@ exports.editGuideAllotment = asyncHandler(async (req, res) => {
 });
 
 // ── PUT /api/phd/scholars/:id/research-topic { topic } — PhD Inventory writes the topic of research ──
-// It is printed on the Synopsis Letter: a change after that letter was verified needs its verification again.
+// It is printed on the Synopsis Letter: a change after that letter was verified needs its verification again. Not for a
+// scholar whose Research Work is with the TF Panel: there the topic is the one the TF Panel confirms.
 exports.saveResearchTopic = asyncHandler(async (req, res) => {
-  const scholar = await studentFor(req, 'researchTopic');
+  const scholar = await studentFor(req, 'researchTopic ' + TF_FIELDS);
+  if (phdWithTf(scholar) || phdConfirmed(scholar).synopsis) throw fail(400, 'The TF Panel fills the topic of this student. It comes on the letter when the TF Panel confirms it.');
   const { topic } = req.body, before = scholar.researchTopic || '';
   if (topic !== before) {
     const saved = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES } }, { $set: { researchTopic: topic } }, { runValidators: true });
@@ -345,7 +351,7 @@ exports.editSynopsisLetter = asyncHandler(async (req, res) => {
   if (topic === undefined && !Object.keys(changes).length) return done(res, scholar);
   const prefix = 'entranceResult.synopsisEdits.';
   const set = { [prefix + 'savedAt']: new Date(), [prefix + 'savedBy']: req.user._id };
-  if (topic !== undefined) set.researchTopic = topic;
+  if (topic !== undefined) set[phdConfirmed(scholar).synopsis ? prefix + 'topic' : 'researchTopic'] = topic;
   for (const [key, value] of Object.entries(changes)) set[prefix + key] = value;
   const updated = await PhdScholar.updateOne({ _id: scholar._id, status: { $in: PHD_TIMELINE_STATUSES }, [prefix + 'savedAt']: savedAt }, { $set: set }, { runValidators: true });
   if (!updated.modifiedCount) throw fail(409, 'The letter changed. Refresh and try again');

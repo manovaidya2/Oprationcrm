@@ -133,6 +133,26 @@ export function phdDemandFill(student, item) {
   if (!n) return null;
   return { lines: PHD_TOPICS.filter(([key]) => student.topics[key]).map(([key, label]) => [label, student.topics[key]]), left: n < PHD_TOPICS.length ? `${n} of ${PHD_TOPICS.length} topics filled` : '' };
 }
+// What the letters take from the TF Panel, after it confirmed it (backend/src/utils/phdTopics.js)
+const PHD_TF_LABELS = { ...Object.fromEntries(PHD_TOPICS), guide: 'Guide name' };
+const PHD_LETTER_TF = {
+  guide_allotment_letter: ['guide'], synopsis_letter: ['synopsis', 'guide'], rdc_letter: ['synopsis', 'guide'],
+  pre_thesis_letter: ['thesis'], thesis_letter: ['thesis'], viva_voce_letter: ['thesis', 'guide'], notification: ['thesis'],
+};
+export const PHD_TF_PRINTED = {   // on which letters each of them is printed
+  thesis: 'Printed on: pre-thesis and thesis certificates, viva-voce letter, notification', synopsis: 'Printed on: synopsis letter, RDC letter',
+  rp1: 'Not on any letter', rp2: 'Not on any letter', guide: 'Printed on: guide allotment, synopsis, RDC and viva-voce letters',
+};
+export const phdTfConfirmed = (student, key) => (student.topicsSaved?.confirmedAt ? (key === 'guide' ? student.guideName : student.topics?.[key]) || '' : '');
+// for one letter: { have, wait } the names of what is confirmed and of what the TF Panel still has to confirm
+export function phdLetterFromTf(student, itemKey) {
+  const keys = PHD_LETTER_TF[itemKey] || [];
+  const names = list => list.map(k => PHD_TF_LABELS[k]);
+  return {
+    have: names(keys.filter(k => phdTfConfirmed(student, k))),
+    wait: student.workStage === 'tf' ? names(keys.filter(k => !phdTfConfirmed(student, k))) : [],
+  };
+}
 export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done).length, total: (items || []).length });
 
 // ── Verification of the documents made in the CRM: the coordinator sends one to the PhD Accountant, and can open it only

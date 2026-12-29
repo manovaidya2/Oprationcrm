@@ -1,15 +1,18 @@
 // The TF Panel's side of Research Work: the requests the PhD Accountant sent to it after verifying their payment.
 // It gets the Research Work (ORCID iD, document, topic, timeline), the scholar's details and the scholar's documents (the
 // PDF). It gets NOTHING of the money (charge, admission fee, payments), and the Aadhaar number is not among the details.
-// It moves a request on (working, completed) and fills the topics and the guide's name.
+// It moves a request on (working, completed), and fills and confirms the topics and the guide's name for the letters.
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
 const User = require('../models/User');
-const { audit } = require('../utils/helpers');
+const { audit, notifyRole } = require('../utils/helpers');
 const { PHD_WORK_WITH_TF } = require('../utils/phdWork');
 const { phdItemList } = require('../utils/phdItems');
-const { markItem } = require('./phdInventory.controller');
+const { PHD_CHECKED } = require('../utils/phdChecks');
+const { PHD_LETTER_EDITS } = require('../utils/phdTopics');
+const { entranceResultView } = require('../utils/phdEntranceResult');
+const { markItem, CHECK_FIELDS } = require('./phdInventory.controller');
 const { phdTimelines } = require('../utils/phdTimeline');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -38,7 +41,7 @@ function tfView(s) {
     ...(documents ? {
       documents: documents.map(d => ({ _id: d._id, name: d.name, fileUrl: d.fileUrl, fileName: d.fileName, sizeKb: d.sizeKb })),
       topics: Object.fromEntries(TOPICS.map(k => [k, topics?.[k] || ''])), guideName: guideName || '',
-      topicsSaved: topicsSaved?.at ? { at: topicsSaved.at, byName: topicsSaved.byName || '' } : null,
+      topicsSaved: topicsSaved?.at ? { at: topicsSaved.at, byName: topicsSaved.byName || '', confirmedAt: topicsSaved.confirmedAt || null } : null,
     } : {}),
     cancelled,
     work: {
@@ -102,35 +105,56 @@ exports.setStatus = asyncHandler(async (req, res) => {
   res.json(tfView(await find(req.params.id, DETAIL)));
 });
 
+const at = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
+const verifiedKeys = result => Object.entries(result?.checks || {}).filter(([, c]) => c.state === 'verified').map(([key]) => key);
+
 // ── PUT /api/phd/tf/requests/:id/topics { topics: { thesis, synopsis, rp1, rp2 }, guideName, savedAt } ──
-// The TF Panel fills the topics and the guide's name; any of them can stay empty for now. They are seen in the student's
-// details, and on the lines "Guide" and "Topics" of the demands, which are ticked when the guide / all four topics are filled.
+// The TF Panel fills the topics and the guide's name, and confirms them with it; any of them can stay empty for now. The
+// letters take what is confirmed (utils/phdTopics.js). They are also seen in the student's details, and on the lines "Guide"
+// and "Topics" of the demands, which are ticked when the guide / all four topics are filled.
 // savedAt: of what was on screen (null: nothing saved yet), so that one login does not write over another's
 exports.saveTopics = asyncHandler(async (req, res) => {
-  const scholar = await find(req.params.id, 'name status phdWork.tf topics guideName topicsSaved demands');
+  const scholar = await find(req.params.id, `name status demands ${CHECK_FIELDS}`);
   if (!scholar) throw fail(404, 'Research Work request not found');
   if (scholar.status === 'Cancelled') throw fail(400, 'The admission of this scholar is cancelled. No work is to be done on this request');
   const line = v => v.trim().replace(/\s+/g, ' ');
-  const before = { topics: Object.fromEntries(TOPICS.map(k => [k, scholar.topics?.[k] || ''])), guideName: scholar.guideName || '' };
-  const after = { topics: Object.fromEntries(TOPICS.map(k => [k, line(req.body.topics[k])])), guideName: line(req.body.guideName) };
-  const topicsChanged = TOPICS.some(k => before.topics[k] !== after.topics[k]);
-  const guideChanged = before.guideName !== after.guideName;
-  if (topicsChanged || guideChanged) {
-    const at = scholar.topicsSaved?.at || null;
-    const changed = fail(409, 'The topics or the guide were changed by someone else just now. Refresh and try again.');
-    if ((at ? at.toISOString() : null) !== req.body.savedAt) throw changed;
+  const before = { ...Object.fromEntries(TOPICS.map(k => [k, scholar.topics?.[k] || ''])), guide: scholar.guideName || '' };
+  const after = { ...Object.fromEntries(TOPICS.map(k => [k, line(req.body.topics[k])])), guide: line(req.body.guideName) };
+  const KEYS = [...TOPICS, 'guide'];
+  const changed = KEYS.filter(k => before[k] !== after[k]);
+  // saved before there was a confirmation: confirmed now, also without a change
+  const first = !scholar.topicsSaved?.confirmedAt && KEYS.some(k => after[k]);
+  if (changed.length || first) {
+    const savedAt = scholar.topicsSaved?.at || null;
+    const stale = fail(409, 'The topics or the guide were changed by someone else just now. Refresh and try again.');
+    if ((savedAt ? savedAt.toISOString() : null) !== req.body.savedAt) throw stale;
+    // the letters take the new value: what the PhD Accountant wrote by hand in its place goes (it stays in the audit log)
+    const replaced = Object.fromEntries(Object.entries(PHD_LETTER_EDITS)
+      .filter(([k]) => after[k] && (first || changed.includes(k)))
+      .flatMap(([, paths]) => paths).map(path => [path, at(scholar, path)]).filter(([, v]) => v != null));
+    const now = new Date();
+    const { guide, ...topics } = after;
     const saved = await PhdScholar.updateOne(
-      { _id: scholar._id, ...SENT, 'topicsSaved.at': at },
-      { $set: { topics: after.topics, guideName: after.guideName, topicsSaved: { at: new Date(), by: req.user._id, byName: req.user.name } } },
+      { _id: scholar._id, ...SENT, 'topicsSaved.at': savedAt },
+      {
+        $set: { topics, guideName: guide, topicsSaved: { at: now, by: req.user._id, byName: req.user.name, confirmedAt: now } },
+        ...(Object.keys(replaced).length ? { $unset: Object.fromEntries(Object.keys(replaced).map(path => [path, 1])) } : {}),
+      },
     );
-    if (!saved.modifiedCount) throw changed;
-    await audit('phd_topics_saved', 'PhdScholar', scholar._id, req.user, { before, after }, `Topics and guide of PhD scholar ${scholar.name} saved by the TF Panel`);
+    if (!saved.modifiedCount) throw stale;
+    await audit('phd_topics_saved', 'PhdScholar', scholar._id, req.user, { before, after, replaced: Object.entries(replaced).map(([field, value]) => ({ field, value })) }, `Topics and guide of PhD scholar ${scholar.name} saved and confirmed by the TF Panel`);
     // their demands: ticked when filled; a tick that came from here is taken off again when it is emptied, one of PhD Inventory stays
     const demands = phdItemList(scholar, 'demands');
-    for (const [key, isChanged, filled] of [['guide', guideChanged, !!after.guideName], ['topics', topicsChanged, TOPICS.every(k => after.topics[k])]]) {
+    for (const [key, isChanged, filled] of [['guide', changed.includes('guide'), !!guide], ['topics', TOPICS.some(k => changed.includes(k)), TOPICS.every(k => after[k])]]) {
       const item = demands.find(i => i._id === key);
       if (!isChanged || filled === !!item.done) continue;
       if (filled || await User.exists({ _id: item.doneBy, role: 'PhdTf' })) await markItem(scholar, 'demands', item, filled, req.user);
+    }
+    // letters that were verified and print something else now
+    const verified = new Set(verifiedKeys(entranceResultView(await find(req.params.id, `name status ${CHECK_FIELDS}`))));
+    const again = verifiedKeys(entranceResultView(scholar)).filter(key => !verified.has(key)).map(key => PHD_CHECKED[key].name);
+    if (again.length) {
+      await notifyRole('PhdAccountant', { message: `The TF Panel confirmed new topics or a new guide for PhD scholar ${scholar.name}. Verify again: ${again.join(', ')}. Open Deliverable Verification.`, type: 'general' });
     }
   }
   res.json(tfView(await find(req.params.id, DETAIL)));

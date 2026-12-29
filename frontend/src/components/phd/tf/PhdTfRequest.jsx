@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { MEDIA, phdTfApi } from '@/lib/api';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_TF_STATUS, phdDate, phdDetailGroups } from '@/lib/phd';
+import { PHD_TF_STATUS, phdDate, phdDetailGroups, phdTfConfirmed } from '@/lib/phd';
 import { PhdCard, PhdQualifications } from '@/components/phd/team/PhdScholarParts';
 import { PhdTimelineView } from '../PhdTimelineView';
 import { PhdTfPhoto } from './PhdTfPhoto';
@@ -154,7 +154,7 @@ export function PhdTfRequest({ id, onBack, onMoved }) {
                 <a href={`https://orcid.org/${work.orcidId}`} target="_blank" rel="noreferrer" className={linkBtn}><ExternalLink className="h-4 w-4" />Open on orcid.org</a>
               </div>
             </div>
-            {scholar.researchTopic && (   // written by PhD Inventory for its letter; the TF Panel's own topics are in the student details
+            {scholar.researchTopic && !phdTfConfirmed(scholar, 'synopsis') && (   // written by PhD Inventory: on the letter until the TF Panel confirms its own topic in the student details
               <div className="px-5 py-4">
                 <div className="text-xs font-medium text-slate-500">Topic on the synopsis letter</div>
                 <p className="mt-0.5 break-words text-base font-semibold text-slate-900">{scholar.researchTopic}</p>

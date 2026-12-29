@@ -6,6 +6,7 @@ import { phdTeamApi } from '@/lib/api';
 import { openResearchLetter } from '@/lib/phdLetters';
 import { PhdLetterEditor } from './PhdLetterEditor';
 import { PhdCheckActions } from './PhdCheckParts';
+import { PhdLetterFromTf } from './PhdLetterFromTf';
 
 const FIELDS = [
   ['name', 'Scholar name (with Mr. / Ms.)', 'text'], ['faculty', 'Department / faculty of the scholar', 'text'],
@@ -14,8 +15,8 @@ const FIELDS = [
 ];
 
 // The Ph.D. Guide / Supervisor Allotment Letter of one student: what is on it, the button that opens it, and its
-// verification. The date is the session's date of the university's date sheet; the supervisor's name is empty for now, the
-// designation is Assistant Professor and the department is the scholar's faculty. canEditLetter (PhD Accountant): corrects
+// verification. The date is the session's date of the university's date sheet; the supervisor's name is the guide the
+// TF Panel confirmed (empty before that), the designation is Assistant Professor and the department is the scholar's faculty. canEditLetter (PhD Accountant): corrects
 // it and verifies it. PhD Inventory (canAct) has the letter only after it is verified.
 export function PhdGuideAllotmentDialog({ student, canEditLetter, canAct, onClose, onChanged }) {
   const [edit, setEdit] = useState(null);
@@ -60,6 +61,7 @@ export function PhdGuideAllotmentDialog({ student, canEditLetter, canAct, onClos
                 </div>
               </section>
             )}
+            <PhdLetterFromTf student={student} itemKey="guide_allotment_letter" />
             <PhdCheckActions student={student} itemKey="guide_allotment_letter" canAct={canAct} canVerify={canEditLetter} onChanged={onChanged} />
           </>
         )}

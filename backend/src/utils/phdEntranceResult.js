@@ -2,6 +2,7 @@ const { randomInt } = require('node:crypto');
 const { phdChecksView } = require('./phdChecks');
 
 const { phdSchedule, previousSchedule } = require('./phdSessions');
+const { plainTopic, phdConfirmed } = require('./phdTopics');
 
 const FIRST_NUMBER = 1034;
 const MAX_MARKS = 100;
@@ -138,9 +139,9 @@ function courseCertificateView(s, registration, marks, coursework) {
 }
 
 // The Ph.D. Guide / Supervisor Allotment Letter. The scholar is the registration letter's (the faculty is what the PhD
-// Coordinator filled). The supervisor: the name stays empty for now, the designation is Assistant Professor, the department
-// is the scholar's faculty. The date is the session's "Guide Allotment Letter" date of the university's date sheet (also for
-// a record whose earlier letters keep their old dates; not when it falls before the registration). The PhD Accountant can
+// Coordinator filled). The supervisor: the name is the guide the TF Panel confirmed (empty before that), the designation is
+// Assistant Professor, the department is the scholar's faculty. The date is the session's "Guide Allotment Letter" date of
+// the university's date sheet (also for a record whose earlier letters keep their old dates; not when it falls before the registration). The PhD Accountant can
 // correct each of them ('' date: the date sheet gives none, the accountant sets it). Still empty: phdCheckMissing.
 const GUIDE_DESIGNATION = 'Assistant Professor';
 function guideAllotmentView(s, registration) {
@@ -154,15 +155,15 @@ function guideAllotmentView(s, registration) {
     date: isoDate.split('-').reverse().join('/'), isoDate, minDate,
     ref: suffix && isoDate ? `NECU/Ph.D./${isoDate.slice(0, 4)}/${suffix}` : '',
     name: g.name ?? registration.name, enrollmentNumber: registration.enrollmentNumber,
-    faculty, supervisorName: g.supervisorName ?? '', designation: g.designation ?? GUIDE_DESIGNATION, department: g.department ?? faculty,
+    faculty, supervisorName: g.supervisorName ?? phdConfirmed(s).guide, designation: g.designation ?? GUIDE_DESIGNATION, department: g.department ?? faculty,
     savedAt: g.savedAt ?? null,
   };
 }
 
 // The Synopsis Letter (course work completion and approval of synopsis). The scholar is the registration letter's, the
-// department is the subject; the topic of research is written by PhD Inventory (researchTopic); the supervisor is the
-// guide allotment letter's (empty until it is written). The date is the session's "Synopsis" date of the university's date
-// sheet, not when it falls before the course work marksheet. The PhD Accountant can correct each of them ('' date: the
+// department is the subject; the topic of research is the Synopsis topic the TF Panel confirmed, before that the one PhD
+// Inventory wrote (researchTopic); the supervisor is the guide allotment letter's (empty until it is there). The date is the session's "Synopsis"
+// date of the university's date sheet, not when it falls before the course work marksheet. The PhD Accountant can correct each of them ('' date: the
 // date sheet gives none, the accountant sets it). Still empty: phdCheckMissing.
 function synopsisLetterView(s, registration, courseMarks, guide) {
   const edits = s.entranceResult.synopsisEdits || {};
@@ -175,14 +176,16 @@ function synopsisLetterView(s, registration, courseMarks, guide) {
     ref: suffix && isoDate ? `NECU/Ph.D./SL/${isoDate.slice(0, 4)}/${suffix}` : '',
     name: edits.name ?? registration.name, enrollmentNumber: registration.enrollmentNumber,
     department: edits.department ?? registration.subject ?? '',
-    topic: String(s.researchTopic || '').replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, ''),   // the letter puts it in quotes itself
+    topic: edits.topic ?? (phdConfirmed(s).synopsis || plainTopic(s.researchTopic)),
     supervisorName: edits.supervisorName ?? guide.supervisorName,
     savedAt: edits.savedAt ?? null,
   };
 }
 
-function rdcLetterView(s, registration) {
+// The approved title is the Synopsis topic the TF Panel confirmed, and the guide is the guide allotment letter's then
+function rdcLetterView(s, registration, guide) {
   const edits = s.entranceResult.rdcEdits || {};
+  const confirmed = phdConfirmed(s);
   const dates = phdSchedule(s.session);
   const isoDate = edits.date || dates?.rdcLetter || '';
   const meeting = edits.meeting || dates?.rdcMeeting || '';
@@ -194,7 +197,8 @@ function rdcLetterView(s, registration) {
     ref: suffix && isoDate ? `NECU/Ph.D./RDC/${isoDate.slice(0, 4)}/${suffix}` : '',
     name, fatherName, relation: CHILD_OF[s.gender] || 'C/o',
     enrollmentNumber: registration.enrollmentNumber, faculty: edits.faculty ?? registration.faculty,
-    subject: edits.subject ?? registration.subject, topic: edits.topic ?? '', supervisorName: edits.supervisorName ?? '',
+    subject: edits.subject ?? registration.subject, topic: edits.topic ?? confirmed.synopsis,
+    supervisorName: edits.supervisorName ?? (confirmed.guide ? guide.supervisorName : ''),
     savedAt: edits.savedAt ?? null,
   };
 }
@@ -216,8 +220,12 @@ function scheduleUpdate(s) {
   return update;
 }
 
+// The title is the Thesis topic the TF Panel confirmed (the thesis certificate, the viva-voce letter and the notification
+// take it from here). Confirmed without a Thesis topic, it stays empty: a synopsis topic of the TF Panel is not the title of
+// the thesis. For a scholar without these it is the approved title or the topic of the synopsis letter.
 function preThesisView(s, rdc, synopsis) {
   const edits = s.entranceResult.preThesisEdits || {};
+  const confirmed = phdConfirmed(s);
   const isoDate = edits.date || phdSchedule(s.session)?.preThesis || '';
   const suffix = rdc.enrollmentNumber.match(/\d{4}$/)?.[0];
   return {
@@ -225,7 +233,7 @@ function preThesisView(s, rdc, synopsis) {
     ref: isoDate && suffix ? 'NECU/Ph.D./' + isoDate.slice(0, 4) + '/' + suffix : '',
     name: edits.name ?? rdc.name, fatherName: edits.fatherName ?? rdc.fatherName,
     relation: rdc.relation, enrollmentNumber: rdc.enrollmentNumber,
-    topic: edits.topic ?? (rdc.topic || synopsis.topic), savedAt: edits.savedAt ?? null,
+    topic: edits.topic ?? (confirmed.thesis || (confirmed.synopsis ? '' : rdc.topic || synopsis.topic)), savedAt: edits.savedAt ?? null,
   };
 }
 
@@ -274,7 +282,7 @@ function entranceResultView(s) {
   const certificate = courseCertificateView(s, registration, record.courseMarks, schedule?.marksheet);
   const guide = guideAllotmentView(s, registration);
   const synopsis = synopsisLetterView(s, registration, courseMarks, guide);
-  const rdc = rdcLetterView(s, registration);
+  const rdc = rdcLetterView(s, registration, guide);
   const preThesis = preThesisView(s, rdc, synopsis);
   const thesis = thesisView(s, preThesis, rdc);
   const dates = phdSchedule(s.session);

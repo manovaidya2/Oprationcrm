@@ -7,6 +7,7 @@
 // verified again).
 const { createHash } = require('node:crypto');
 const { PHD_FIXED_ITEMS } = require('./phdItems');
+const { phdWithTf } = require('./phdTopics');
 
 // deliverable key -> its part of the entranceResult view, and (for a letter) everything that is printed on it
 const PARTS = {
@@ -68,14 +69,14 @@ function phdCheckMissing(key, result, scholar) {
     const x = result.synopsis;
     if (!number) missing.push('the university enrollment number (ending in four digits)');
     if (!x.department) missing.push('the subject');
-    if (!x.topic) missing.push('the topic of research (write it in the letter\'s window)');
+    if (!x.topic) missing.push(`the topic of research (${phdWithTf(scholar) ? 'the TF Panel fills the Synopsis topic and confirms it' : 'write it in the letter\'s window'})`);
     if (!x.isoDate) missing.push('the date of the letter (the date sheet gives none for this student: the PhD Accountant sets it)');
   }
   if (['pre_thesis_letter', 'thesis_letter', 'viva_voce_letter', 'notification'].includes(key)) {
     const certificate = result[PHD_CHECKED[key].part];
     if (key !== 'pre_thesis_letter' && !certificate.subject) missing.push('the research subject');
     if (!certificate.ref) missing.push('the letter date and enrollment number ending in four digits');
-    if (!certificate.topic) missing.push('the thesis title');
+    if (!certificate.topic) missing.push(`the thesis title${phdWithTf(scholar) ? ' (the TF Panel fills the Thesis topic and confirms it)' : ''}`);
     if (!certificate.name) missing.push('the scholar name');
   }
   if (key === 'rdc_letter') {

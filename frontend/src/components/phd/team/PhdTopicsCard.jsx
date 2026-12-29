@@ -7,9 +7,12 @@ export function PhdTopicsCard({ scholar }) {
   const any = phdTopicsFilled(scholar) > 0 || scholar.guideName;
   if (!any && scholar.workStage !== 'tf') return null;
   const saved = scholar.topicsSaved;
+  const by = saved?.byName ? ` (${saved.byName})` : '';
   const rows = [...PHD_TOPICS.map(([key, label]) => [label, scholar.topics?.[key]]), ['Guide name', scholar.guideName]];
   return (
-    <PhdCard title="Topics and guide" about={saved?.at ? `Filled by the TF Panel${saved.byName ? ` (${saved.byName})` : ''} on ${phdDate(saved.at)}` : 'The TF Panel fills these. Nothing is filled yet.'}>
+    <PhdCard title="Topics and guide" about={!saved?.at ? 'The TF Panel fills these. Nothing is filled yet.'
+      : saved.confirmedAt ? `Confirmed by the TF Panel${by} on ${phdDate(saved.confirmedAt)}. The letters take them from here.`
+        : `Filled by the TF Panel${by} on ${phdDate(saved.at)}, not confirmed yet. The letters take them after that.`}>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
         {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">

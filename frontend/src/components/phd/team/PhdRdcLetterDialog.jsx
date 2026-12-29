@@ -6,6 +6,7 @@ import { phdTeamApi } from '@/lib/api';
 import { openResearchLetter } from '@/lib/phdLetters';
 import { PhdLetterEditor } from './PhdLetterEditor';
 import { PhdCheckActions } from './PhdCheckParts';
+import { PhdLetterFromTf } from './PhdLetterFromTf';
 
 const rdcFields = [
   ['name', 'Scholar name (with title)', 'text'], ['fatherName', "Father's name", 'text'],
@@ -56,6 +57,7 @@ export function PhdRdcLetterDialog({ itemKey, student, canEditLetter, canAct, on
           <Button variant="outline" onClick={() => openResearchLetter(student, itemKey)}>
             <FileText className="mr-1.5 h-4 w-4" />{verified ? 'Open letter' : 'Preview letter'}
           </Button>
+          <PhdLetterFromTf student={student} itemKey={itemKey} />
           <PhdCheckActions student={student} itemKey={itemKey} canAct={canAct} canVerify={canEditLetter} onChanged={onChanged} />
         </>}
       </DialogContent>

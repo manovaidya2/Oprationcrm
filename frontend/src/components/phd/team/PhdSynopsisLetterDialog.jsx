@@ -5,18 +5,19 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
-import { phdCheckOf } from '@/lib/phd';
+import { phdCheckOf, phdTfConfirmed } from '@/lib/phd';
 import { openResearchLetter } from '@/lib/phdLetters';
 import { PhdLetterEditor } from './PhdLetterEditor';
 import { PhdCheckActions } from './PhdCheckParts';
+import { PhdLetterFromTf } from './PhdLetterFromTf';
 
 const FIELDS = [
   ['name', 'Scholar name (with Mr. / Ms.)', 'text'], ['department', 'Department (the subject)', 'text'],
   ['topic', 'Topic of research', 'text'], ['supervisorName', 'Name of supervisor (can stay empty)', 'text'], ['date', 'Letter date', 'date'],
 ];
 
-// The Synopsis Letter of one student. PhD Inventory (canAct) writes the topic of research here and sends the letter
-// for verification; he has the letter itself only after it is verified. The PhD Accountant (canEditLetter) reads what is
+// The Synopsis Letter of one student. The topic is the one the TF Panel confirmed; for a student who is not with the TF Panel
+// PhD Inventory (canAct) writes it here. PhD Inventory sends the letter for verification, and has it only after that. The PhD Accountant (canEditLetter) reads what is
 // on it, corrects it and verifies it. The date is the session's date of the university's date sheet.
 export function PhdSynopsisLetterDialog({ student, canEditLetter, canAct, onClose, onChanged }) {
   const [edit, setEdit] = useState(null);
@@ -25,7 +26,8 @@ export function PhdSynopsisLetterDialog({ student, canEditLetter, canAct, onClos
   const x = student.entranceResult?.synopsis;
   const check = phdCheckOf(student, 'synopsis_letter');
   const verified = check?.state === 'verified';
-  const saved = student.researchTopic || '';
+  const fromTf = student.workStage === 'tf' || !!phdTfConfirmed(student, 'synopsis');
+  const saved = phdTfConfirmed(student, 'synopsis') || student.researchTopic || '';
 
   async function saveTopic(event) {
     event.preventDefault();
@@ -48,7 +50,7 @@ export function PhdSynopsisLetterDialog({ student, canEditLetter, canAct, onClos
           <PhdLetterEditor initial={edit.values} fields={FIELDS} busy={saving} setBusy={setSaving} onClose={() => setEdit(null)} onSave={save} />
         ) : (
           <>
-            {canAct && (
+            {canAct && !fromTf && (
               <form onSubmit={saveTopic} className="rounded-xl border border-slate-200 p-4">
                 <label htmlFor="phd-research-topic" className="text-sm font-medium text-slate-900">Topic of research</label>
                 <Textarea id="phd-research-topic" rows={3} maxLength={300} required value={topic} onChange={e => setTopic(e.target.value)} className="mt-1 border-slate-200" />
@@ -82,8 +84,9 @@ export function PhdSynopsisLetterDialog({ student, canEditLetter, canAct, onClos
                 </div>
               </section>
             )}
+            <PhdLetterFromTf student={student} itemKey="synopsis_letter" />
             {canAct && !saved
-              ? <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">Save the topic first. Then you can send the letter to the PhD Accountant for verification.</p>
+              ? !fromTf && <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">Save the topic first. Then you can send the letter to the PhD Accountant for verification.</p>
               : <PhdCheckActions student={student} itemKey="synopsis_letter" canAct={canAct} canVerify={canEditLetter} onChanged={onChanged} />}
           </>
         )}

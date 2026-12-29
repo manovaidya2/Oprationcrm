@@ -1,33 +1,37 @@
 import { useState } from 'react';
-import { Loader2, Save } from 'lucide-react';
+import { BadgeCheck, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTfApi } from '@/lib/api';
-import { PHD_TOPICS, phdDate } from '@/lib/phd';
+import { PHD_TF_PRINTED, PHD_TOPICS, phdDate } from '@/lib/phd';
+
+const ROWS = [...PHD_TOPICS, ['guide', 'Guide name']];
 
 const valuesOf = s => ({ ...Object.fromEntries(PHD_TOPICS.map(([key]) => [key, s.topics?.[key] || ''])), guide: s.guideName || '' });
 const line = v => v.trim().replace(/\s+/g, ' ');   // as the server saves it
 
-// The TF Panel fills the four topics and the guide's name here. Any of them can stay empty and be filled later. The PhD
-// Coordinator and PhD Inventory see what is saved.
+// The TF Panel fills the four topics and the guide's name here. Any of them can stay empty and be filled later. It reads them
+// once more and confirms them: from then on the letters print them. The PhD Coordinator and PhD Inventory see them too.
 export function PhdTfTopics({ scholar, onSaved }) {
   const [base, setBase] = useState(scholar);          // the saved version these boxes started from
   const [values, setValues] = useState(() => valuesOf(scholar));
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);        // the window "check and confirm" is open
   const was = valuesOf(base);
   const dirty = Object.keys(was).some(k => line(values[k]) !== was[k]);
   // another login saved: the boxes follow, unless something is being typed here
   if (!dirty && (scholar.topicsSaved?.at || null) !== (base.topicsSaved?.at || null)) { setBase(scholar); setValues(valuesOf(scholar)); }
 
-  async function save(event) {
-    event.preventDefault();
+  async function save() {
     setBusy(true);
     try {
       const { guide, ...topics } = values;
       const fresh = await phdTfApi.saveTopics(scholar._id, { topics, guideName: guide, savedAt: base.topicsSaved?.at || null });
-      setBase(fresh); setValues(valuesOf(fresh)); onSaved(fresh);
-      toast.success('Topics and guide saved');
+      setBase(fresh); setValues(valuesOf(fresh)); onSaved(fresh); setAsking(false);
+      toast.success('Topics and guide confirmed. The letters take them now.');
     } catch (e) { toast.error(e.message || 'Could not save'); }
     finally { setBusy(false); }
   }
@@ -35,7 +39,7 @@ export function PhdTfTopics({ scholar, onSaved }) {
   if (scholar.cancelled) {   // nothing is to be filled any more
     return (
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
-        {[...PHD_TOPICS, ['guide', 'Guide name']].map(([key, label]) => (
+        {ROWS.map(([key, label]) => (
           <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="break-words text-sm font-medium text-slate-900">{was[key] || 'Not filled'}</dd></div>
         ))}
       </dl>
@@ -43,10 +47,15 @@ export function PhdTfTopics({ scholar, onSaved }) {
   }
   const set = key => e => setValues(v => ({ ...v, [key]: e.target.value }));
   const saved = scholar.topicsSaved;
+  const confirmed = !!saved?.confirmedAt;
+  const ready = dirty || (!confirmed && Object.values(was).some(Boolean));   // something new, or saved before and not confirmed
+  const by = saved?.byName ? ` by ${saved.byName}` : '';
   return (
-    <form onSubmit={save} className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
+    <form onSubmit={e => { e.preventDefault(); if (ready) setAsking(true); }} className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
       <h3 className="text-sm font-semibold text-slate-900">Topics and guide</h3>
-      <p className="mt-0.5 text-xs text-slate-600">{saved ? `Last saved on ${phdDate(saved.at)}${saved.byName ? ` by ${saved.byName}` : ''}` : 'Fill what you have now. The rest can be filled later.'}</p>
+      <p className="mt-0.5 text-xs text-slate-600">{confirmed ? `Confirmed on ${phdDate(saved.confirmedAt)}${by}. The letters take them from here.`
+        : saved ? `Saved on ${phdDate(saved.at)}${by}, not confirmed yet. The letters take them after you confirm.`
+          : 'Fill what you have now. The rest can be filled later. The letters take them after you confirm.'}</p>
       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
         {PHD_TOPICS.map(([key, label]) => (
           <div key={key}>
@@ -60,12 +69,40 @@ export function PhdTfTopics({ scholar, onSaved }) {
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy || !dirty}
+        <button type="submit" disabled={busy || !ready}
           className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-2 disabled:opacity-50">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save topics and guide
+          <BadgeCheck className="h-4 w-4" />Save and confirm
         </button>
-        {dirty && !busy && <span className="text-xs font-medium text-amber-800">Not saved yet</span>}
+        {ready && <span className="text-xs font-medium text-amber-800">{dirty ? 'Not saved yet' : 'Not confirmed yet'}</span>}
       </div>
+
+      <Dialog open={asking} onOpenChange={open => { if (!busy) setAsking(open); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Check and confirm</DialogTitle>
+            <DialogDescription>{scholar.name}. The letters print these exactly as they are written here.</DialogDescription>
+          </DialogHeader>
+          <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-4">
+            {ROWS.map(([key, label]) => {
+              const value = line(values[key]);
+              return (
+                <div key={key} className="py-2.5">
+                  <dt className="text-xs text-slate-500">{label}</dt>
+                  <dd className={`break-words text-sm font-semibold ${value ? 'text-slate-900' : 'text-slate-400'}`}>{value || 'Empty'}</dd>
+                  {value && <dd className="mt-0.5 text-xs text-slate-600">{PHD_TF_PRINTED[key]}</dd>}
+                </div>
+              );
+            })}
+          </dl>
+          <p className="text-xs text-slate-600">If a letter is already verified and its topic or guide changes, the PhD Accountant has to verify it again.</p>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setAsking(false)}>Go back</Button>
+            <Button type="button" disabled={busy} onClick={save} className="bg-violet-700 text-white hover:bg-violet-800">
+              {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <BadgeCheck className="mr-1.5 h-4 w-4" />}Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }

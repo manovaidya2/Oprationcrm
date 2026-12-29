@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTeamApi } from '@/lib/api';
-import { PHD_CHECK_KEYS, PHD_LISTS, phdCheckOf, phdDemandFill, phdItemsCount, phdStatus } from '@/lib/phd';
+import { PHD_CHECK_KEYS, PHD_LISTS, phdCheckOf, phdDemandFill, phdItemsCount, phdStatus, phdTfConfirmed } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
 import { PhdCheckChip } from './PhdCheckParts';
@@ -63,7 +63,9 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
       if (key !== 'entrance_exam_letter') return note('Generate the entrance result first');
       return canAct ? <span className="mr-4 shrink-0">{open('Entrance result')}</span> : null;
     }
-    if (canAct && key === 'synopsis_letter' && check.state !== 'verified') {   // PhD Inventory writes the topic of research in its window, then sends it from there
+    const topicFromTf = student.workStage === 'tf' || !!phdTfConfirmed(student, 'synopsis');
+    if (canAct && key === 'synopsis_letter' && check.state === 'none' && topicFromTf && !phdTfConfirmed(student, 'synopsis') && !student.researchTopic) return note('Waiting for the TF Panel to confirm the topic');
+    if (canAct && key === 'synopsis_letter' && check.state !== 'verified' && !topicFromTf) {   // not with the TF Panel: PhD Inventory writes the topic of research in its window, then sends it from there
       return (
         <span className="mr-4 flex shrink-0 flex-col items-end gap-1.5 py-2">
           {check.state !== 'none' && <PhdCheckChip check={check} />}

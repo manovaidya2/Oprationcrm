@@ -116,8 +116,9 @@ const phdScholarSchema = new mongoose.Schema({
   session:        { type: String, trim: true },
   studyMode:      { type: String, enum: ['Full-time', 'Part-time', ''], default: '' },
   // filled later by the PhD team
-  researchTopic:    { type: String, trim: true },   // the topic of research, written by PhD Inventory: printed on the Synopsis Letter
-  // filled by the TF Panel with the Research Work: seen in the student's details and on the lines Guide and Topics of the demands
+  researchTopic:    { type: String, trim: true },   // the topic of research, written by PhD Inventory when the scholar is not with the TF Panel: printed on the Synopsis Letter
+  // filled by the TF Panel with the Research Work: seen in the student's details and on the lines Guide and Topics of the demands;
+  // the letters take them after the TF Panel confirmed them (utils/phdTopics.js)
   topics: {
     thesis:   { type: String, trim: true },
     synopsis: { type: String, trim: true },
@@ -125,7 +126,7 @@ const phdScholarSchema = new mongoose.Schema({
     rp2:      { type: String, trim: true },
   },
   guideName:        { type: String, trim: true },
-  topicsSaved:      { at: { type: Date }, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: { type: String } },
+  topicsSaved:      { at: { type: Date }, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: { type: String }, confirmedAt: { type: Date } },
   enrollmentNumber: { type: String, trim: true },   // given by the university (phdUniversity.controller.js)
   enrollment: {
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -268,7 +269,8 @@ const phdScholarSchema = new mongoose.Schema({
       savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
     // the Synopsis Letter: what the PhD Accountant corrected on it (date: YYYY-MM-DD; without one the session's date of
-    // the university's date sheet is used). The topic itself is researchTopic of the scholar.
+    // the university's date sheet is used). topic: a correction of the topic the TF Panel confirmed; without one of the TF
+    // Panel the topic is researchTopic of the scholar, corrected there.
     vivaEdits: {
       date: String, name: String, fatherName: String, topic: String, subject: String, faculty: String,
       supervisorName: String, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -290,7 +292,7 @@ const phdScholarSchema = new mongoose.Schema({
       topic: String, supervisorName: String, savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
     synopsisEdits: {
-      date: String, name: String, department: String, supervisorName: String,
+      date: String, name: String, department: String, topic: String, supervisorName: String,
       savedAt: Date, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
     registrationEdits: {
