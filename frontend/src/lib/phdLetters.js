@@ -1,4 +1,5 @@
-// The PhD letters as printable A4 pages in a new window (Print / Save as PDF). What stands on them comes ready from the
+// The PhD letters as printable A4 pages in a new window (Print / Save as PDF). Given a window (win), a letter is written into that
+// one: lib/phdLetterPdf.js makes the PhD Coordinator's PDF downloads so, in a frame. What stands on them comes ready from the
 // server (backend utils/phdEntranceResult.js); the letterhead's pictures are in public/phd-letter/.
 import { phdTeamApi } from './api';
 import { toast } from 'sonner';
@@ -155,7 +156,7 @@ const STYLE = `
 
 const file = name => `${window.location.origin}/phd-letter/${name}`;
 
-export function openRegistrationLetter(letter) {
+export function openRegistrationLetter(letter, win) {
   const name = letter.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, '');
   show(page(`Ph.D. Registration Letter ${letter.enrollmentNumber}`, `
   <article class="offer registration">
@@ -176,10 +177,10 @@ export function openRegistrationLetter(letter) {
     </ul>
     <p>The above registration is subject to compliance with the provisions of the University Ph.D. Ordinance, applicable UGC Regulations, and all rules, notifications, and guidelines issued by the University from time to time.</p>
     <div class="offer-sign"><img src="${file('stamp.png')}" alt="University seal"><img src="${file('red-signature.png')}" alt="Signature"></div>
-  </article>`));
+  </article>`), win);
 }
 
-export function openAdmissionOfferLetter(l) {
+export function openAdmissionOfferLetter(l, win) {
   const greeting = l.name.replace(/^(?:Mr|Mrs|Ms|Dr)\.\s+/i, '');
   show(page(`Admission Offer Letter ${l.ref} ${l.name}`, `
   <article class="offer">
@@ -196,7 +197,7 @@ export function openAdmissionOfferLetter(l) {
     We believe that your dedication and passion for your field of study will greatly contribute to the academic community at our University.<br>
     We look forward to welcoming you to our campus and supporting you throughout your academic journey.</p>
     <div class="offer-sign"><img src="${file('stamp.png')}" alt="University seal"><img src="${file('red-signature.png')}" alt="Admissions Officer's signature"><div>Admissions Officer</div></div>
-  </article>`));
+  </article>`), win);
 }
 
 export function openVerifiedCourseMarks(win, data, signature) {
@@ -301,14 +302,16 @@ function researchSign({ director, deputy } = {}, rdc = false) {
   </div>`;
 }
 
-export async function openResearchLetter(student, key) {
-  const win = window.open('', '_blank');
+// frame: a window to write it into, in place of a new one (then what goes wrong is thrown, not shown)
+export async function openResearchLetter(student, key, frame) {
+  const win = frame || window.open('', '_blank');
   if (!win) return toast.error('Allow popups to open the letter.');
   try {
     const { letter, director, deputy } = await phdTeamApi.researchLetter(student._id, key);
     const render = { guide_allotment_letter: openGuideAllotmentLetter, synopsis_letter: openSynopsisLetter, rdc_letter: openRdcLetter, pre_thesis_letter: openPreThesis, thesis_letter: openThesis, viva_voce_letter: openViva, notification: openNotification }[key];
     if (!win.closed) render(letter, { director, deputy }, win);
   } catch (error) {
+    if (frame) throw error;
     win.close();
     toast.error(error.message || 'Could not open the letter.');
   }
@@ -460,9 +463,9 @@ export function openCourseCertificate(c, signature, win) {
   ${registrarBlock(signature)}`), win);
 }
 
-export function openRegistrationInstructions(letter) {
+export function openRegistrationInstructions(letter, win) {
   show(printPage(`Ph.D. Registration Instructions ${letter.enrollmentNumber}`,
-    `<img src="${file('registration-instructions.jpg')}" style="display:block;width:100%;height:100%" alt="Research scholar requirements and distribution list">`));
+    `<img src="${file('registration-instructions.jpg')}" style="display:block;width:100%;height:100%" alt="Research scholar requirements and distribution list">`), win);
 }
 
 function page(title, body) {
@@ -510,7 +513,7 @@ function show(html, win = window.open('', '_blank')) {
 }
 
 // Ph.D. Entrance Exam Result. The space above "Controller of Examinations" is for the university's signature and stamp.
-export function openEntranceResultLetter(l) {
+export function openEntranceResultLetter(l, win) {
   show(page(`Entrance Exam Result ${l.applicationNo} ${l.name}`, `
   <div class="body">
     <h1>Ph.D. ENTRANCE EXAM RESULT</h1>
@@ -530,5 +533,5 @@ export function openEntranceResultLetter(l) {
   <div class="sign">
     <div class="sign-images"><img class="seal" src="${file('stamp.png')}" alt="University seal"><img class="signature" src="${file('signature.png')}" alt="Controller's signature"></div>
     <div class="sign-caption">Controller of Examinations</div>
-  </div>`));
+  </div>`), win);
 }

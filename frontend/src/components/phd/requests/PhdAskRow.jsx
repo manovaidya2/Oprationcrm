@@ -3,13 +3,13 @@ import { Download, ExternalLink, FileText, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { phdDate } from '@/lib/phd';
-import { openPhdDeliverable } from '@/lib/phdDeliver';
-import { openRegistrationInstructions } from '@/lib/phdLetters';
+import { downloadPhdDeliverable, downloadPhdInstructions } from '@/lib/phdDeliver';
 import { downloadPhdFile } from '@/lib/phdScholarFiles';
 
 const get = 'h-9 border-teal-600 text-teal-800 hover:bg-teal-50';
 
-// The downloads of one line. A verified document made in the CRM (letter); an uploaded file and a link of a demand
+// The downloads of one line. A verified document made in the CRM (letter): a PDF file that is downloaded at once, no window with
+// "Print" opens; an uploaded file and a link of a demand
 export function PhdGet({ scholar, item, letter = false }) {
   const [busy, setBusy] = useState(false);
   const run = async work => {
@@ -19,8 +19,8 @@ export function PhdGet({ scholar, item, letter = false }) {
   const icon = busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />;
   return (
     <>
-      {letter && <Button size="sm" variant="outline" disabled={busy} aria-label={`Download ${item.name}`} onClick={() => run(() => openPhdDeliverable(scholar, item._id))} className={get}>{icon}Download</Button>}
-      {letter && item._id === 'registration_letter' && <Button size="sm" variant="outline" onClick={() => openRegistrationInstructions(scholar.entranceResult.registration)} className={get}><FileText className="mr-1.5 h-4 w-4" />Instructions</Button>}
+      {letter && <Button size="sm" variant="outline" disabled={busy} aria-label={`Download ${item.name}`} onClick={() => run(() => downloadPhdDeliverable(scholar, item))} className={get}>{icon}Download</Button>}
+      {letter && item._id === 'registration_letter' && <Button size="sm" variant="outline" disabled={busy} aria-label="Download the registration instructions" onClick={() => run(() => downloadPhdInstructions(scholar))} className={get}><FileText className="mr-1.5 h-4 w-4" />Instructions</Button>}
       {item.file && <Button size="sm" variant="outline" disabled={busy} aria-label={`Download ${item.name}`} onClick={() => run(() => downloadPhdFile(scholar, item.name, item.file.fileUrl))} className={get}>{icon}Download</Button>}
       {item.link && <Button asChild size="sm" variant="outline" className={get}><a href={item.link} target="_blank" rel="noreferrer"><ExternalLink className="mr-1.5 h-4 w-4" />Open link</a></Button>}
     </>
