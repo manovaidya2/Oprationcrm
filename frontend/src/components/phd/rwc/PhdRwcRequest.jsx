@@ -13,7 +13,6 @@ import { PhdCountdown } from './PhdCountdown';
 
 const btn = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-60';
 const green = 'bg-emerald-700 text-white hover:bg-emerald-800 focus-visible:ring-emerald-600';
-const greenLine = 'border border-emerald-600 bg-white text-emerald-800 hover:bg-emerald-50 focus-visible:ring-emerald-600';
 const amberLine = 'border border-amber-400 bg-white text-amber-900 hover:bg-amber-50 focus-visible:ring-amber-500';
 
 // Work starts on all of the request with one press
@@ -66,7 +65,8 @@ function Bar({ scholar, onDone }) {
 }
 
 // One work of the request: what can be done with it now, and its way so far. The report is sent to the TF Panel on WhatsApp, changed and
-// sent again, as often as needed; then the work goes for the final approval, whatever the others are doing.
+// sent again, as often as needed; then the work goes for the final approval, whatever the others are doing. What was marked last has
+// no button: after WhatsApp it is a change or the final approval, after a change it is WhatsApp.
 function Work({ scholar, w, onDone }) {
   const [asking, setAsking] = useState('');   // '' | 'whatsapp' | 'changes' | 'approval'
   const close = () => setAsking('');
@@ -84,7 +84,7 @@ function Work({ scholar, w, onDone }) {
         {open && (
           <div className="flex flex-wrap gap-2">
             {sentBefore && w.review !== 'changes' && <button type="button" onClick={() => setAsking('changes')} className={`${btn} ${amberLine}`}><PencilLine className="h-4 w-4" />Making changes</button>}
-            <button type="button" onClick={() => setAsking('whatsapp')} className={`${btn} ${onWhatsapp ? greenLine : green}`}><MessageCircle className="h-4 w-4" />{sentBefore ? 'Mark sent again on WhatsApp' : 'Mark sent on WhatsApp'}</button>
+            {!onWhatsapp && <button type="button" onClick={() => setAsking('whatsapp')} className={`${btn} ${green}`}><MessageCircle className="h-4 w-4" />{sentBefore ? 'Mark sent again on WhatsApp' : 'Mark sent on WhatsApp'}</button>}
             {onWhatsapp && <button type="button" onClick={() => setAsking('approval')} className={`${btn} ${green}`}><BadgeCheck className="h-4 w-4" />Send for final approval</button>}
           </div>
         )}

@@ -60,15 +60,23 @@ const PHD_RWC_FIELDS = 'name subject status topics phdWork.tf.works';   // all t
 
 // ── one work with the Research Work Coordinator: new (not started yet), working, confirm (sent for the final approval), completed (approved) ──
 const phdRwcStatus = rwc => (rwc.confirmedAt ? 'completed' : rwc.doneAt ? 'confirm' : rwc.startedAt ? 'working' : 'new');
-// every step of a work, in its order: [{ type, at, markedAt, by, note }]. type: sent, the marks of the model, approved
+// every step of a work, in the order of its time: [{ type, at, markedAt, by, note }]. type: sent, the marks of the model, approved.
+// The marks are saved in the order they were done. A typed time (whatsapp, changes) has no seconds, so within one minute the steps
+// stay in that order: a change marked after the work was sent back in the same minute comes after it, not before
+const minute = d => Math.floor(d / 60000);
 function rwcSteps(rwc) {
   const marks = (rwc.marks || []).map(m => ({ type: m.state, at: m.at, markedAt: m.markedAt || null, by: m.byName || '', note: m.note || '' }));
   // from before all of them were kept in marks: the last one of each
   const old = [['started', rwc.startedAt, rwc.startedByName], ['approval', rwc.doneAt, rwc.doneByName], ['back', rwc.back?.at, rwc.back?.byName, rwc.back?.note]]
     .filter(([type, at]) => at && !marks.some(m => m.type === type)).map(([type, at, by, note]) => ({ type, at, markedAt: null, by: by || '', note: note || '' }));
+  const done = [...marks];
+  for (const o of old.sort((a, b) => a.at - b.at)) {   // … each before the first mark that was made after it
+    const next = done.findIndex(m => (m.markedAt || m.at) > o.at);
+    done.splice(next < 0 ? done.length : next, 0, o);
+  }
   return [
     { type: 'sent', at: rwc.sentAt, markedAt: null, by: rwc.sentByName || '', note: rwc.note || '' },
-    ...(old.length ? [...marks, ...old].sort((a, b) => a.at - b.at) : marks),
+    ...done.sort((a, b) => minute(a.at) - minute(b.at)),   // (the sort keeps the order of equal ones)
     ...(rwc.confirmedAt ? [{ type: 'approved', at: rwc.confirmedAt, markedAt: null, by: rwc.confirmedByName || '', note: '' }] : []),
   ];
 }

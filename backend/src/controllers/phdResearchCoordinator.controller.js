@@ -115,14 +115,17 @@ const minute = d => Math.floor(d / 60000);   // the time is typed in minutes
 const timeText = d => d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 // ── POST /api/phd/research-coordinator/requests/:id/works/:item/mark { state: 'whatsapp' | 'changes', at, note } ──
-// The report was sent to the TF Panel on WhatsApp (again) / what the TF Panel said there is being changed. As often as it happens.
+// The report was sent to the TF Panel on WhatsApp (again) / what the TF Panel said there is being changed. As often as it happens,
+// but not the same one twice in a row.
 // at: when it really happened, typed; when it is marked here is kept beside it. note (optional): what is changed
 exports.mark = asyncHandler(async (req, res) => {
-  const { state } = req.body, at = new Date(req.body.at), note = (req.body.note || '').trim();
-  if (at > new Date(Date.now() + 5 * 60000)) throw fail(400, 'This date and time is still to come. Write when it happened');   // (5 minutes: the clock of the computer may be ahead)
+  const { state } = req.body, typed = new Date(req.body.at), note = (req.body.note || '').trim();
+  if (typed > new Date(Date.now() + 5 * 60000)) throw fail(400, 'This date and time is still to come. Write when it happened');   // (5 minutes: the clock of the computer may be ahead)
+  const at = new Date(Math.min(typed, Date.now()));   // … and then it is now: no step is later than what is done after it
   const { scholar, w } = await step(req, {
     problem: (review, rwc) => {
-      if (state === 'changes' && review === 'changes') return 'It is already marked as making changes';
+      // what was marked last is not marked again: after WhatsApp comes a change or the final approval, after a change WhatsApp
+      if (state === review) return state === 'changes' ? 'It is already marked as making changes' : 'It is already marked as sent on WhatsApp. Mark making changes, or send it for the final approval';
       if (state === 'changes' && !(rwc.marks || []).some(m => m.state === 'whatsapp')) return 'Mark it as sent on WhatsApp first';
       const last = phdRwcLast(rwc);
       return minute(at) < minute(last.at) ? `This is before the last step (${timeText(last.at)}). Check the date and time` : '';
