@@ -66,7 +66,7 @@ exports.dashboard = asyncHandler(async (_req, res) => {
 exports.payments = asyncHandler(async (req, res) => {
   const his = req.user.role === 'PhdAccountant';
   const scholars = await PhdScholar.find({ status: { $ne: 'Draft' }, 'payments.0': { $exists: true } })
-    .select('name phone status center payments phdWork.selected phdWork.status phdWork.orcidId')
+    .select('name phone status center payments phdWork.selected phdWork.status phdWork.orcidId phdWork.tf.sentAt')
     .populate('center', 'name city')
     .populate('payments.recordedBy', 'name role')
     .populate('payments.verifiedBy', 'name role')

@@ -30,13 +30,19 @@ export function PhdTimelineView({ timeline, now, fees, work = false, cancelled =
           const over = at > p.no;
           const running = at === p.no;
           const isLast = i === timeline.phases.length - 1;
+          // the line runs beside the row, above and below its number: never over it, whatever the height of the row
+          const line = done => `w-0.5 flex-1 ${done ? tone.line : 'bg-slate-200'}`;
           return (
-            <li key={p.no} aria-current={running ? 'step' : undefined} className={`relative flex items-center gap-3 ${isLast ? '' : 'pb-3'}`}>
-              {!isLast && <span aria-hidden="true" className={`absolute left-[13px] top-10 -bottom-2 w-0.5 ${over ? tone.line : 'bg-slate-200'}`} />}
-              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${over || running ? tone.dot : 'bg-slate-100 text-slate-600'}`}>
-                {over ? <Check className="h-3.5 w-3.5" /> : p.no}
-              </span>
-              <div className={`flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-4 py-3 text-sm ${running ? `bg-white ${tone.running}` : over ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}>
+            <li key={p.no} aria-current={running ? 'step' : undefined} className="flex gap-3">
+              <div className="flex w-7 shrink-0 flex-col items-center">
+                <span aria-hidden="true" className={i === 0 ? 'flex-1' : line(at > p.no - 1)} />
+                <span className={`my-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${over || running ? tone.dot : 'bg-slate-100 text-slate-600'}`}>
+                  {over ? <Check className="h-3.5 w-3.5" /> : p.no}
+                </span>
+                <span aria-hidden="true" className={isLast ? 'flex-1' : line(over)} />
+                {!isLast && <span aria-hidden="true" className={`h-3 w-0.5 ${over ? tone.line : 'bg-slate-200'}`} />}
+              </div>
+              <div className={`${isLast ? '' : 'mb-3'} flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-4 py-3 text-sm ${running ? `bg-white ${tone.running}` : over ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}`}>
                 <div>
                   <span className={`font-semibold ${tone.name}`}>Phase {p.no}</span>
                   <span className="text-slate-600"> · {phdDate(p.startDate)} to {phdDate(p.endDate)}</span>

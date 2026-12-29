@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarClock, FileText, ImageOff, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PHD_TIMELINE_STATUSES, phdIsImage } from '@/lib/phd';
+import { monthText } from '@/lib/phdForms';
 import { PhdTimelineView } from '../PhdTimelineView';
 
 // ── the parts of a scholar's page that its Admission side and its Research Work side share ──
@@ -63,5 +64,32 @@ export function PhdTimelineCard({ kind, scholar, canMake, onMake }) {
         </div>
       )}
     </PhdCard>
+  );
+}
+
+// the exams the scholar has passed
+export function PhdQualifications({ rows }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <table className="w-full min-w-[520px] text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
+            {['Exam', 'Course', 'Board / university', 'Year'].map(h => <th key={h} scope="col" className="px-3 py-2 font-semibold">{h}</th>)}
+            <th scope="col" className="px-3 py-2 text-right font-semibold">Marks %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(q => (
+            <tr key={q.exam} className="border-b border-slate-100 last:border-0">
+              <th scope="row" className="px-3 py-2 text-left font-semibold text-slate-900">{q.exam}</th>
+              <td className="px-3 py-2 text-slate-800">{q.course || '—'}</td>
+              <td className="px-3 py-2 text-slate-800">{q.board || '—'}</td>
+              <td className="px-3 py-2 tabular-nums text-slate-800">{monthText(q.year) || '—'}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-slate-800">{q.percent || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

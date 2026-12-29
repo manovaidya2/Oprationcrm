@@ -513,7 +513,16 @@ export const phdUniversityApi = {
   enroll: (id, enrollmentNumber) => request(`/phd/university/${id}/enrollment`, { method: 'POST', body: JSON.stringify({ enrollmentNumber }) }),   // gives the number, or corrects it
 };
 
+// the TF Panel: the Research Work requests sent to it (no money in them)
+export const phdTfApi = {
+  list:   () => request('/phd/tf/requests'),
+  get:    id => request(`/phd/tf/requests/${id}`),
+  opened: id => request(`/phd/tf/requests/${id}/opened`, { method: 'POST' }),   // the first time its page is open
+  setStatus: (id, status) => request(`/phd/tf/requests/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),   // 'working' | 'completed'
+};
+
 export const phdAccountantApi = {
+  sendWorkToTf: id => phdAct(id, 'phd-work/send-to-tf'),   // Research Work, after its payment is verified
   // decision: 'verified' | 'rejected' (with a reason) | 'pending' (take the check back)
   checkPayment: (id, payId, decision, reason) => phdAct(id, `payments/${payId}/check`, { decision, reason }),
   // the centre's two forms corrected (files: photo, studentSignature, guardianSignature)

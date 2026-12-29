@@ -18,7 +18,7 @@ const { phdItemLists } = require('../utils/phdItems');
 const { cleanApplicationForm, cleanEntranceForm, syncForms, phdFormsState, phdFormsProblem } = require('../utils/phdForms');
 const { PHD_ROLES } = require('../utils/phdRoles');
 const { entranceResultView } = require('../utils/phdEntranceResult');
-const { forCentre } = require('../utils/phdCentreView');
+const { centreWork, forCentre } = require('../utils/phdCentreView');
 const { phdTimelines } = require('../utils/phdTimeline');
 const { phdPastCoordinator, phdPaymentPlace } = require('../utils/phdPayments');
 
@@ -155,6 +155,8 @@ function applyPhdWorkOfForm(scholar, d, files, user, strict) {
     sentBackReason: clean.selected && keep ? (before.sentBackReason || '') : '',
     forwardedAt: clean.selected && keep ? before.forwardedAt : undefined,
     forwardedBy: clean.selected && keep ? before.forwardedBy : undefined,
+    // (without its ORCID iD the request is with the coordinator again, not with the TF Panel)
+    tf: keep && clean.orcidId && before.tf?.sentAt ? Object.fromEntries(['sent', 'opened', 'started', 'completed'].flatMap(k => [[`${k}At`, before.tf[`${k}At`]], [`${k}By`, before.tf[`${k}By`]]])) : undefined,
   };
   if (!clean.selected) scholar.set('workTimeline', undefined);   // no Research Work any more: its timeline goes too
 }
@@ -276,6 +278,7 @@ const fullScholar = id => PhdScholar.findById(id)
   .populate('payments.verifiedBy', 'name role')
   .populate('coordinatorCheck.by', 'name role')
   .populate('accountantCheck.by', 'name role')
+  .populate('phdWork.tf.sentBy', 'name role')
   .populate('demands.doneBy deliverables.doneBy', 'name role')
   .populate('entranceResult.savedBy', 'name role')
   .populate('statusHistory.changedBy', 'name role');
@@ -306,7 +309,7 @@ exports.list = asyncHandler(async (req, res) => {
     .lean();
   res.json(rows.map(row => {
     const { payments, ...rest } = row;   // the list needs the totals, not each payment
-    return { ...rest, fees: phdFees(row), workStage: phdWorkStage(row.phdWork) };
+    return { ...rest, fees: phdFees(row), ...centreWork(row.phdWork, phdWorkStage(row.phdWork)) };
   }));
 });
 

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_PHASES, PHD_PHASE_STYLES, PHD_WORK_PHASES, phdDate, phdDaysSince, phdStatus, rupee } from '@/lib/phd';
+import { PHD_PHASES, PHD_PHASE_STYLES, PHD_WORK_PHASES, phdDate, phdDaysSince, phdStatus, phdWorkPastCoordinator, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
@@ -79,7 +79,7 @@ function WorkCard({ s, stage, onOpen }) {
       <div className="mt-2 rounded-md bg-violet-50/70 px-2.5 py-2 text-xs text-slate-800">
         Research Work charge <span className="font-semibold tabular-nums">{rupee(s.phdWork?.fee)}</span>
       </div>
-      {s.workStage !== 'forwarded' && <div className="mt-2"><NotSent /></div>}
+      {!phdWorkPastCoordinator(s) && <div className="mt-2"><NotSent /></div>}
     </button>
   );
 }

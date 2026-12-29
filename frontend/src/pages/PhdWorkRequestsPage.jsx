@@ -45,7 +45,7 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
   const live = s => s.status !== 'Cancelled';   // nothing is left to do on a cancelled admission
   const groups = {
     all, check: all.filter(s => live(s) && s.workStage === 'check'), orcid: all.filter(phdOrcidMissing), back: all.filter(s => live(s) && s.workStage === 'back'),
-    sent: all.filter(s => live(s) && s.workStage === 'forwarded'),
+    sent: all.filter(s => live(s) && s.workStage === 'forwarded'), tf: all.filter(s => live(s) && s.workStage === 'tf'),
     make: all.filter(toMake), later: all.filter(later),
   };
   const centres = [...new Map(all.filter(s => s.center?._id).map(s => [s.center._id, s.center])).values()]
@@ -66,6 +66,7 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
     { key: 'orcid',     label: 'ORCID iD to fill',   count: groups.orcid.length },
     { key: 'back',      label: 'Sent back',          count: groups.back.length },
     { key: 'sent',      label: 'With PhD Accountant', count: groups.sent.length },
+    { key: 'tf',        label: 'With TF Panel',      count: groups.tf.length },
     { key: 'all',       label: 'All requests',       count: groups.all.length },
     { key: 'make',      label: 'Timeline to make',   count: groups.make.length },
     { key: 'later',     label: 'Applied later',      count: groups.later.length },

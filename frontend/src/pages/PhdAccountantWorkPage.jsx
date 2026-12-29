@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeCheck, ChevronRight, ClipboardCheck, IndianRupee, Scale } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, IndianRupee, Scale, Send, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
@@ -8,36 +8,38 @@ import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdOrcidCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
 // The PhD Accountant's Research Work page: the requests the PhD Coordinator checked and sent on.
-// The accountant checks the payments of the Research Work charge here; a row opens the Research Work side of the scholar.
+// The accountant checks the payments of the Research Work charge here and then sends the request to the TF Panel; a row
+// opens the Research Work side of the scholar.
 // (A request still with the coordinator or sent back to the centre is not in this list.)
 export default function PhdAccountantWorkPage() {
   const [rows, setRows] = useState(null);   // null while the first load runs
   const [openId, setOpenId] = useState(null);
   const [search, setSearch] = useState('');
   const [centre, setCentre] = useState('all');
-  const [picked, setTab] = useState('');     // the tab; until one is chosen: the payments to check, or every request when none waits
+  const [picked, setTab] = useState('');     // the tab; until one is chosen: what waits for him first (a payment to check, one to send), or every request
 
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick(t => t + 1), []);
   useEffect(() => {
     let alive = true;
     phdTeamApi.workRequests()
-      .then(list => { if (alive) { setRows(list || []); setTab(t => t || ((list || []).some(s => s.workWaitingPayments > 0) ? 'check' : 'all')); } })
+      .then(list => { if (alive) { setRows(list || []); setTab(t => t || ((list || []).some(s => s.workWaitingPayments > 0) ? 'check' : (list || []).some(s => s.workToSend) ? 'send' : 'all')); } })
       .catch(e => { if (alive) { toast.error(e.message || 'Problem loading Research Work'); setRows(prev => prev || []); } });
     return () => { alive = false; };
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  const tab = picked || 'check';   // once its payments are checked a request moves to the Verified tab
+  const tab = picked || 'check';   // once its payments are checked a request moves to the "To send to TF Panel" tab
   if (openId) return <PhdTeamScholar scholarId={openId} area="work" backLabel="Research Work" onBack={() => { setOpenId(null); load(); }} />;
 
-  // the requests with a payment to check on top, then the newest sent
+  // the requests with a payment to check on top, then the ones to send, then the newest
   const when = s => new Date(s.phdWork?.forwardedAt || s.phdWork?.appliedAt || s.submittedAt || 0);
-  const all = [...(rows || [])].sort((a, b) => (b.workWaitingPayments > 0) - (a.workWaitingPayments > 0) || when(b) - when(a));
+  const all = [...(rows || [])].sort((a, b) => (b.workWaitingPayments > 0) - (a.workWaitingPayments > 0) || !!b.workToSend - !!a.workToSend || when(b) - when(a));
   const money = (s, key) => Number(s.fees?.work?.[key]) || 0;
   const groups = {
     check: all.filter(s => s.workWaitingPayments > 0),
-    verified: all.filter(s => !(s.workWaitingPayments > 0) && money(s, 'verified') > 0),   // nothing waits, and money is verified
+    send: all.filter(s => s.workToSend),   // nothing waits, and money is verified
+    tf: all.filter(s => s.workStage === 'tf'),
     due: all.filter(s => money(s, 'due') > 0), all,
   };
   const centres = [...new Map(all.filter(s => s.center?._id).map(s => [s.center._id, s.center])).values()]
@@ -50,22 +52,23 @@ export default function PhdAccountantWorkPage() {
   const waiting = all.reduce((n, s) => n + (s.workWaitingPayments || 0), 0);
 
   const tiles = [
-    { label: 'Requests sent to you', caption: 'Checked by the PhD Coordinator',                          icon: ClipboardCheck, tone: 'bg-teal-50 text-teal-700',       value: all.length },
     { label: 'Payments to check',    caption: waiting ? `${rupee(sum('pending'))} entered by centres` : 'No payment is waiting', icon: IndianRupee, tone: 'bg-amber-50 text-amber-700', value: waiting },
-    { label: 'Verified',             caption: 'Research Work money you verified',                         icon: BadgeCheck,     tone: 'bg-emerald-50 text-emerald-700', value: rupee(sum('verified')) },
+    { label: 'To send to TF Panel',  caption: 'Payment verified, not sent yet',                           icon: Send,           tone: 'bg-violet-50 text-violet-700',   value: groups.send.length },
+    { label: 'With TF Panel',        caption: 'Verified and sent by you',                                 icon: Users,          tone: 'bg-emerald-50 text-emerald-700', value: groups.tf.length },
     { label: 'Not paid yet',         caption: 'Left of the Research Work charges',                        icon: Scale,          tone: 'bg-slate-100 text-slate-700',    value: rupee(sum('due')) },
   ];
   const tabs = [
-    { key: 'check',    label: 'Payments to check', count: groups.check.length },
-    { key: 'verified', label: 'Verified',          count: groups.verified.length },
-    { key: 'due',      label: 'Balance left',      count: groups.due.length },
-    { key: 'all',      label: 'All requests',      count: groups.all.length },
+    { key: 'check', label: 'Payments to check',         count: groups.check.length },
+    { key: 'send',  label: 'Verified, to send to TF',   count: groups.send.length },
+    { key: 'tf',    label: 'Sent to TF Panel',          count: groups.tf.length },
+    { key: 'due',   label: 'Balance left',              count: groups.due.length },
+    { key: 'all',   label: 'All requests',              count: groups.all.length },
   ];
 
   return (
     <div className="space-y-5">
       <PhdPageHead title="Research Work"
-        about="Research Work requests the PhD Coordinator checked and sent to you. Open one to see its details and check the payments of its charge. The charge is apart from the admission fee." />
+        about="Research Work requests the PhD Coordinator checked and sent to you. Check the payment of its charge, then send it to the TF Panel. The charge is apart from the admission fee." />
 
       <PhdStatTiles tiles={tiles} loading={!rows} />
 
@@ -77,9 +80,9 @@ export default function PhdAccountantWorkPage() {
 
       {!rows ? <PhdLoading /> : filtered.length === 0 ? (
         <PhdEmpty icon={ClipboardCheck} title={filtering ? 'No results found' : all.length === 0 ? 'No Research Work request is sent to you yet' : tab === 'check' ? 'No payment is waiting for your check' : 'No request in this tab'}
-          about={filtering ? 'Change the search or the centre' : all.length === 0 ? 'A request shows here when the PhD Coordinator checks it and sends it on' : tab === 'check' ? 'The requests whose payments are checked are in the Verified tab' : 'Look in the other tabs'} />
+          about={filtering ? 'Change the search or the centre' : all.length === 0 ? 'A request shows here when the PhD Coordinator checks it and sends it on' : tab === 'check' ? 'The requests whose payments are verified are in the next tabs' : tab === 'send' ? 'A request shows here when its payment is verified' : 'Look in the other tabs'} />
       ) : (
-        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Sent to you' }, { label: 'ORCID iD' }, { label: 'Admission' }, { label: 'Charge', right: true }, { label: 'Payments' }, { label: '' }]}>
+        <PhdTable heads={[{ label: 'Scholar and centre' }, { label: 'Sent to you' }, { label: 'ORCID iD' }, { label: 'Admission' }, { label: 'Charge', right: true }, { label: 'Payments' }, { label: 'TF Panel' }, { label: '' }]}>
           {filtered.map(s => {
             const st = phdStatus(s.status);
             const n = s.workWaitingPayments || 0;
@@ -102,6 +105,11 @@ export default function PhdAccountantWorkPage() {
                     : money(s, 'due') > 0
                       ? <span className="whitespace-nowrap text-xs font-medium text-slate-600">{rupee(money(s, 'due'))} not paid yet</span>
                       : <span className="inline-block whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Paid in full</span>}
+                </td>
+                <td className="px-4 py-3">
+                  {s.workStage === 'tf' ? <span className="whitespace-nowrap text-xs font-medium text-violet-800">Sent {phdDate(s.phdWork?.tf?.sentAt)}</span>
+                    : s.workToSend ? <span className="inline-flex h-8 items-center whitespace-nowrap rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white">Open and send</span>
+                    : <span className="whitespace-nowrap text-xs text-slate-500">{n > 0 ? 'After the check' : 'Not sent'}</span>}
                 </td>
                 <td className="px-2 py-3 text-slate-300"><ChevronRight className="h-4 w-4" /></td>
               </tr>

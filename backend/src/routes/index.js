@@ -487,6 +487,13 @@ router.post  ('/phd/scholars/:id/hold',                  protect, requireRole('P
 router.post  ('/phd/scholars/:id/resume',                protect, requireRole('PhdAccountant'), phdAccC.resume);
 router.post  ('/phd/scholars/:id/return',                protect, requireRole('PhdAccountant'), phdAccC.sendBack);
 router.post  ('/phd/scholars/:id/cancel',                protect, requireRole('PhdAccountant'), phdAccC.cancel);
+router.post  ('/phd/scholars/:id/phd-work/send-to-tf',   protect, requireRole('PhdAccountant'), phdAccC.sendWorkToTf);
+// the TF Panel: the Research Work requests sent to it (nothing of the money)
+const phdTfC = require('../controllers/phdTf.controller');
+router.get   ('/phd/tf/requests',            protect, requireRole('PhdTf'), phdTfC.list);
+router.get   ('/phd/tf/requests/:id',        protect, requireRole('PhdTf'), phdTfC.get);
+router.post  ('/phd/tf/requests/:id/opened', protect, requireRole('PhdTf'), phdTfC.opened);
+router.post  ('/phd/tf/requests/:id/status', protect, requireRole('PhdTf'), phdTfC.setStatus);
 // The university's own login: the PhD admissions approved for it, and the enrollment number it gives
 const phdUniC = require('../controllers/phdUniversity.controller');
 router.get   ('/phd/university',                protect, requireRole('University'), phdUniC.list);

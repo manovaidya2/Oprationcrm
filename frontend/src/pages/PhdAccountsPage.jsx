@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { phdDate, phdMoney, phdStatus, rupee } from '@/lib/phd';
+import { phdDate, phdMoney, phdStatus, rupee, phdWorkPastCoordinator } from '@/lib/phd';
 import { PhdMoneyBar } from '@/components/phd/accountant/PhdMoneyBar';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 
@@ -58,7 +58,7 @@ export default function PhdAccountsPage() {
   const all = { total: sum('total'), verified: sum('verified'), pending: sum('pending') };
   const money = phdMoney(all);
   const waitingPayments = list.reduce((n, s) => n + (s.waitingPayments || 0), 0);
-  const waitingAmount = list.reduce((n, s) => n + (Number(s.fees?.pending) || 0) + (s.workStage === 'forwarded' ? Number(s.fees?.work?.pending) || 0 : 0), 0);
+  const waitingAmount = list.reduce((n, s) => n + (Number(s.fees?.pending) || 0) + (phdWorkPastCoordinator(s) ? Number(s.fees?.work?.pending) || 0 : 0), 0);
   const tiles = [
     { label: 'To check',            caption: 'Waiting for your decision',                      icon: ClipboardCheck, tone: 'bg-teal-50 text-teal-700',     value: inTab('check').length },
     { label: 'Payments to check',   caption: waitingPayments ? `${rupee(waitingAmount)} entered by centres` : 'No payment is waiting', icon: IndianRupee, tone: 'bg-amber-50 text-amber-700', value: waitingPayments },

@@ -6,8 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { phdTeamApi } from '@/lib/api';
-import { PHD_TIMELINE_STATUSES, phdDate, phdOrcid, phdOrcidOk, phdWorkCameBack, phdWorkProblem, rupee } from '@/lib/phd';
+import { phdAccountantApi, phdTeamApi } from '@/lib/api';
+import { PHD_TIMELINE_STATUSES, phdDate, phdOrcid, phdOrcidOk, phdPaymentCheckable, phdWorkCameBack, phdWorkProblem, rupee } from '@/lib/phd';
 
 const digitsOnly = v => String(v || '').replace(/\D/g, '').slice(0, 9);
 
@@ -21,11 +21,43 @@ function Line({ ok, title, children }) {
   );
 }
 
+// The PhD Accountant's step: every payment that is with him checked, at least one verified, then on to the TF Panel.
+function SendToTf({ scholar, busy, onSend }) {
+  const work = scholar.phdWork || {};
+  const paid = scholar.fees?.work || {};
+  const waiting = (scholar.payments || []).filter(p => p.purpose === 'work' && phdPaymentCheckable(p) && p.status === 'pending').length;
+  const sentOn = PHD_TIMELINE_STATUSES.includes(scholar.status);
+  const checked = waiting === 0 && paid.verified > 0;
+  const left = waiting > 0 ? 'First check the waiting payment below. Then this request can be sent to the TF Panel.'
+    : !checked ? 'No payment is verified yet. The request can be sent to the TF Panel after one is verified.'
+    : !sentOn ? 'The admission is with the centre or the PhD Coordinator again. Send the Research Work when it comes back to you.' : '';
+  return (
+    <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white">
+      <div className="border-b border-violet-100 bg-violet-50/60 px-5 py-3.5">
+        <h2 className="text-sm font-semibold text-slate-900">Verify, then send to the TF Panel</h2>
+        <p className="mt-0.5 text-xs text-slate-600">Sent to you by the PhD Coordinator{work.forwardedAt ? ` on ${phdDate(work.forwardedAt)}` : ''}.</p>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        <Line ok={!!work.orcidId} title="ORCID iD is filled"><p className="mt-0.5 text-sm tabular-nums text-slate-700">{work.orcidId}</p></Line>
+        <Line ok={checked} title={waiting > 0 ? `${waiting} payment${waiting === 1 ? ' waits' : 's wait'} for your check` : checked ? 'Payment is verified' : 'No payment is verified yet'}>
+          <p className="mt-0.5 text-sm text-slate-700">{rupee(paid.verified)} verified of {rupee(work.fee)}{paid.due > 0 ? `. ${rupee(paid.due)} is not paid yet.` : ''}</p>
+        </Line>
+      </ul>
+      <div className="border-t border-slate-100 p-5">
+        <Button onClick={onSend} disabled={busy || !!left} className="h-10 w-full bg-violet-700 text-white hover:bg-violet-800 sm:w-auto">
+          {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send to TF Panel
+        </Button>
+      </div>
+      {left && <p className="border-t border-slate-100 bg-amber-50 px-5 py-3 text-sm text-amber-900">{left}</p>}
+    </section>
+  );
+}
+
 // Where the Research Work request is, on top of the PhD team's Research Work side.
 // With the PhD Coordinator (canDecide) it is the place to act: fill the ORCID iD the centre left empty, make the Research
 // Work timeline (onMake), then send the request on to the PhD Accountant (not possible without these two); or send it back
 // to the centre with what to correct (the charge, more money …), or correct the charge and the ORCID iD here.
-// mine: the one looking is the PhD Accountant. onChanged(fresh scholar) after each action.
+// mine: the one looking is the PhD Accountant, who checks its payments and then sends the request to the TF Panel. onChanged(fresh scholar) after each action.
 export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMake, onChanged }) {
   const work = scholar.phdWork || {};
   const stage = scholar.workStage;
@@ -36,6 +68,12 @@ export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMa
   const [draft, setDraft] = useState({ fee: '', orcidId: '' });
 
   if (!stage || scholar.status === 'Cancelled') return null;
+  const run = async (key, call, done) => {
+    setBusy(key);
+    try { onChanged?.(await call()); toast.success(done); setOpen(''); }
+    catch (e) { toast.error(e.message || 'Could not save'); }
+    finally { setBusy(''); }
+  };
   const box = 'flex items-start gap-3 rounded-2xl border px-5 py-4 text-sm';
   if (stage === 'back') {
     return (
@@ -47,12 +85,22 @@ export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMa
       </div>
     );
   }
+  if (stage === 'tf') {
+    return (
+      <div className={`${box} border-violet-200 bg-violet-50 text-violet-900`}>
+        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+        <div><p className="font-semibold">Verified and sent to the TF Panel</p>
+          <p className="mt-0.5">Sent on {phdDate(work.tf?.sentAt)}{work.tf?.sentBy?.name ? ` by ${work.tf.sentBy.name}` : ''}. The TF Panel sees the Research Work and the scholar's details, not the money.</p></div>
+      </div>
+    );
+  }
+  if (stage === 'forwarded' && mine) return <SendToTf scholar={scholar} busy={!!busy} onSend={() => run('tf', () => phdAccountantApi.sendWorkToTf(scholar._id), 'Research Work sent to the TF Panel')} />;
   if (stage === 'forwarded') {
     return (
       <div className={`${box} border-emerald-200 bg-emerald-50 text-emerald-900`}>
         <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-        <div><p className="font-semibold">{mine ? 'Checked and sent to you by the PhD Coordinator' : 'Checked and sent to the PhD Accountant'}</p>
-          <p className="mt-0.5">{work.forwardedAt ? `Sent on ${phdDate(work.forwardedAt)}. ` : ''}{!mine ? 'The PhD Accountant checks the Research Work payments.' : scholar.fees?.work?.pending > 0 ? 'Check its payments below.' : 'No payment waits for your check.'}</p></div>
+        <div><p className="font-semibold">Checked and sent to the PhD Accountant</p>
+          <p className="mt-0.5">{work.forwardedAt ? `Sent on ${phdDate(work.forwardedAt)}. ` : ''}The PhD Accountant checks its payment and then sends it to the TF Panel.</p></div>
       </div>
     );
   }
@@ -67,12 +115,6 @@ export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMa
   }
 
   const admissionSent = PHD_TIMELINE_STATUSES.includes(scholar.status);
-  const run = async (key, call, done) => {
-    setBusy(key);
-    try { onChanged?.(await call()); toast.success(done); setOpen(''); }
-    catch (e) { toast.error(e.message || 'Could not save'); }
-    finally { setBusy(''); }
-  };
   const forward = () => run('forward', () => phdTeamApi.forwardWork(scholar._id), 'Research Work sent to the PhD Accountant');
   const sendBack = () => {
     if (reason.trim().length < 3) return toast.error('Write what the centre has to correct');

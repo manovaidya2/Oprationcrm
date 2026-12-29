@@ -10,7 +10,7 @@ const User = require('../models/User');
 const { audit, notify, notifyRole } = require('../utils/helpers');
 const { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack, PHD_WORK_FORWARDED } = require('../utils/phdWork');
 const { PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE, buildPhdTimeline, phdTimelines, istDay } = require('../utils/phdTimeline');
-const { phdPaymentPlace, phdWithAccountant } = require('../utils/phdPayments');
+const { phdWorkTfProblem, phdPaymentPlace, phdWithAccountant } = require('../utils/phdPayments');
 const { centreText } = require('../utils/phdCentreView');
 const { view, fullScholar } = require('./phd.controller');
 
@@ -185,6 +185,7 @@ exports.forwardWork = asyncHandler(async (req, res) => {
   work.sentBackReason = '';
   work.forwardedAt = new Date();
   work.forwardedBy = req.user._id;
+  scholar.set('phdWork.tf', undefined);   // it goes to the TF Panel only when the accountant sends it (again)
   sendPaymentsAlong(scholar, 'work');
   pushHistory(scholar, req.user, 'Research Work checked by the PhD Coordinator and sent to the PhD Accountant');
   await scholar.save();
@@ -261,7 +262,8 @@ const light = s => {
   const his = (payments || []).filter(p => p.status === 'pending' && phdWithAccountant(p, s));
   const waitingPayments = his.length;
   const workWaitingPayments = his.filter(p => p.purpose === 'work').length;
-  return { ...rest, fees: phdFees(s), waitingPayments, workWaitingPayments, workStage, ...phdTimelines(s) };
+  const workToSend = !!s.phdWork?.selected && !phdWorkTfProblem(s);   // the accountant can send it to the TF Panel now
+  return { ...rest, fees: phdFees(s), waitingPayments, workWaitingPayments, workToSend, workStage, ...phdTimelines(s) };
 };
 
 // ── GET /api/phd/timeline — the timeline page: every scholar with a timeline, plus who still needs one ──

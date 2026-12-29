@@ -13,7 +13,7 @@ const ROLE_HOME = {
   PhdInventory: '/phd-inventory',
   PhdDispatch: '/phd-desk/dispatch',
   PhdResearchCoordinator: '/phd-desk/research-work',
-  PhdTf: '/phd-desk/tf',
+  PhdTf: '/phd-tf-work',
 };
 
 const DEMO_ACCOUNTS = [

@@ -143,11 +143,21 @@ export const phdCheckLines = students => (students || []).flatMap(student => PHD
 
 // Where a Research Work request is (scholar.workStage), in the PhD team's words and in the centre's.
 // The centre is not told that it is with the PhD Accountant.
+// (nor with the TF Panel: the server gives a centre 'forwarded' for both)
 export const PHD_WORK_STAGE = {
   check:     { label: 'To check',               centre: 'With PhD Coordinator', color: 'bg-amber-100 text-amber-800' },
   back:      { label: 'Sent back to centre',    centre: 'Sent back to you',     color: 'bg-rose-100 text-rose-800' },
   forwarded: { label: 'Sent to PhD Accountant', centre: 'Checked',              color: 'bg-emerald-100 text-emerald-800' },
+  tf:        { label: 'Sent to TF Panel',       centre: 'Checked',              color: 'bg-violet-100 text-violet-800' },
 };
+// where a request is with the TF Panel: its own tabs
+export const PHD_TF_STATUS = {
+  new:       { label: 'New',       color: 'bg-violet-700 text-white' },
+  opened:    { label: 'Opened',    color: 'bg-slate-200 text-slate-700' },
+  working:   { label: 'Working',   color: 'bg-amber-100 text-amber-800' },
+  completed: { label: 'Completed', color: 'bg-emerald-100 text-emerald-800' },
+};
+export const phdWorkPastCoordinator = scholar => ['forwarded', 'tf'].includes(scholar.workStage);
 
 // ── the PhD Accountant's pages ──
 // a payment can be checked once the coordinator sent it on, alone or with its admission / Research Work request
@@ -193,7 +203,7 @@ export const PHD_ROLES = [
   { value: 'PhdInventory',           label: 'PhD Inventory',             about: 'Keeps the PhD Inventory: ticks the demands and deliverables of every student and sends the letters to the PhD Accountant for verification' },
   { value: 'PhdDispatch',            label: 'PhD Dispatch',              about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
   { value: 'PhdResearchCoordinator', label: 'Research Work Coordinator', about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
-  { value: 'PhdTf',                  label: 'TF Panel',                  about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
+  { value: 'PhdTf',                  label: 'TF Panel',                  about: 'Gets the Research Work requests after the PhD Accountant verifies their payment, with the scholar\'s details and without the money' },
 ];
 export const isPhdRole = role => PHD_ROLES.some(r => r.value === role);
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;

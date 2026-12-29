@@ -3,7 +3,7 @@
 const asyncHandler = require('express-async-handler');
 const PhdScholar = require('../models/PhdScholar');
 const { PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE } = require('../utils/phdTimeline');
-const { PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK } = require('../utils/phdWork');
+const { PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK, PHD_WORK_WITH_TF } = require('../utils/phdWork');
 const { phdPaymentPlace, PHD_PLACE_FIELDS } = require('../utils/phdPayments');
 const { entranceResultView } = require('../utils/phdEntranceResult');
 const { PHD_CHECKED } = require('../utils/phdChecks');
@@ -45,10 +45,16 @@ exports.counts = asyncHandler(async (req, res) => {
     const toCheck = paymentsAt('accountant');
     jobs['/phd-payments'] = toCheck.then(n => n.admission);
     jobs['/phd-research-payments'] = toCheck.then(n => n.work);
-    // Research Work requests sent on to him that have a payment to check
-    jobs['/phd-research-accounts'] = count({ status: { $ne: 'Draft' }, ...PHD_WORK_FORWARDED,
-      payments: { $elemMatch: { status: 'pending', purpose: 'work', withCoordinator: { $ne: true } } } });
+    // Research Work requests sent on to him that have a payment to check, or are verified and wait to go to the TF Panel (utils/phdPayments.js phdWorkTfProblem)
+    const unchecked = { $elemMatch: { status: 'pending', purpose: 'work', withCoordinator: { $ne: true } } };
+    jobs['/phd-research-accounts'] = Promise.all([
+      count({ status: { $ne: 'Draft' }, ...PHD_WORK_FORWARDED, payments: unchecked }),
+      count({ status: { $in: PHD_TIMELINE_STATUSES }, ...PHD_WORK_FORWARDED, 'phdWork.tf.sentAt': null,
+        $and: [{ payments: { $elemMatch: { status: 'verified', purpose: 'work' } } }, { payments: { $not: unchecked } }] }),
+    ]).then(([a, b]) => a + b);
     jobs['/phd-verification'] = documentsToVerify();
+  } else if (role === 'PhdTf') {
+    jobs['/phd-tf-work'] = count({ status: LIVE, ...PHD_WORK_WITH_TF, 'phdWork.tf.openedAt': null });   // Research Work requests not opened yet
   } else if (role === 'Center' && req.user.centerId) {
     // sent back to the centre to correct: the admission, or its Research Work request
     jobs['/center/phd'] = count({ center: req.user.centerId, $or: [

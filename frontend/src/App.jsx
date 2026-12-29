@@ -42,6 +42,7 @@ const PhdVerificationPage       = lazy(() => import('@/pages/PhdVerificationPage
 const PhdFeesPage               = lazy(() => import('@/pages/PhdFeesPage'));
 const PhdUniversityPage = lazy(() => import('@/pages/PhdUniversityPage'));
 const PhdDeskPage = lazy(() => import('@/pages/PhdDeskPage'));
+const PhdTfWorkPage = lazy(() => import('@/pages/PhdTfWorkPage'));
 const RejectedPaymentsPage      = lazy(() => import('@/pages/RejectedPaymentsPage'));
 const ActivityLogPage      = lazy(() => import('@/pages/ActivityLogPage'));
 const ChatPage             = lazy(() => import('@/pages/ChatPage'));
@@ -80,7 +81,7 @@ const ROLE_HOME = {
   PhdInventory: '/phd-inventory',
   PhdDispatch: '/phd-desk/dispatch',
   PhdResearchCoordinator: '/phd-desk/research-work',
-  PhdTf: '/phd-desk/tf',
+  PhdTf: '/phd-tf-work',
 };
 
 // Routes each role can access
@@ -100,10 +101,11 @@ const ROLE_ALLOWED = {
   PhdAccountant: ['/phd-accounts', '/phd-students', '/phd-research-accounts', '/phd-payments', '/phd-research-payments', '/phd-inventory', '/phd-verification'],
   // PhD Inventory: the demands, deliverables and letters of every PhD student
   PhdInventory: ['/phd-inventory'],
+  // TF Panel: the Research Work requests the PhD Accountant sent to it
+  PhdTf: ['/phd-tf-work'],
   // PhD-team logins whose work is not decided yet: only their own panel
   PhdDispatch: ['/phd-desk/dispatch'],
   PhdResearchCoordinator: ['/phd-desk/research-work'],
-  PhdTf: ['/phd-desk/tf'],
   // Adds admissions inside a centre's panel (/center); students and centres are view-only
   AdmissionMarker: ['/admissions', '/center', '/students', '/students/', '/centers', '/chat'],
   Counselor:  ['/admission-timeline', '/counselor', '/request-marksheets', '/payment-queries', '/center', '/students', '/centers', '/dashboard', '/new-inventory', '/centre-billing', '/account-ledger', '/invoice', '/chat'],
@@ -192,7 +194,8 @@ export default function App() {
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
           <Route path="phd-research-accounts" element={<W><PhdAccountantWorkPage /></W>} />
           <Route path="phd-verification"    element={<W><PhdVerificationPage /></W>} />
-          {/* the panels of PhD Dispatch, Research Work Coordinator and TF Panel */}
+          <Route path="phd-tf-work"         element={<W><PhdTfWorkPage /></W>} />
+          {/* the panels of PhD Dispatch and Research Work Coordinator */}
           <Route path="phd-desk/*"          element={<W><PhdDeskPage /></W>} />
           <Route path="university-phd"      element={<W><PhdUniversityPage /></W>} />
           {/* the payments of the centres: the coordinator sends them (phd-fees), the accountant checks them (phd-payments) */}

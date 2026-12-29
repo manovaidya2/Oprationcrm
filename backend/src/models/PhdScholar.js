@@ -167,6 +167,14 @@ const phdScholarSchema = new mongoose.Schema({
     sentBackReason: { type: String, trim: true, default: '' },
     forwardedAt: { type: Date },
     forwardedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // sent to the TF Panel by the PhD Accountant after its payment was verified. opened: the first time the TF Panel read it;
+    // started and completed: its work on it (controllers/phdTf.controller.js: new, opened, working, completed)
+    tf: {
+      sentAt: { type: Date }, sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      openedAt: { type: Date }, openedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      startedAt: { type: Date }, startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      completedAt: { type: Date }, completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
   },
   payments: [phdPaymentSchema],
 

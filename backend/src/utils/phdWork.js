@@ -29,7 +29,8 @@ function cleanPhdWork(input, { strict = false } = {}) {
 }
 
 // Where a Research Work request is: 'check' (with the PhD Coordinator), 'back' (sent back to the centre to correct),
-// 'forwarded' (the coordinator sent it on to the PhD Accountant); '' when Research Work is not applied for.
+// 'forwarded' (the coordinator sent it on to the PhD Accountant), 'tf' (the accountant verified its payment and sent it to
+// the TF Panel); '' when Research Work is not applied for.
 // A request cannot be with the PhD Accountant without an ORCID iD: one that was sent on before that rule is with the
 // coordinator again ('check') until he fills the iD and sends it.
 const SENT_ON = ['With_Accountant', 'Accepted'];
@@ -38,10 +39,13 @@ const phdWorkCameBack = work => !!work?.selected && SENT_ON.includes(work.status
 function phdWorkStage(work) {
   if (!work?.selected) return '';
   if (work.status === 'Changes_Requested') return 'back';
-  return SENT_ON.includes(work.status) && work.orcidId ? 'forwarded' : 'check';
+  if (!SENT_ON.includes(work.status) || !work.orcidId) return 'check';
+  return work.tf?.sentAt ? 'tf' : 'forwarded';
 }
-// the same as filters for the lists and the badges
+const phdWorkPastCoordinator = work => ['forwarded', 'tf'].includes(phdWorkStage(work));
+// the same as filters for the lists and the badges (forwarded: also the ones that are with the TF Panel by now)
 const PHD_WORK_FORWARDED = { 'phdWork.selected': true, 'phdWork.status': { $in: SENT_ON }, 'phdWork.orcidId': { $nin: ['', null] } };
+const PHD_WORK_WITH_TF = { ...PHD_WORK_FORWARDED, 'phdWork.tf.sentAt': { $ne: null } };
 const PHD_WORK_TO_CHECK = { 'phdWork.selected': true, $or: [
   { 'phdWork.status': { $nin: ['Changes_Requested', ...SENT_ON] } },
   { 'phdWork.status': { $in: SENT_ON }, 'phdWork.orcidId': NO_ORCID },
@@ -66,4 +70,4 @@ function phdFees(scholar) {
   return { admissionFee, phdWorkFee, total, verified, pending, paid: verified + pending, due: Math.max(0, total - verified - pending), work };
 }
 
-module.exports = { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack, PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK };
+module.exports = { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack, phdWorkPastCoordinator, PHD_WORK_FORWARDED, PHD_WORK_WITH_TF, PHD_WORK_TO_CHECK };

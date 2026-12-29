@@ -154,10 +154,11 @@ const NAV_CONFIG = {
   ],
   // PhD Inventory (made in Admin → PhD Settings): the demands, deliverables and letters of every PhD student
   PhdInventory: [{ to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks }],
+  // TF Panel: the Research Work requests the PhD Accountant sent to it
+  PhdTf: [{ to: '/phd-tf-work', label: 'Research Work', icon: ClipboardCheck }],
   // PhD-team logins whose work is not decided yet: their own panel only
   PhdDispatch: [{ to: '/phd-desk/dispatch', label: 'PhD Dispatch', icon: Truck }],
   PhdResearchCoordinator: [{ to: '/phd-desk/research-work', label: 'Research Work', icon: ClipboardCheck }],
-  PhdTf: [{ to: '/phd-desk/tf', label: 'TF Panel', icon: FileText }],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },
     { to: '/students',   label: 'Students',   icon: GraduationCap },

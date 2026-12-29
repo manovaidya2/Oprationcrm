@@ -6,6 +6,7 @@
 //       hold        → waits (with a reason) until the accountant takes the hold off
 //       send back   → to the centre to correct; it comes again through the PhD Coordinator
 //       cancel      → the admission is cancelled (with a reason)
+//  3. Research Work: checks the payments of its charge, then sends the request to the TF Panel
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
@@ -15,7 +16,7 @@ const { formAnswers, formChanges, phdFormsState } = require('../utils/phdForms')
 const { centreText } = require('../utils/phdCentreView');
 const { view, fullScholar, applyForms, withUploads, readData, filesOf } = require('./phd.controller');
 
-const { phdWithAccountant } = require('../utils/phdPayments');
+const { phdWithAccountant, phdWorkTfProblem } = require('../utils/phdPayments');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const inr = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
@@ -199,5 +200,24 @@ exports.cancel = asyncHandler(async (req, res) => {
   await audit('phd_cancelled', 'PhdScholar', scholar._id, req.user, { reason }, `PhD scholar ${scholar.name} cancelled by the PhD Accountant`);
   await tellCentre(scholar, `PhD admission of ${scholar.name} is cancelled by the PhD Accountant: ${reason}`);
   await tellCoordinators(`PhD admission of ${scholar.name} is cancelled by the PhD Accountant: ${reason}`);
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/phd-work/send-to-tf — Research Work: its payment is verified, on to the TF Panel ──
+exports.sendWorkToTf = asyncHandler(async (req, res) => {
+  const scholar = await loadScholar(req);
+  if (!scholar.phdWork?.selected) throw fail(400, 'Research Work is not asked for this scholar');
+  const problem = phdWorkTfProblem(scholar);
+  if (problem) throw fail(400, problem);
+  const now = new Date();
+  const saved = await PhdScholar.updateOne(
+    { _id: scholar._id, status: scholar.status, 'phdWork.status': scholar.phdWork.status, 'phdWork.tf.sentAt': null },
+    { $set: { 'phdWork.tf': { sentAt: now, sentBy: req.user._id } },
+      $push: { statusHistory: { status: scholar.status, note: 'Research Work payment verified by the PhD Accountant and the request sent to the TF Panel', changedBy: req.user._id, role: req.user.role, at: now } } },
+  );
+  if (!saved.modifiedCount) throw fail(409, 'This request was changed just now. Refresh and try again.');
+  await audit('phd_work_sent_to_tf', 'PhdScholar', scholar._id, req.user, { orcidId: scholar.phdWork.orcidId }, `Research Work of PhD scholar ${scholar.name} sent to the TF Panel`);
+  await notifyRole('PhdTf', { message: `New Research Work request: ${scholar.name}. Open Research Work to see its details.`, type: 'general' });
+  await tellCoordinators(`Research Work of ${scholar.name} is verified by the PhD Accountant and sent to the TF Panel.`);
   await done(res, scholar);
 });

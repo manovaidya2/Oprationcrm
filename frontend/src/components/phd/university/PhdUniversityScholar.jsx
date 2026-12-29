@@ -6,10 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MEDIA, phdUniversityApi } from '@/lib/api';
 import { phdDate, phdDetailGroups } from '@/lib/phd';
-import { monthText } from '@/lib/phdForms';
 import { PHD_SCHOLAR_IMAGES, downloadPhdScholarImage, downloadPhdScholarImages } from '@/lib/phdScholarFiles';
 import PhdFormsView from '@/components/phd/forms/PhdFormsView';
-import { PhdCard } from '@/components/phd/team/PhdScholarParts';
+import { PhdCard, PhdQualifications } from '@/components/phd/team/PhdScholarParts';
 
 // One PhD admission as the university sees it: every detail, both forms, the documents, and the enrollment number it gives.
 export function PhdUniversityScholar({ scholar, onBack, onChanged }) {
@@ -89,27 +88,7 @@ export function PhdUniversityScholar({ scholar, onBack, onChanged }) {
               {(scholar.qualifications || []).length > 0 && (
                 <div>
                   <h3 className="text-xs font-semibold text-slate-500">Qualifications</h3>
-                  <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
-                    <table className="w-full min-w-[520px] text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                          {['Exam', 'Course', 'Board / university', 'Year'].map(h => <th key={h} scope="col" className="px-3 py-2 font-semibold">{h}</th>)}
-                          <th scope="col" className="px-3 py-2 text-right font-semibold">Marks %</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {scholar.qualifications.map(q => (
-                          <tr key={q.exam} className="border-b border-slate-100 last:border-0">
-                            <th scope="row" className="px-3 py-2 text-left font-semibold text-slate-900">{q.exam}</th>
-                            <td className="px-3 py-2 text-slate-800">{q.course || '—'}</td>
-                            <td className="px-3 py-2 text-slate-800">{q.board || '—'}</td>
-                            <td className="px-3 py-2 tabular-nums text-slate-800">{monthText(q.year) || '—'}</td>
-                            <td className="px-3 py-2 text-right tabular-nums text-slate-800">{q.percent || '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <div className="mt-2"><PhdQualifications rows={scholar.qualifications} /></div>
                 </div>
               )}
             </div>

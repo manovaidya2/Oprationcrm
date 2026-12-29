@@ -12,12 +12,20 @@ function centreText(text) {
     .replace(/\bPhD Accountant\b/g, 'PhD team');
 }
 
+// where the Research Work request is, for a centre: it is not told that the request went on to the TF Panel
+function centreWork(work, stage) {
+  if (!work) return { phdWork: work, workStage: stage };
+  const { tf: _tf, ...rest } = work;
+  return { phdWork: rest, workStage: stage === 'tf' ? 'forwarded' : stage };
+}
+
 // a scholar as the pages get it (controllers/phd.controller.js view) -> as a centre gets it
 function forCentre(obj, user) {
   if (!CENTRE_SIDE.includes(user?.role)) return obj;
   const { accountantCheck: _check, entranceResult: _result, ...rest } = obj;   // the letter reaches the centre when the PhD team sends it
   return {
     ...rest,
+    ...centreWork(obj.phdWork, obj.workStage),
     cancelReason: centreText(obj.cancelReason),
     payments: (obj.payments || []).map(({ verifiedBy: _by, place: _place, withCoordinator: _with, sentAt: _sent, sentBy: _sentBy, ...p }) => p),
     // its page shows no history; what the PhD team did does not even reach it (it sees the reason, the payment, the timeline in their place on the page)
@@ -25,4 +33,4 @@ function forCentre(obj, user) {
   };
 }
 
-module.exports = { centreText, forCentre };
+module.exports = { centreText, centreWork, forCentre };

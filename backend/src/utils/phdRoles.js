@@ -4,7 +4,8 @@
 //  - PhdAccountant:  checks what the coordinator sent on (details and every payment), then approves it for the
 //                    university, holds it, sends it back or cancels it
 //  - PhdInventory:   keeps the PhD Inventory: ticks the demands and deliverables and sends the letters to the accountant to verify
-//  - PhdDispatch, PhdResearchCoordinator, PhdTf: have their login and an empty panel; no PhD data is open
+//  - PhdTf (TF Panel): gets the Research Work requests the accountant sends after verifying their payment (never the money)
+//  - PhdDispatch, PhdResearchCoordinator: have their login and an empty panel; no PhD data is open
 //    to them until their work is decided (then: requireRole in routes/index.js, phdNav.controller.js for their counts)
 const PHD_ROLE_LABELS = {
   PhdCoordinator: 'PhD Coordinator', PhdAccountant: 'PhD Accountant',
