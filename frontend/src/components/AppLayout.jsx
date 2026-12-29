@@ -4,8 +4,8 @@ import {
   LayoutDashboard, Building2, GraduationCap, UserCog, Settings, Activity,
   Bell, LogOut, Menu, X, ChevronRight, IndianRupee,
   Truck, BookOpen, University, XCircle, MessageSquare, LifeBuoy,
-  CalendarClock, Check, FileSpreadsheet, FileText, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
-  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck, Banknote, Wallet, Scale, Undo2,
+  CalendarClock, Check, FileCheck2, FileSpreadsheet, FileText, Archive, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
+  ScrollText, MessageSquareWarning, Table2, ListChecks, Gauge, Radar, Send, BadgeCheck, Banknote, Wallet, Scale, Undo2, PackageCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -141,6 +141,7 @@ const NAV_CONFIG = {
     { to: '/phd-fees',       label: 'Fees Submitted by Centre', icon: IndianRupee, wrap: true },   // to send to the accountant
     { to: '/phd-research-work', label: 'Research Work', icon: ClipboardCheck },
     { to: '/phd-research-payments', label: 'Research Work Payments', icon: Banknote, wrap: true },
+    { to: '/phd-deliverables', label: 'Deliverable Requests', icon: PackageCheck, wrap: true },   // demands and deliverables asked for from the accountant
     { to: '/phd-timeline',   label: 'Timeline',       icon: CalendarClock },
   ],
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
@@ -150,6 +151,7 @@ const NAV_CONFIG = {
     { to: '/phd-research-accounts', label: 'Research Work', icon: ClipboardCheck },   // the requests the coordinator sent on
     { to: '/phd-payments', label: 'PhD Payments', icon: IndianRupee },
     { to: '/phd-research-payments', label: 'Research Work Payments', icon: Banknote, wrap: true },
+    { to: '/phd-report-requests', label: 'Shodhganga and Periodic Report', icon: FileCheck2, wrap: true },   // approved here: on to the TF Panel
     { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
     { to: '/phd-verification', label: 'Verification', icon: BadgeCheck },
   ],
@@ -157,7 +159,7 @@ const NAV_CONFIG = {
   PhdInventory: [{ to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks }],
   // TF Panel: the Research Work requests the PhD Accountant sent to it, and the works the Research Work Coordinator completed
   PhdTf: [
-    { to: '/phd-tf-work', label: 'Research Work', icon: ClipboardCheck },
+    { to: '/phd-tf-work', label: 'Research Work Request', icon: ClipboardCheck, wrap: true },
     { to: '/phd-tf-confirm', label: 'Confirm Work', icon: BadgeCheck },
   ],
   // Research Work Coordinator: the works the TF Panel sent to it

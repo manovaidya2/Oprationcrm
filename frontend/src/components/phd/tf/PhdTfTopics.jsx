@@ -6,14 +6,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { phdTfApi } from '@/lib/api';
-import { PHD_TF_PRINTED, PHD_TOPICS, phdDate } from '@/lib/phd';
+import { PHD_TF_PRINTED, PHD_TOPICS, phdDate, phdTopic } from '@/lib/phd';
 
 const ROWS = [...PHD_TOPICS, ['guide', 'Guide name']];
 
-const valuesOf = s => ({ ...Object.fromEntries(PHD_TOPICS.map(([key]) => [key, s.topics?.[key] || ''])), guide: s.guideName || '' });
+const valuesOf = s => ({ ...Object.fromEntries(PHD_TOPICS.map(([key]) => [key, phdTopic(s, key)])), guide: s.guideName || '' });
 const line = v => v.trim().replace(/\s+/g, ' ');   // as the server saves it
 
-// The TF Panel fills the four topics and the guide's name here. Any of them can stay empty and be filled later. It reads them
+// The TF Panel fills the three topics (one for the synopsis and the thesis, one for each research paper) and the guide's name here. Any of them can stay empty and be filled later. It reads them
 // once more and confirms them: from then on the letters print them. The PhD Coordinator and PhD Inventory see them too.
 // onDirty(bool): something is typed here that is not saved
 export function PhdTfTopics({ scholar, onSaved, onDirty }) {

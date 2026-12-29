@@ -1,6 +1,7 @@
 // Research Work after the PhD Accountant, as the two desks get it that work on it: the TF Panel (controllers/phdTf.controller.js)
 // and the Research Work Coordinator (controllers/phdResearchCoordinator.controller.js). Neither gets anything of the money
-// (charge, admission fee, payments) nor the Aadhaar number: only what is written here reaches them.
+// (charge, admission fee, payments) nor the Aadhaar number: only what is written here reaches them. The Research Work
+// Coordinator gets nothing of the student but the name, the subject and the topics (phdRwcView).
 //
 // The way of a request:
 //  1. The TF Panel fills the topics and the guide, and marks the meeting.
@@ -15,12 +16,16 @@
 //      - everything else is the TF Panel's own work. The research papers and the seminar certificate go to Publisher 1, outside the
 //        CRM: only marked, with the time.
 //      - the TF Panel can also upload or mark any empty one itself.
+//      - Shodhganga and the periodic report are in the list only for a student they are asked for: by the PhD Coordinator, approved by the
+//        PhD Accountant (utils/phdReports.js).
 //     No report is uploaded between the two desks: they are on WhatsApp, here it is only marked.
 //  3. The TF Panel uploads the final PDF (or a link): the demand is ticked, and the file stands on it in PhD Inventory.
 //  4. The filled ones go to Publisher 2 for the hard copies: marked as sent, and as received.
 const { PHD_WORK_WITH_TF } = require('./phdWork');
 const { phdItemList } = require('./phdItems');
 const { phdTimelines } = require('./phdTimeline');
+const { PHD_REPORT_ITEMS, PHD_REPORT_TF_FIELDS, phdReportsAtTf } = require('./phdReports');
+const { PHD_TOPIC_KEYS, phdTopicsOf } = require('./phdTopics');
 
 const PHD_RWC_ITEMS = ['synopsis', 'thesis', 'plagiarism_report', 'ai_report'];   // what the Research Work Coordinator makes
 
@@ -47,10 +52,11 @@ const PHD_DAYS = { rwc: 3, publisher: 3, printer: 2 };
 const phdRwcDue = rwc => (rwc.acceptedAt ? new Date(+rwc.acceptedAt + PHD_DAYS.rwc * 86400000) : null);   // null: OK is not pressed yet
 
 const PHD_TF_LIST = 'name phone photo subject session universityName enrollmentNumber status center workTimeline '
-  + 'phdWork.selected phdWork.status phdWork.orcidId phdWork.document phdWork.appliedAt phdWork.forwardedAt phdWork.tf';
+  + 'phdWork.selected phdWork.status phdWork.orcidId phdWork.document phdWork.appliedAt phdWork.forwardedAt phdWork.tf ' + PHD_REPORT_TF_FIELDS;
 const PHD_TF_DETAIL = `${PHD_TF_LIST} fatherName motherName dob gender category email address city state pinCode registrationMode qualifications topics guideName topicsSaved applicationForm.domicileState entranceForm.faculty`;
 
-const PHD_TF_TOPICS = ['thesis', 'synopsis', 'rp1', 'rp2'];
+const PHD_TF_TOPICS = PHD_TOPIC_KEYS;   // the synopsis and the thesis have one topic (utils/phdTopics.js)
+const PHD_RWC_FIELDS = 'name subject status topics phdWork.tf.works';   // all that is read of a scholar for the Research Work Coordinator
 
 // ── one work with the Research Work Coordinator: new (not started yet), working, confirm (sent for the final approval), completed (approved) ──
 const phdRwcStatus = rwc => (rwc.confirmedAt ? 'completed' : rwc.doneAt ? 'confirm' : rwc.startedAt ? 'working' : 'new');
@@ -96,7 +102,10 @@ const PUBLISHED = ['research_paper_indian', 'research_paper_international', 'sem
 function phdWorkList(s) {
   const works = s.phdWork.tf.works || [];
   const live = s.status !== 'Cancelled';
-  return phdItemList(s, 'demands').map(i => {
+  const reports = phdReportsAtTf(s);
+  // not asked for: not in the list (one that was worked on before this rule stays)
+  const isHere = ({ _id }) => !PHD_REPORT_ITEMS.includes(_id) || reports.has(_id) || works.some(w => w.item === _id && (w.filledAt || w.printer?.sentAt));
+  return phdItemList(s, 'demands').filter(isHere).map(i => {
     const item = String(i._id), auto = AUTO.includes(item);
     const w = works.find(x => x.item === item) || {};
     const byRwc = PHD_RWC_ITEMS.includes(item), rwc = byRwc ? rwcView(w.rwc) : null;
@@ -104,7 +113,7 @@ function phdWorkList(s) {
     const canSend = !live || auto ? [] : state === 'filled' ? (w.printer?.sentAt ? [] : ['printer'])
       : state !== 'empty' ? [] : byRwc ? ['rwc'] : PUBLISHED.includes(item) ? ['publisher'] : [];
     return {
-      item, name: i.name, auto, byRwc, state, canSend, done: !!i.done, doneAt: i.doneAt || null, doneBy: i.doneBy?.name || '',
+      item, name: i.name, auto, byRwc, askedAt: reports.get(item) || null, state, canSend, done: !!i.done, doneAt: i.doneAt || null, doneBy: i.doneBy?.name || '',
       file: w.file?.fileUrl ? w.file : null, link: w.link || '', filledAt: w.filledAt || null,   // filledAt: by the TF Panel (else the tick is of PhD Inventory)
       rwc, publisher: outsideView(w.publisher), printer: outsideView(w.printer),
     };
@@ -121,15 +130,15 @@ function phdTfStatus(tf, list, cancelled) {
   return tf.openedAt || cancelled ? 'opened' : 'new';   // nothing is to be done on a cancelled one: it is not a new request
 }
 
-// what both desks get of a scholar
+// what the TF Panel gets of a scholar
 function phdRequestView(s) {
   const { workTimeline: t, workTimelineNow } = phdTimelines(s);
-  const { status, phdWork, workTimeline: _saved, demands: _demands, topics, guideName, topicsSaved, ...rest } = s;
+  const { status, phdWork, workTimeline: _saved, demands: _demands, reportRequests: _reports, topics, guideName, topicsSaved, ...rest } = s;
   const { meeting: m } = phdWork.tf;
   return {
     ...rest,
     cancelled: status === 'Cancelled',
-    topics: Object.fromEntries(PHD_TF_TOPICS.map(k => [k, topics?.[k] || ''])), guideName: guideName || '',
+    topics: phdTopicsOf({ topics }), guideName: guideName || '',
     topicsSaved: topicsSaved?.at ? { at: topicsSaved.at, byName: topicsSaved.byName || '', confirmedAt: topicsSaved.confirmedAt || null } : null,
     work: {
       orcidId: phdWork.orcidId, document: phdWork.document?.fileUrl ? phdWork.document : null,
@@ -139,17 +148,18 @@ function phdRequestView(s) {
     workTimelineNow,
   };
 }
-// … and what the Research Work Coordinator gets: the student's request, with its works. status: new (not started), working (something of
-// it is still to be done), confirm (all is sent for the final approval), completed (all is approved). dueAt: the first of what is to be done
+// … and what the Research Work Coordinator gets: the student's name and subject, the topics, and the request with its works (the
+// note of the TF Panel is on each work). The student's details are not needed there, so they are not sent: no contact, centre,
+// photo, documents, ORCID iD, guide or meeting. status: new (not started), working (something of it is still to be done), confirm
+// (all is sent for the final approval), completed (all is approved). dueAt: the first of what is to be done
 function phdRwcView(s) {
-  const base = phdRequestView(s);
   const works = phdRwcWorks(s).map(w => ({ item: w.item, name: w.name, ...rwcView(w.rwc) }));
   const open = works.filter(w => !w.doneAt);
   const times = (list, key) => list.map(w => w[key]).filter(Boolean).sort((a, b) => a - b);
   return {
-    ...base,
+    _id: s._id, name: s.name, subject: s.subject || '', cancelled: s.status === 'Cancelled', topics: phdTopicsOf(s),
     work: {
-      ...base.work, works,
+      works,
       status: open.length ? (open.some(w => w.startedAt) ? 'working' : 'new') : works.every(w => w.confirmedAt) ? 'completed' : 'confirm',
       dueAt: times(open, 'dueAt')[0] || null,
       ...Object.fromEntries(['sentAt', 'startedAt', 'doneAt', 'confirmedAt'].map(k => [k, times(works, k).at(-1) || null])),   // the last time of each
@@ -159,5 +169,5 @@ function phdRwcView(s) {
 
 module.exports = {
   PHD_TF_SENT, PHD_RWC_SENT, PHD_RWC_TODO, PHD_TF_CONFIRM, phdWorkWhere, phdWorksWhere, phdOnWorks, phdRwcWorks, phdRwcTodo, PHD_DAYS, phdRwcDue, phdRwcLast,
-  PHD_TF_LIST, PHD_TF_DETAIL, PHD_TF_TOPICS, phdWorkList, phdTfStatus, phdRwcStatus, phdRwcReview, phdRequestView, phdRwcView,
+  PHD_TF_LIST, PHD_TF_DETAIL, PHD_TF_TOPICS, PHD_RWC_FIELDS, phdWorkList, phdTfStatus, phdRwcStatus, phdRwcReview, phdRequestView, phdRwcView,
 };

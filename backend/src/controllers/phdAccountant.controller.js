@@ -217,7 +217,7 @@ exports.sendWorkToTf = asyncHandler(async (req, res) => {
   );
   if (!saved.modifiedCount) throw fail(409, 'This request was changed just now. Refresh and try again.');
   await audit('phd_work_sent_to_tf', 'PhdScholar', scholar._id, req.user, { orcidId: scholar.phdWork.orcidId }, `Research Work of PhD scholar ${scholar.name} sent to the TF Panel`);
-  await notifyRole('PhdTf', { message: `New Research Work request: ${scholar.name}. Open Research Work to see its details.`, type: 'general' });
-  await tellCoordinators(`Research Work of ${scholar.name} is verified by the PhD Accountant and sent to the TF Panel.`);
+  await notifyRole('PhdTf', { message: `New Research Work request: ${scholar.name}. Open Research Work Request to see its details.`, type: 'general' });
+  await tellCoordinators(`Research Work of ${scholar.name} is verified by the PhD Accountant.`);   // not where it goes after that
   await done(res, scholar);
 });

@@ -42,6 +42,8 @@ const PhdVerificationPage       = lazy(() => import('@/pages/PhdVerificationPage
 const PhdFeesPage               = lazy(() => import('@/pages/PhdFeesPage'));
 const PhdUniversityPage = lazy(() => import('@/pages/PhdUniversityPage'));
 const PhdDeskPage = lazy(() => import('@/pages/PhdDeskPage'));
+const PhdDeliverableRequestsPage = lazy(() => import('@/pages/PhdDeliverableRequestsPage'));
+const PhdReportRequestsPage = lazy(() => import('@/pages/PhdReportRequestsPage'));
 const PhdTfWorkPage = lazy(() => import('@/pages/PhdTfWorkPage'));
 const PhdTfConfirmPage = lazy(() => import('@/pages/PhdTfConfirmPage'));
 const PhdRwcWorkPage = lazy(() => import('@/pages/PhdRwcWorkPage'));
@@ -98,9 +100,9 @@ const ROLE_ALLOWED = {
   Monitoring: ['/monitoring', '/chat'],
   // a PhD-team login: the PhD admissions of every centre, nothing of the regular admissions
   // '/phd-work' is the page's old address: it only leads on to '/phd-research-work'
-  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-research-work', '/phd-work', '/phd-timeline', '/phd-fees', '/phd-research-payments'],
+  PhdCoordinator: ['/phd-admissions', '/phd-students', '/phd-research-work', '/phd-work', '/phd-timeline', '/phd-fees', '/phd-research-payments', '/phd-deliverables'],
   // the PhD Accountant: what the coordinator sent on, and every PhD payment
-  PhdAccountant: ['/phd-accounts', '/phd-students', '/phd-research-accounts', '/phd-payments', '/phd-research-payments', '/phd-inventory', '/phd-verification'],
+  PhdAccountant: ['/phd-accounts', '/phd-students', '/phd-research-accounts', '/phd-payments', '/phd-research-payments', '/phd-report-requests', '/phd-inventory', '/phd-verification'],
   // PhD Inventory: the demands, deliverables and letters of every PhD student
   PhdInventory: ['/phd-inventory'],
   // TF Panel: the Research Work requests the PhD Accountant sent to it, and the works to confirm
@@ -197,6 +199,9 @@ export default function App() {
           <Route path="phd-accounts"        element={<W><PhdAccountsPage /></W>} />
           <Route path="phd-research-accounts" element={<W><PhdAccountantWorkPage /></W>} />
           <Route path="phd-verification"    element={<W><PhdVerificationPage /></W>} />
+          {/* Shodhganga and the periodic report: asked for by the coordinator, approved by the accountant */}
+          <Route path="phd-deliverables" element={<W><PhdDeliverableRequestsPage /></W>} />
+          <Route path="phd-report-requests" element={<W><PhdReportRequestsPage /></W>} />
           <Route path="phd-tf-work"         element={<W><PhdTfWorkPage /></W>} />
           <Route path="phd-tf-confirm"      element={<W><PhdTfConfirmPage /></W>} />
           <Route path="phd-rwc-work"        element={<W><PhdRwcWorkPage /></W>} />

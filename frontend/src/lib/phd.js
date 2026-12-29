@@ -82,6 +82,8 @@ export const PHD_PAY_STATUS = {
   verified: { label: 'Verified',          color: 'bg-emerald-100 text-emerald-700' },
   rejected: { label: 'Rejected',          color: 'bg-red-50 text-red-600' },
 };
+// what a payment is for, when it is not the admission fee
+export const PHD_PAY_FOR = { work: 'Research Work', report: 'Shodhganga / periodic report' };
 
 // The same for the PhD team, who also see whose turn a waiting payment is (payment.place, from the server): the PhD
 // Coordinator sends it to the PhD Accountant, who checks it. viewer: 'coordinator' | 'accountant' | '' (Admin)
@@ -123,28 +125,31 @@ export const PHD_LISTS = {
   demands:      { label: 'Demands',      about: 'What we take from the student', done: 'Received', notDone: 'Not received yet', tickHint: 'Tick each one when it is received from the student' },
   deliverables: { label: 'Deliverables', about: 'What we send to the student',   done: 'Sent',     notDone: 'Not sent yet',     tickHint: 'Tick each one when it is sent to the student' },
 };
-// ── the topics and the guide's name, filled by the TF Panel with the Research Work ──
-export const PHD_TOPICS = [['thesis', 'Thesis topic'], ['synopsis', 'Synopsis topic'], ['rp1', 'RP 1 topic'], ['rp2', 'RP 2 topic']];
-export const phdTopicsFilled = student => PHD_TOPICS.filter(([key]) => student.topics?.[key]).length;
+// ── the topics and the guide's name, filled by the TF Panel with the Research Work. The synopsis and the thesis have ONE topic
+// (key thesis); each research paper has its own ──
+export const PHD_TOPICS = [['thesis', 'Synopsis and thesis topic'], ['rp1', 'RP 1 topic'], ['rp2', 'RP 2 topic']];
+// one of them as it is filled ('synopsis' is the same topic as 'thesis'; once the two were filled apart: then the thesis one counts)
+export const phdTopic = (student, key) => (['thesis', 'synopsis'].includes(key) ? student.topics?.thesis || student.topics?.synopsis : student.topics?.[key]) || '';
+export const phdTopicsFilled = student => PHD_TOPICS.filter(([key]) => phdTopic(student, key)).length;
 // what stands under the demands "Guide", "Topics" and "Research ORCID ID": { lines: [[label, text]], left: said in place of "Not received yet" }
 export function phdDemandFill(student, item) {
   if (item._id === 'guide' && student.guideName) return { lines: [['', student.guideName]] };
   if (item.value) return { lines: [['', item.value]] };
   const n = item._id === 'topics' ? phdTopicsFilled(student) : 0;
   if (!n) return null;
-  return { lines: PHD_TOPICS.filter(([key]) => student.topics[key]).map(([key, label]) => [label, student.topics[key]]), left: n < PHD_TOPICS.length ? `${n} of ${PHD_TOPICS.length} topics filled` : '' };
+  return { lines: PHD_TOPICS.filter(([key]) => phdTopic(student, key)).map(([key, label]) => [label, phdTopic(student, key)]), left: n < PHD_TOPICS.length ? `${n} of ${PHD_TOPICS.length} topics filled` : '' };
 }
 // What the letters take from the TF Panel, after it confirmed it (backend/src/utils/phdTopics.js)
 const PHD_TF_LABELS = { ...Object.fromEntries(PHD_TOPICS), guide: 'Guide name' };
 const PHD_LETTER_TF = {
-  guide_allotment_letter: ['guide'], synopsis_letter: ['synopsis', 'guide'], rdc_letter: ['synopsis', 'guide'],
+  guide_allotment_letter: ['guide'], synopsis_letter: ['thesis', 'guide'], rdc_letter: ['thesis', 'guide'],
   pre_thesis_letter: ['thesis'], thesis_letter: ['thesis'], viva_voce_letter: ['thesis', 'guide'], notification: ['thesis'],
 };
 export const PHD_TF_PRINTED = {   // on which letters each of them is printed
-  thesis: 'Printed on: pre-thesis and thesis certificates, viva-voce letter, notification', synopsis: 'Printed on: synopsis letter, RDC letter',
+  thesis: 'Printed on: synopsis and RDC letters, pre-thesis and thesis certificates, viva-voce letter, notification',
   rp1: 'Not on any letter', rp2: 'Not on any letter', guide: 'Printed on: guide allotment, synopsis, RDC and viva-voce letters',
 };
-export const phdTfConfirmed = (student, key) => (student.topicsSaved?.confirmedAt ? (key === 'guide' ? student.guideName : student.topics?.[key]) || '' : '');
+export const phdTfConfirmed = (student, key) => (student.topicsSaved?.confirmedAt ? (key === 'guide' ? student.guideName : phdTopic(student, key)) || '' : '');
 // for one letter: { have, wait } the names of what is confirmed and of what the TF Panel still has to confirm
 export function phdLetterFromTf(student, itemKey) {
   const keys = PHD_LETTER_TF[itemKey] || [];
@@ -154,6 +159,17 @@ export function phdLetterFromTf(student, itemKey) {
     wait: student.workStage === 'tf' ? names(keys.filter(k => !phdTfConfirmed(student, k))) : [],
   };
 }
+// ── Shodhganga and the periodic report: not in every student's demands at the TF Panel. The PhD Coordinator asks for them with a
+// payment, the PhD Accountant approves, then the TF Panel has them (backend/src/utils/phdReports.js) ──
+export const PHD_REPORTS = [['progress_report', 'Research progress periodic report', 'Periodic report'], ['shodhganga', 'Shodhganga', 'Shodhganga']];   // key, name, short name
+export const phdReportShort = name => PHD_REPORTS.find(r => r[1] === name)?.[2] || name;
+export const PHD_REPORT_STAGE = {   // request.stage, from the server
+  check: { label: 'With PhD Accountant', mine: 'To check',       color: 'bg-amber-100 text-amber-800' },
+  back:  { label: 'Payment rejected',    mine: 'Payment rejected', color: 'bg-rose-100 text-rose-800' },
+  tf:    { label: 'Sent to TF Panel',    mine: 'Sent to TF Panel', color: 'bg-violet-100 text-violet-800' },
+  verified: { label: 'Verified', color: 'bg-emerald-100 text-emerald-800' },   // the same for the PhD Coordinator
+};
+export const phdReportNames = items => items.map(i => i.name).join(' and ');
 export const phdItemsCount = items => ({ done: (items || []).filter(i => i.done).length, total: (items || []).length });
 
 // ── Verification of the documents made in the CRM: the coordinator sends one to the PhD Accountant, and can open it only
@@ -167,10 +183,30 @@ export const PHD_CHECK_STATES = {
 };
 export const phdCheckOf = (student, key) => student?.entranceResult?.checks?.[key] || null;
 export const phdCheckWaiting = check => check?.state === 'requested' || check?.state === 'changed';
-// every document that was sent for verification, one line each: { student, key, name, check }
-export const phdCheckLines = students => (students || []).flatMap(student => PHD_CHECK_KEYS
-  .map(key => ({ student, key, check: phdCheckOf(student, key), name: (student.deliverables || []).find(i => i._id === key)?.name || key }))
-  .filter(line => line.check && line.check.state !== 'none'));
+// what the PhD Coordinator asked for (student.coordinatorRequests, backend/src/utils/phdItemRequests.js):
+// { item, name, letter, state: 'waiting' | 'verified', changed, left, requestedAt, requestedBy, verifiedAt, verifiedBy }
+export const phdAskOf = (student, item) => (student?.coordinatorRequests || []).find(r => r.item === item) || null;
+const NO_CHECK = { state: 'none' };
+// Everything the PhD Accountant verifies, one line each, asked for by PhD Inventory (check), by the PhD Coordinator (ask) or by both.
+// place: 'todo' | 'later' (it cannot be verified yet, ask.left says why) | 'done'; from: [{ who, at, by }]
+export const phdVerifyLines = students => (students || []).flatMap(student => {
+  const line = (key, name, check, ask) => {
+    const waits = phdCheckWaiting(check), asked = ask?.state === 'waiting';
+    // a request of the coordinator that was verified alone stands on the document too: it is said once
+    const own = check.state !== 'none' && !(ask && +new Date(check.requestedAt) === +new Date(ask.requestedAt));
+    const last = !ask?.verifiedAt || new Date(check.verifiedAt || 0) > new Date(ask.verifiedAt) ? [check.verifiedAt, check.verifiedByName] : [ask.verifiedAt, ask.verifiedBy];
+    return {
+      student, key, name, check, ask, place: waits || (asked && !ask.left) ? 'todo' : asked ? 'later' : 'done', changed: check.state === 'changed' || (asked && ask.changed),
+      from: [own && { who: 'PhD Inventory', at: check.requestedAt, by: check.requestedByName }, ask && { who: 'PhD Coordinator', at: ask.requestedAt, by: ask.requestedBy }].filter(Boolean),
+      verifiedAt: last[0], verifiedBy: last[1],
+    };
+  };
+  return [
+    ...PHD_CHECK_KEYS.map(key => [key, phdCheckOf(student, key) || NO_CHECK, phdAskOf(student, key)]).filter(([, check, ask]) => check.state !== 'none' || ask)
+      .map(([key, check, ask]) => line(key, (student.deliverables || []).find(i => i._id === key)?.name || key, check, ask)),
+    ...(student.coordinatorRequests || []).filter(r => !r.letter).map(r => line(r.item, r.name, NO_CHECK, r)),
+  ];
+});
 
 // Where a Research Work request is (scholar.workStage), in the PhD team's words and in the centre's.
 // The centre is not told that it is with the PhD Accountant.
@@ -180,6 +216,7 @@ export const PHD_WORK_STAGE = {
   back:      { label: 'Sent back to centre',    centre: 'Sent back to you',     color: 'bg-rose-100 text-rose-800' },
   forwarded: { label: 'Sent to PhD Accountant', centre: 'Checked',              color: 'bg-emerald-100 text-emerald-800' },
   tf:        { label: 'Sent to TF Panel',       centre: 'Checked',              color: 'bg-violet-100 text-violet-800' },
+  verified:  { label: 'Verified',               centre: 'Checked',              color: 'bg-emerald-100 text-emerald-800' },   // the same for the PhD Coordinator, who is not told where it goes
 };
 // where a request is with the TF Panel: its own tabs
 export const PHD_TF_STATUS = {
@@ -267,10 +304,10 @@ export function phdTfStep(w) {
   return null;
 }
 // what has to be there before anything goes to the Research Work Coordinator
-export const phdTfReady = s => ({ topics: !!s.topicsSaved?.confirmedAt && !!s.guideName && PHD_TOPICS.every(([key]) => s.topics?.[key]), meeting: !!s.work.meeting });
+export const phdTfReady = s => ({ topics: !!s.topicsSaved?.confirmedAt && !!s.guideName && PHD_TOPICS.every(([key]) => phdTopic(s, key)), meeting: !!s.work.meeting });
 // the last time something was done on a request there
 export const phdTfLast = list => Math.max(0, ...list.flatMap(w => [w.filledAt, w.publisher?.sentAt, w.publisher?.receivedAt, w.printer?.sentAt, w.printer?.receivedAt, ...(w.rwc ? w.rwc.steps.map(s => s.markedAt || s.at) : [])]).filter(Boolean).map(d => new Date(d).getTime()));
-export const phdWorkPastCoordinator = scholar => ['forwarded', 'tf'].includes(scholar.workStage);
+export const phdWorkPastCoordinator = scholar => ['forwarded', 'tf', 'verified'].includes(scholar.workStage);
 
 // ── the PhD Accountant's pages ──
 // a payment can be checked once the coordinator sent it on, alone or with its admission / Research Work request
@@ -311,7 +348,7 @@ export const phdEmptyDetails = s => phdDetailGroups(s).reduce((n, g) => n + g.ro
 
 // PhD-team logins (made in Admin → PhD Settings)
 export const PHD_ROLES = [
-  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant and makes the timeline' },
+  { value: 'PhdCoordinator', label: 'PhD Coordinator', about: 'Checks the PhD admissions of every centre, sends them to the PhD Accountant and makes the timeline. Asks the PhD Accountant for Shodhganga, the periodic report and the deliverables of a student' },
   { value: 'PhdAccountant',  label: 'PhD Accountant',  about: 'Checks every PhD payment and the details, then approves for the university, holds, sends back or cancels' },
   { value: 'PhdInventory',           label: 'PhD Inventory',             about: 'Keeps the PhD Inventory: ticks the demands and deliverables of every student and sends the letters to the PhD Accountant for verification' },
   { value: 'PhdDispatch',            label: 'PhD Dispatch',              about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },

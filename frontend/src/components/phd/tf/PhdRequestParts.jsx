@@ -3,7 +3,7 @@ import { ArrowLeft, Building2, CalendarClock, Check, Copy, ExternalLink, FileTex
 import { toast } from 'sonner';
 import { MEDIA } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_TOPICS, phdDateTime, phdDetailGroups } from '@/lib/phd';
+import { PHD_TOPICS, phdDetailGroups, phdTopic } from '@/lib/phd';
 import { PhdCard, PhdQualifications } from '@/components/phd/team/PhdScholarParts';
 import { PhdTimelineView } from '../PhdTimelineView';
 import { PhdTfPhoto } from './PhdTfPhoto';
@@ -67,23 +67,24 @@ export function PhdRequestLoader({ id, get, onLoaded, onBack, backLabel, childre
   );
 }
 
-// the scholar on top; tag: what the page is about; children: the bar under it (where the request is, and what to do)
-export function PhdRequestHeader({ scholar, tag = 'Research Work', children }) {
+// the scholar on top; tag: what the page is about; children: the bar under it (where the request is, and what to do).
+// plain: only the name and the subject (the Research Work Coordinator needs nothing else of the student)
+export function PhdRequestHeader({ scholar, tag = 'Research Work', plain, children }) {
   return (
     <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className="flex items-start gap-4 p-5">
-        <PhdTfPhoto src={scholar.photo} name={scholar.name} className="h-20 w-16 rounded-lg" letterClass="bg-violet-100 text-2xl text-violet-800" />
+        {!plain && <PhdTfPhoto src={scholar.photo} name={scholar.name} className="h-20 w-16 rounded-lg" letterClass="bg-violet-100 text-2xl text-violet-800" />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">{scholar.name}</h1>
             <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-800">{tag}</span>
           </div>
-          <p className="mt-1 text-sm text-slate-700">{[scholar.subject && `PhD in ${scholar.subject}`, scholar.universityName, scholar.session && `Session ${scholar.session}`].filter(Boolean).join(' · ')}</p>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
+          <p className="mt-1 text-sm text-slate-700">{[scholar.subject && `PhD in ${scholar.subject}`, !plain && scholar.universityName, !plain && scholar.session && `Session ${scholar.session}`].filter(Boolean).join(' · ')}</p>
+          {!plain && <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
             <span className="flex items-center gap-1.5 font-medium text-slate-800"><Building2 className="h-3.5 w-3.5 text-slate-500" />{[scholar.center?.name, scholar.center?.city].filter(Boolean).join(', ') || 'Centre not found'}</span>
             {scholar.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{scholar.phone}</span>}
             {scholar.email && <span className="flex min-w-0 items-center gap-1.5 break-all"><Mail className="h-3.5 w-3.5 shrink-0" />{scholar.email}</span>}
-          </div>
+          </div>}
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3">{children}</div>
@@ -167,14 +168,13 @@ export function PhdRequestStudent({ scholar }) {
   );
 }
 
-// the four topics, the guide's name and the meeting, to read
+// the topics, to read: what goes to the Research Work Coordinator with a request, and what is shown there
 export function PhdRequestFilled({ scholar }) {
-  const { meeting } = scholar.work;
-  const rows = [...PHD_TOPICS.map(([key, label]) => [label, scholar.topics?.[key]]), ['Guide name', scholar.guideName], ['Meeting held on', meeting && phdDateTime(meeting.at)], ...(meeting?.notes ? [['Meeting notes', meeting.notes]] : [])];
+  const rows = PHD_TOPICS.map(([key, label]) => [label, phdTopic(scholar, key)]);
   return (
     <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4">
       {rows.map(([label, value]) => (
-        <div key={label} className="py-2.5 sm:grid sm:grid-cols-[9rem_1fr] sm:gap-4">
+        <div key={label} className="py-2.5 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-4">
           <dt className="text-xs leading-5 text-slate-500">{label}</dt>
           <dd className={`whitespace-pre-line break-words text-sm font-semibold ${value ? 'text-slate-900' : 'text-slate-400'}`}>{value || 'Not filled'}</dd>
         </div>

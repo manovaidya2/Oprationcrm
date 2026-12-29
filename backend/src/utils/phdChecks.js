@@ -1,7 +1,8 @@
 // Verification of the deliverables that are made in the CRM (the letters and the course work marksheet).
 // PhD Inventory sends a document to the PhD Accountant; the accountant corrects it if needed and verifies it; only a
-// verified document is given to PhD Inventory (and to the PhD Coordinator, who reads the scholar). A letter that changes after it was verified (a correction, a new
-// enrollment number, …) needs verification again: what was verified is remembered by a fingerprint of everything printed.
+// verified document is given to PhD Inventory. The PhD Coordinator has a document after asking the accountant for it (utils/phdItemRequests.js);
+// verified for one of them, it is verified. A letter that changes after it was verified (a correction, a new enrollment number, …)
+// needs verification again: what was verified is remembered by a fingerprint of everything printed.
 // The marksheet keeps its own verification of the marks (entranceResult.courseMarks.verifiedAt), which a change of the marks
 // takes off; here it counts only when the accountant verified a request (a marksheet verified before that is sent and
 // verified again).
@@ -69,14 +70,14 @@ function phdCheckMissing(key, result, scholar) {
     const x = result.synopsis;
     if (!number) missing.push('the university enrollment number (ending in four digits)');
     if (!x.department) missing.push('the subject');
-    if (!x.topic) missing.push(`the topic of research (${phdWithTf(scholar) ? 'the TF Panel fills the Synopsis topic and confirms it' : 'write it in the letter\'s window'})`);
+    if (!x.topic) missing.push(`the topic of research (${phdWithTf(scholar) ? 'the TF Panel fills the Synopsis and thesis topic and confirms it' : 'write it in the letter\'s window'})`);
     if (!x.isoDate) missing.push('the date of the letter (the date sheet gives none for this student: the PhD Accountant sets it)');
   }
   if (['pre_thesis_letter', 'thesis_letter', 'viva_voce_letter', 'notification'].includes(key)) {
     const certificate = result[PHD_CHECKED[key].part];
     if (key !== 'pre_thesis_letter' && !certificate.subject) missing.push('the research subject');
     if (!certificate.ref) missing.push('the letter date and enrollment number ending in four digits');
-    if (!certificate.topic) missing.push(`the thesis title${phdWithTf(scholar) ? ' (the TF Panel fills the Thesis topic and confirms it)' : ''}`);
+    if (!certificate.topic) missing.push(`the thesis title${phdWithTf(scholar) ? ' (the TF Panel fills the Synopsis and thesis topic and confirms it)' : ''}`);
     if (!certificate.name) missing.push('the scholar name');
   }
   if (key === 'rdc_letter') {
@@ -86,7 +87,7 @@ function phdCheckMissing(key, result, scholar) {
   return missing;
 }
 
-// The copy of a scholar for PhD Inventory and the PhD Coordinator: a document that is not verified is not in it
+// The copy of a scholar for PhD Inventory: a document that is not verified is not in it
 function hideUnverified(scholar) {
   const result = scholar?.entranceResult;
   if (!result?.checks) return scholar;
@@ -103,11 +104,10 @@ function verifiedBody(body) {
   for (const [k, v] of Object.entries(out)) if (Array.isArray(v) && v.some(x => plain(x) && x.entranceResult?.checks)) out[k] = v.map(x => (plain(x) ? hideUnverified(x) : x));
   return out;
 }
-// Express middleware for /api/phd: every answer to these logins goes out without the unverified documents
-const VERIFIED_ONLY = ['PhdInventory', 'PhdCoordinator'];
+// Express middleware for /api/phd: every answer to PhD Inventory goes out without the unverified documents
 function phdVerifiedAnswers(req, res, next) {
   const json = res.json.bind(res);
-  res.json = body => json(VERIFIED_ONLY.includes(req.user?.role) ? verifiedBody(body) : body);
+  res.json = body => json(req.user?.role === 'PhdInventory' ? verifiedBody(body) : body);
   next();
 }
 

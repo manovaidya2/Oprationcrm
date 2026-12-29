@@ -94,13 +94,22 @@ export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMa
       </div>
     );
   }
+  if (stage === 'verified') {   // what the PhD Coordinator is told of it
+    return (
+      <div className={`${box} border-emerald-200 bg-emerald-50 text-emerald-900`}>
+        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+        <div><p className="font-semibold">Verified by the PhD Accountant</p>
+          <p className="mt-0.5">{work.forwardedAt ? `You sent it on ${phdDate(work.forwardedAt)}. ` : ''}Verified on {phdDate(work.verifiedAt)}{work.verifiedBy ? ` by ${work.verifiedBy}` : ''}.</p></div>
+      </div>
+    );
+  }
   if (stage === 'forwarded' && mine) return <SendToTf scholar={scholar} busy={!!busy} onSend={() => run('tf', () => phdAccountantApi.sendWorkToTf(scholar._id), 'Research Work sent to the TF Panel')} />;
   if (stage === 'forwarded') {
     return (
       <div className={`${box} border-emerald-200 bg-emerald-50 text-emerald-900`}>
         <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
         <div><p className="font-semibold">Checked and sent to the PhD Accountant</p>
-          <p className="mt-0.5">{work.forwardedAt ? `Sent on ${phdDate(work.forwardedAt)}. ` : ''}The PhD Accountant checks its payment and then sends it to the TF Panel.</p></div>
+          <p className="mt-0.5">{work.forwardedAt ? `Sent on ${phdDate(work.forwardedAt)}. ` : ''}The PhD Accountant checks its payment and verifies it.</p></div>
       </div>
     );
   }
@@ -137,9 +146,12 @@ export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMa
 
   return (
     <section className="overflow-hidden rounded-2xl border border-teal-200 bg-white">
-      <div className="border-b border-teal-100 bg-teal-50/60 px-5 py-3.5">
-        <h2 className="text-sm font-semibold text-slate-900">Check this Research Work request</h2>
-        <p className="mt-0.5 text-xs text-slate-600">Send it on, send it back to the centre, or correct it yourself.</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-teal-100 bg-teal-50/60 px-5 py-3.5">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900">Check this Research Work request</h2>
+          <p className="mt-0.5 text-xs text-slate-600">It is with you: not sent to the PhD Accountant yet. Send it on, send it back to the centre, or correct it yourself.</p>
+        </div>
+        <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Research Work not sent yet</span>
       </div>
       {phdWorkCameBack(scholar) && (
         <p className="flex items-start gap-2 border-b border-rose-100 bg-rose-50 px-5 py-3 text-sm text-rose-900">
@@ -171,11 +183,13 @@ export function PhdWorkDecision({ scholar, canDecide = false, mine = false, onMa
           {timeline ? <p className="mt-0.5 text-sm text-slate-700">2 phases of {timeline.phaseDays} days from {phdDate(timeline.startDate)}</p>
             : onMake && <Button onClick={onMake} disabled={!!busy} className="mt-2 h-10 bg-violet-700 text-white hover:bg-violet-800"><CalendarClock className="mr-1.5 h-4 w-4" />Make timeline</Button>}
         </Line>
-        <Line ok={admissionSent} title={admissionSent ? 'The admission is sent to the PhD Accountant' : 'The admission is not sent to the PhD Accountant yet'} />
+        <Line ok={admissionSent} title={admissionSent ? 'Admission of this student is with the PhD Accountant already' : 'The admission is not sent to the PhD Accountant yet'}>
+          <p className="mt-0.5 text-sm text-slate-700">{admissionSent ? 'The Research Work is sent apart from it, with the button below.' : 'The admission goes first, then the Research Work.'}</p>
+        </Line>
       </ul>
       <div className="flex flex-col gap-2 border-t border-slate-100 p-5 sm:flex-row sm:flex-wrap">
         <Button onClick={forward} disabled={!!busy || !!left} className="h-10 bg-teal-700 text-white hover:bg-teal-800">
-          {busy === 'forward' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send to PhD Accountant
+          {busy === 'forward' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send Research Work to PhD Accountant
         </Button>
         <Button variant="outline" onClick={() => { setReason(''); setOpen('back'); }} disabled={!!busy} className="h-10 border-slate-300 text-slate-800">
           <Undo2 className="mr-1.5 h-4 w-4" />Send back to centre

@@ -23,6 +23,8 @@ import { PhdTimelineFormDialog } from './PhdTimelineForm';
 import { PhdAreaSwitch } from './team/PhdAreaSwitch';
 import { PhdCard as Card, PhdTimelineCard } from './team/PhdScholarParts';
 import { PhdItemsOverview } from './team/PhdItemLists';
+import { PhdAskList } from './requests/PhdAskList';
+import { PhdDemandsLook } from './requests/PhdDemandsLook';
 import { PhdTopicsCard } from './team/PhdTopicsCard';
 import { PhdWorkSide } from './team/PhdWorkSide';
 import { PhdPaymentRows } from './team/PhdPaymentRows';
@@ -173,8 +175,8 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
   const sections = [
     ['payments', 'Fee and payments', todo || ''],
     ['timeline', 'Timeline', ''],
-    // kept in PhD Inventory: the PhD Accountant and Admin look at it here too, the PhD Coordinator does not
-    ...(accountant || !canAct ? [['inventory', 'Demands and deliverables', '']] : []),
+    // kept in PhD Inventory: the PhD Accountant and Admin look at it here too. The PhD Coordinator looks at the demands, and asks for the deliverables
+    ...(accountant || !canAct ? [['inventory', 'Demands and deliverables', '']] : [['demands', 'Demands', ''], ['deliverables', 'Deliverables', '']]),
     ['details', 'Details and documents', empty || ''],
     ['history', 'History', ''],
   ];
@@ -390,9 +392,11 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
                 <Button size="sm" onClick={() => navigate(`/phd-inventory?student=${scholar._id}`)} className="bg-teal-700 text-white hover:bg-teal-800"><ListChecks className="mr-1.5 h-4 w-4" />Open PhD Inventory</Button>
               )} />
             )}
+            {section === 'demands' && <PhdDemandsLook scholar={scholar} onOpenWork={pw.selected ? () => setArea('work') : undefined} />}
+            {section === 'deliverables' && <PhdAskList scholar={scholar} onChanged={setScholar} />}
             {section === 'details' && (
               <>
-          <PhdTopicsCard scholar={scholar} />
+          {(accountant || !canAct) && <PhdTopicsCard scholar={scholar} />}
           <Card title="Forms filled by the centre"><PhdFormsView scholar={scholar} onFill={accountant && canAct && withMe ? setCorrecting : undefined} />
             {accountant && canAct && withMe && <p className="mt-2 text-sm text-slate-600">If an answer does not match the documents, press Edit and correct it, or send the admission back to the centre.</p>}
             {!accountant && canAct && scholar.status !== 'Cancelled' && <PhdFacultyBox scholar={scholar} apply={setScholar} />}</Card>

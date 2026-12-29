@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MEDIA, phdAdminApi, phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_PAY_STATUS, phdDate, phdPayLabel, phdPaymentCheckable, phdPayToSend, rupee } from '@/lib/phd';
+import { PHD_PAY_FOR, PHD_PAY_STATUS, phdDate, phdPayLabel, phdPaymentCheckable, phdPayToSend, rupee } from '@/lib/phd';
 import { PhdPaymentCheckDialog } from '@/components/phd/accountant/PhdPaymentCheck';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 import { PhdTabs } from '@/components/phd/team/PhdListParts';
@@ -155,8 +155,8 @@ export default function PhdPayments({ canCheck = false, canSend = false, purpose
                       <tr key={p._id} className="border-b border-slate-100 align-top last:border-0">
                         <td className="whitespace-nowrap px-4 py-3 text-slate-700">{phdDate(p.paidAt)}</td>
                         <td className="px-4 py-3">
-                          <button type="button" onClick={() => { setOpenArea(p.purpose === 'work' ? 'work' : 'admission'); setOpenId(p.scholar._id); }} className="text-left font-semibold text-teal-800 hover:underline">{p.scholar?.name}</button>
-                          {!purpose && p.purpose === 'work' && <span className="ml-2 whitespace-nowrap rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">Research Work</span>}
+                          <button type="button" onClick={() => { setOpenArea(PHD_PAY_FOR[p.purpose] ? 'work' : 'admission'); setOpenId(p.scholar._id); }} className="text-left font-semibold text-teal-800 hover:underline">{p.scholar?.name}</button>
+                          {!purpose && PHD_PAY_FOR[p.purpose] && <span className="ml-2 whitespace-nowrap rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">{PHD_PAY_FOR[p.purpose]}</span>}
                           <div className="text-xs text-slate-500">{p.center?.name || 'Centre not found'}{p.recordedBy?.name ? ` · entered by ${p.recordedBy.name}` : ''}</div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-800">{rupee(p.amount)}</td>

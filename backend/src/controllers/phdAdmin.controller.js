@@ -13,7 +13,7 @@ const NO_BANK = 'none';   // payments that name no PhD bank (should not happen: 
 exports.dashboard = asyncHandler(async (_req, res) => {
   const [scholars, drafts, banks] = await Promise.all([
     PhdScholar.find({ status: { $ne: 'Draft' } })
-      .select('name subject status center submittedAt createdAt admissionFee phdWork.selected phdWork.fee payments.amount payments.status payments.purpose payments.paidToAccount payments.paidToAccountLabel')
+      .select('name subject status center submittedAt createdAt admissionFee phdWork.selected phdWork.fee payments.amount payments.status payments.purpose payments.paidToAccount payments.paidToAccountLabel reportRequests.payments')
       .populate('center', 'name city')
       .sort({ submittedAt: -1, createdAt: -1 })
       .lean(),
@@ -42,7 +42,8 @@ exports.dashboard = asyncHandler(async (_req, res) => {
     c.admissions += 1; c.verified += fees.verified; c.pending += fees.pending;
     if (!cancelled) { c.total += fees.total; c.due += fees.due; }
 
-    for (const p of s.payments || []) {
+    // the banks have all the money: also of Shodhganga and the periodic report (utils/phdReports.js)
+    for (const p of [...(s.payments || []), ...(s.reportRequests || []).flatMap(r => r.payments || [])]) {
       if (p.status === 'rejected') continue;
       const bankId = String(p.paidToAccount || NO_BANK);
       if (!bankRows.has(bankId)) bankRows.set(bankId, { _id: p.paidToAccount || null, label: p.paidToAccountLabel || 'No bank named', mode: '', isActive: false, verified: 0, pending: 0, count: 0 });
@@ -63,21 +64,24 @@ exports.dashboard = asyncHandler(async (_req, res) => {
 
 // ── GET /api/phd/payments — every PhD payment, newest first (Admin, the PhD Coordinator) ──
 // The PhD Accountant gets the ones that were sent to him. place: whose turn a payment is (utils/phdPayments.js).
+// purpose 'report' (utils/phdReports.js): only for Admin; the other two have them on their page of those requests.
 exports.payments = asyncHandler(async (req, res) => {
   const his = req.user.role === 'PhdAccountant';
-  const scholars = await PhdScholar.find({ status: { $ne: 'Draft' }, 'payments.0': { $exists: true } })
-    .select('name phone status center payments phdWork.selected phdWork.status phdWork.orcidId phdWork.tf.sentAt')
+  const scholars = await PhdScholar.find({ status: { $ne: 'Draft' }, $or: [{ 'payments.0': { $exists: true } }, { 'reportRequests.0': { $exists: true } }] })
+    .select('name phone status center payments reportRequests phdWork.selected phdWork.status phdWork.orcidId phdWork.tf.sentAt')
     .populate('center', 'name city')
     .populate('payments.recordedBy', 'name role')
     .populate('payments.verifiedBy', 'name role')
+    .populate('reportRequests.payments.recordedBy reportRequests.payments.verifiedBy', 'name role')
     .lean();
   const rows = [];
   for (const s of scholars) {
-    for (const p of s.payments) {
-      const place = phdPaymentPlace(p, s);
+    const reports = req.user.role === 'Admin' ? (s.reportRequests || []).flatMap(r => r.payments || []) : [];
+    for (const p of [...(s.payments || []), ...reports]) {
+      const place = p.purpose === 'report' ? 'accountant' : phdPaymentPlace(p, s);
       if (his && p.status === 'pending' && place !== 'accountant') continue;
       rows.push({
-        _id: p._id, purpose: p.purpose === 'work' ? 'work' : 'admission', amount: p.amount, mode: p.mode, utrRef: p.utrRef, note: p.note, paidAt: p.paidAt, createdAt: p.createdAt,
+        _id: p._id, purpose: ['work', 'report'].includes(p.purpose) ? p.purpose : 'admission', amount: p.amount, mode: p.mode, utrRef: p.utrRef, note: p.note, paidAt: p.paidAt, createdAt: p.createdAt,
         paidToAccount: p.paidToAccount || null, paidToAccountLabel: p.paidToAccountLabel || '', paymentScreenshot: p.paymentScreenshot || '',
         bankName: p.bankName || '', accountHolder: p.accountHolder || '', accountNumber: p.accountNumber || '', ifscCode: p.ifscCode || '',
         verifiedAt: p.verifiedAt || null, verifiedBy: p.verifiedBy ? { name: p.verifiedBy.name } : null,

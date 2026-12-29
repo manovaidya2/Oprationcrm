@@ -1,4 +1,4 @@
-import { PHD_TOPICS, phdDate, phdTopicsFilled } from '@/lib/phd';
+import { PHD_TOPICS, phdDate, phdTopic, phdTopicsFilled } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 
 // The topics and the guide's name the TF Panel filled for this student, to look at. Nothing is shown for a student that is
@@ -8,7 +8,7 @@ export function PhdTopicsCard({ scholar }) {
   if (!any && scholar.workStage !== 'tf') return null;
   const saved = scholar.topicsSaved;
   const by = saved?.byName ? ` (${saved.byName})` : '';
-  const rows = [...PHD_TOPICS.map(([key, label]) => [label, scholar.topics?.[key]]), ['Guide name', scholar.guideName]];
+  const rows = [...PHD_TOPICS.map(([key, label]) => [label, phdTopic(scholar, key)]), ['Guide name', scholar.guideName]];
   return (
     <PhdCard title="Topics and guide" about={!saved?.at ? 'The TF Panel fills these. Nothing is filled yet.'
       : saved.confirmedAt ? `Confirmed by the TF Panel${by} on ${phdDate(saved.confirmedAt)}. The letters take them from here.`

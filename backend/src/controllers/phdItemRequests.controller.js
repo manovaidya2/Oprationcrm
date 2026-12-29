@@ -1,0 +1,73 @@
+// The PhD Coordinator asks the PhD Accountant for deliverables of a student (the whole way: utils/phdItemRequests.js)
+const asyncHandler = require('express-async-handler');
+const PhdScholar = require('../models/PhdScholar');
+const { audit, notifyRole } = require('../utils/helpers');
+const { phdItemList } = require('../utils/phdItems');
+const { entranceResultView } = require('../utils/phdEntranceResult');
+const { phdAskedOf, phdItemRequestsView, phdRequestGranted } = require('../utils/phdItemRequests');
+const { view, fullScholar } = require('./phd.controller');
+const { studentFor, INVENTORY_FIELDS, inventoryRow } = require('./phdInventory.controller');
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id)));
+const namesOf = items => (items.length > 3 ? `${items.slice(0, 3).map(i => i.name).join(', ')} and ${items.length - 3} more` : items.map(i => i.name).join(', '));
+
+// ── GET /api/phd/item-requests — the students something is asked for (the answer keeps of the deliverables what is verified) ──
+exports.list = asyncHandler(async (_req, res) => {
+  const rows = await PhdScholar.find({ 'itemRequests.0': { $exists: true } }).select(INVENTORY_FIELDS).populate('center', 'name city').lean();
+  const last = s => Math.max(...s.itemRequests.map(r => +(r.verifiedAt || r.requestedAt)));
+  res.json(rows.sort((a, b) => last(b) - last(a)).map(inventoryRow));
+});
+
+// ── POST /api/phd/item-requests/seen — the PhD Coordinator opened the page: what is verified is not new any more ──
+exports.seen = asyncHandler(async (_req, res) => {
+  await PhdScholar.updateMany({ itemRequests: { $elemMatch: { verifiedAt: { $ne: null }, seenAt: null } } },
+    { $set: { 'itemRequests.$[r].seenAt': new Date() } }, { arrayFilters: [{ 'r.verifiedAt': { $ne: null }, 'r.seenAt': null }] });
+  res.json({ ok: true });
+});
+
+// ── POST /api/phd/scholars/:id/item-requests { items: [_id] } — asked for; what is asked for already stays as it is ──
+exports.request = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, 'session deliverables itemRequests');
+  const lines = phdItemList(scholar, 'deliverables');
+  const items = [...new Set(req.body.items)].map(id => {
+    const item = lines.find(i => String(i._id) === id);
+    if (!item) throw fail(404, 'It is not in the list any more. Refresh the page.');
+    return item;
+  }).filter(i => !phdAskedOf(scholar, i._id));
+  if (items.length) {
+    const now = new Date(), names = namesOf(items);
+    const saved = await PhdScholar.updateOne(   // once, also when it is pressed twice
+      { _id: scholar._id, status: scholar.status, 'itemRequests.item': { $nin: items.map(i => String(i._id)) } },
+      { $push: {
+        itemRequests: { $each: items.map(i => ({ item: String(i._id), requestedAt: now, requestedBy: req.user._id, requestedByName: req.user.name })) },
+        statusHistory: { status: scholar.status, note: `Requested from the PhD Accountant: ${names}`, changedBy: req.user._id, role: req.user.role, at: now },
+      } },
+    );
+    if (saved.modifiedCount) {
+      await audit('phd_items_requested', 'PhdScholar', scholar._id, req.user, { items: items.map(i => i.name) }, `${names} of PhD scholar ${scholar.name} requested by the PhD Coordinator`);
+      await notifyRole('PhdAccountant', { message: `${names} of PhD scholar ${scholar.name}: requested by the PhD Coordinator. Open Verification to verify ${items.length > 1 ? 'them' : 'it'}.`, type: 'general' });
+    }
+  }
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/item-requests/verify { item } — a deliverable added for this student only: it is sent, the PhD
+// Coordinator may have it. (A document made in the CRM is verified in its own window: phdInventory.controller.js verifyCheck, verifyCourseMarks.)
+exports.verify = asyncHandler(async (req, res) => {
+  const { item } = req.body;
+  const scholar = await studentFor(req, INVENTORY_FIELDS);
+  const asked = phdAskedOf(scholar, item);
+  const request = phdItemRequestsView(scholar, phdItemList(scholar, 'deliverables'), entranceResultView(scholar)).find(r => r.item === item);
+  if (!asked || !request) throw fail(404, 'The PhD Coordinator has not requested this');
+  if (request.letter) throw fail(400, 'Open the document and verify it there');
+  if (request.state !== 'verified') {
+    if (request.left) throw fail(400, request.left);
+    const grant = phdRequestGranted(asked, req.user, new Date());
+    const saved = await PhdScholar.updateOne({ _id: scholar._id, status: scholar.status, deliverables: { $elemMatch: { _id: item, done: true } } }, { $set: grant.set }, grant.options);
+    if (!saved.modifiedCount) throw fail(409, 'This admission was changed just now. Refresh and try again.');
+    await audit('phd_item_verified', 'PhdScholar', scholar._id, req.user, { name: request.name }, `${request.name} of PhD scholar ${scholar.name} verified by the PhD Accountant for the PhD Coordinator`);
+    await notifyRole('PhdCoordinator', { message: `${request.name} of PhD scholar ${scholar.name} is verified. Open Deliverable Requests to see it.`, type: 'general' });
+  }
+  await done(res, scholar);
+});

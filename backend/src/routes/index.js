@@ -340,8 +340,9 @@ router.use('/payment-desk', require('./paymentDesk.routes'));
 
 // ── PhD ADMISSIONS — a separate flow (its own collection, PhdScholar). The centre's side: the centre, and the logins
 //    that can open the centre's panel ──
-// a PhD Coordinator is answered without the documents the PhD Accountant has not verified yet (utils/phdChecks.js)
-router.use('/phd', require('../utils/phdChecks').phdVerifiedAnswers);
+// PhD Inventory is answered without the documents the PhD Accountant has not verified yet (utils/phdChecks.js), and the PhD Coordinator
+// with its own work and what was verified for it only (utils/phdItemRequests.js)
+router.use('/phd', require('../utils/phdChecks').phdVerifiedAnswers, require('../utils/phdItemRequests').phdCoordinatorAnswers);
 const phdC = require('../controllers/phd.controller');
 // what waits on each PhD page of this login (the badges in the sidebar)
 router.get   ('/phd/nav-counts',                  protect, require('../controllers/phdNav.controller').counts);
@@ -361,7 +362,7 @@ router.post  ('/phd/scholars/:id/phd-work',       protect, requireRole(...PHD_CE
 router.post  ('/phd/scholars/:id/phd-work/resend', protect, requireRole(...PHD_CENTRE), upload.any(), phdC.resendPhdWork);
 // PhD banks (Admin → PhD Settings): PhD payments are paid into these, apart from the regular payment accounts
 const phdBankC = require('../controllers/phdBank.controller');
-router.get   ('/phd/banks',     protect, requireRole(...PHD_CENTRE), phdBankC.list);
+router.get   ('/phd/banks',     protect, requireRole(...PHD_CENTRE, 'PhdCoordinator'), phdBankC.list);   // for whoever enters a PhD payment
 router.get   ('/phd/banks/all', protect, requireRole('Admin'), phdBankC.listAll);
 router.post  ('/phd/banks',     protect, requireRole('Admin'), phdBankC.create);
 router.put   ('/phd/banks/:id', protect, requireRole('Admin'), phdBankC.update);
@@ -400,11 +401,11 @@ router.patch('/phd/scholars/:id/course-certificate', protect, requireRole('PhdAc
   faculty: z.string().trim().min(1).max(200).optional(), subject: z.string().trim().min(1).max(200).optional(),
   session: z.string().trim().min(1).max(40).optional(), registrationDate: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/).optional(),
 }).strict()), phdInvC.editCourseCertificate);
-router.get('/phd/scholars/:id/course-certificate/verified', protect, requireRole('PhdAccountant', 'PhdInventory', 'Admin'), phdInvC.verifiedCourseCertificate);
+router.get('/phd/scholars/:id/course-certificate/verified', protect, requireRole('PhdAccountant', 'PhdInventory', 'PhdCoordinator', 'Admin'), phdInvC.verifiedCourseCertificate);
 const courseText = z.string().trim().min(1).max(200);
 router.post('/phd/scholars/:id/course-marks/verify', protect, requireRole('PhdAccountant'),
   val(z.object({ savedAt: z.string().datetime() }).strict()), phdInvC.verifyCourseMarks);
-router.get('/phd/scholars/:id/course-marks/verified', protect, requireRole('PhdAccountant', 'PhdInventory', 'Admin'), phdInvC.verifiedCourseMarks);
+router.get('/phd/scholars/:id/course-marks/verified', protect, requireRole('PhdAccountant', 'PhdInventory', 'PhdCoordinator', 'Admin'), phdInvC.verifiedCourseMarks);
 router.put('/phd/scholars/:id/course-marks', protect, requireRole('PhdAccountant'), val(z.object({
   sample: z.literal(false).optional(),
   verifiedAt: z.string().datetime().nullable().optional(),
@@ -432,7 +433,7 @@ router.patch('/phd/scholars/:id/synopsis-letter', protect, requireRole('PhdAccou
   savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(), department: courseText.optional(),
   topic: researchTopic.optional(), supervisorName: z.string().trim().max(200).optional(),
 }).strict()), phdInvC.editSynopsisLetter);
-router.get('/phd/scholars/:id/research-letters/:key', protect, requireRole('PhdAccountant', 'PhdInventory', 'Admin'), phdInvC.openResearchLetter);
+router.get('/phd/scholars/:id/research-letters/:key', protect, requireRole('PhdAccountant', 'PhdInventory', 'PhdCoordinator', 'Admin'), phdInvC.openResearchLetter);
 const finalLetterFields = {
   savedAt: z.string().datetime().nullable(), date: courseDate.optional(), name: courseText.optional(),
   topic: z.string().trim().max(300).optional(), subject: z.string().trim().max(200).optional(),
@@ -489,6 +490,23 @@ router.post  ('/phd/scholars/:id/return',                protect, requireRole('P
 router.post  ('/phd/scholars/:id/cancel',                protect, requireRole('PhdAccountant'), phdAccC.cancel);
 router.post  ('/phd/scholars/:id/phd-work/send-to-tf',   protect, requireRole('PhdAccountant'), phdAccC.sendWorkToTf);
 // the TF Panel: the Research Work requests sent to it (nothing of the money)
+// the deliverables of a student: the PhD Coordinator asks for them, the PhD Accountant verifies (utils/phdItemRequests.js)
+const phdAskC = require('../controllers/phdItemRequests.controller');
+router.get ('/phd/item-requests',      protect, requireRole('PhdCoordinator'), phdAskC.list);
+router.post('/phd/item-requests/seen', protect, requireRole('PhdCoordinator'), phdAskC.seen);
+router.post('/phd/scholars/:id/item-requests',        protect, requireRole('PhdCoordinator'), val(z.object({ items: z.array(z.string().min(1).max(60)).min(1).max(60) }).strict()), phdAskC.request);
+router.post('/phd/scholars/:id/item-requests/verify', protect, requireRole('PhdAccountant'), val(z.object({ item: z.string().regex(/^[a-f\d]{24}$/i) }).strict()), phdAskC.verify);
+
+// Shodhganga and the periodic report: the PhD Coordinator asks for them with a payment, the PhD Accountant approves (utils/phdReports.js)
+const phdRepC = require('../controllers/phdReports.controller');
+router.get   ('/phd/report-requests', protect, requireRole('Admin', 'PhdAccountant'), phdRepC.list);
+router.post  ('/phd/scholars/:id/report-requests',                 protect, requireRole('PhdCoordinator'), upload.single('paymentScreenshot'), phdRepC.create);
+router.post  ('/phd/scholars/:id/report-requests/:reqId/payments', protect, requireRole('PhdCoordinator'), upload.single('paymentScreenshot'), phdRepC.addPayment);
+router.delete('/phd/scholars/:id/report-requests/:reqId',          protect, requireRole('PhdCoordinator'), phdRepC.remove);
+router.post  ('/phd/scholars/:id/report-requests/:reqId/check',    protect, requireRole('PhdAccountant'), val(z.object({
+  payId: z.string().length(24), decision: z.enum(['approved', 'rejected']), reason: z.string().max(300).optional(),
+}).strict()), phdRepC.check);
+
 const phdTfC = require('../controllers/phdTf.controller');
 router.get   ('/phd/tf/requests',            protect, requireRole('PhdTf'), phdTfC.list);
 router.get   ('/phd/tf/requests/:id',        protect, requireRole('PhdTf'), phdTfC.get);
@@ -508,7 +526,7 @@ router.post  ('/phd/tf/requests/:id/works/:item/fill',      protect, requireRole
 router.post  ('/phd/tf/requests/:id/works/:item/undo',      protect, requireRole('PhdTf'), val(z.object({ what: z.enum(['fill', 'publisher', 'printer']) }).strict()), phdTfC.undo);
 const tfTopic = z.string().max(300);
 router.put   ('/phd/tf/requests/:id/topics', protect, requireRole('PhdTf'), val(z.object({
-  topics: z.object({ thesis: tfTopic, synopsis: tfTopic, rp1: tfTopic, rp2: tfTopic }).strict(),
+  topics: z.object({ thesis: tfTopic, rp1: tfTopic, rp2: tfTopic }).strict(),   // thesis: the one topic of the synopsis and the thesis
   guideName: z.string().max(200), savedAt: z.string().datetime().nullable(),
 }).strict()), phdTfC.saveTopics);
 // the Research Work Coordinator: the students' requests the TF Panel sent (nothing of the money), with a countdown; item: one of the works in it

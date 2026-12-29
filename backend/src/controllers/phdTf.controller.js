@@ -11,9 +11,10 @@ const User = require('../models/User');
 const { audit, notifyRole } = require('../utils/helpers');
 const { phdItemList } = require('../utils/phdItems');
 const { PHD_CHECKED } = require('../utils/phdChecks');
-const { PHD_LETTER_EDITS } = require('../utils/phdTopics');
+const { PHD_LETTER_EDITS, phdTopicsOf } = require('../utils/phdTopics');
 const { entranceResultView } = require('../utils/phdEntranceResult');
 const { PHD_TF_SENT: SENT, PHD_TF_LIST, PHD_TF_DETAIL, PHD_TF_TOPICS: TOPICS, PHD_DAYS, phdRwcWorks, phdWorkWhere, phdWorksWhere, phdOnWorks, phdWorkList, phdTfStatus, phdRequestView } = require('../utils/phdTfRequest');
+const { PHD_REPORT_TF_FIELDS, PHD_REPORT_UNSEEN, phdReportsNew } = require('../utils/phdReports');
 const { markItem, CHECK_FIELDS } = require('./phdInventory.controller');
 const { withUploads, readData } = require('./phd.controller');
 
@@ -30,7 +31,7 @@ function tfView(s) {
     ...base,
     // on its page, not in the list
     ...(documents ? { topics, guideName, topicsSaved, documents: documents.map(d => ({ _id: d._id, name: d.name, fileUrl: d.fileUrl, fileName: d.fileName, sizeKb: d.sizeKb })) } : {}),
-    work: { ...base.work, askedAt: appliedAt || null, status: phdTfStatus(tf, list, base.cancelled), sentAt: tf.sentAt, openedAt: tf.openedAt || null, list },
+    work: { ...base.work, askedAt: appliedAt || null, status: phdTfStatus(tf, list, base.cancelled), newReports: phdReportsNew(s), sentAt: tf.sentAt, openedAt: tf.openedAt || null, list },
   };
 }
 const find = (id, fields) => (mongoose.isValidObjectId(id) ? PhdScholar.findOne({ _id: id, ...SENT }).select(fields).populate('center', 'name city').populate('demands.doneBy', 'name').lean() : null);
@@ -60,11 +61,12 @@ exports.get = asyncHandler(async (req, res) => {
   res.json(tfView(scholar));
 });
 
-// ── POST /api/phd/tf/requests/:id/opened — its page is open for the first time: it is not a new request any more ──
+// ── POST /api/phd/tf/requests/:id/opened — its page is open: it is not a new request any more, and what was asked for since is seen ──
 exports.opened = asyncHandler(async (req, res) => {
   const scholar = await find(req.params.id, 'name');
   if (!scholar) throw fail(404, 'Research Work request not found');
   const saved = await PhdScholar.updateOne({ _id: scholar._id, 'phdWork.tf.openedAt': null }, { $set: { 'phdWork.tf.openedAt': new Date(), 'phdWork.tf.openedBy': req.user._id } });
+  await PhdScholar.updateOne({ _id: scholar._id, reportRequests: PHD_REPORT_UNSEEN }, { $set: { 'reportRequests.$[r].seenByTfAt': new Date() } }, { arrayFilters: [{ 'r.sentToTfAt': { $ne: null }, 'r.seenByTfAt': null }] });
   if (saved.modifiedCount) await audit('phd_work_tf_opened', 'PhdScholar', scholar._id, req.user, {}, `Research Work request of PhD scholar ${scholar.name} opened by the TF Panel`);
   await answer(req, res);
 });
@@ -88,13 +90,12 @@ exports.saveMeeting = asyncHandler(async (req, res) => {
     );
     if (!saved.modifiedCount) throw stale;
     await audit('phd_work_tf_meeting', 'PhdScholar', scholar._id, req.user, { before: before?.at ? { at: before.at, notes: before.notes } : null, after: { at: when, notes } }, `Meeting on the Research Work of PhD scholar ${scholar.name} ${before?.at ? 'changed' : 'marked'} by the TF Panel`);
-    await tellRwc(scholar, 'the meeting');
   }
   await answer(req, res);
 });
 
 // ── the demands, one by one (utils/phdTfRequest.js) ──
-const WORK_FIELDS = 'demands topics guideName topicsSaved phdWork.selected phdWork.status phdWork.orcidId phdWork.forwardedAt';
+const WORK_FIELDS = 'demands topics guideName topicsSaved phdWork.selected phdWork.status phdWork.orcidId phdWork.forwardedAt ' + PHD_REPORT_TF_FIELDS;
 const WORKS = 'phdWork.tf.works';
 const TO = { rwc: 'the Research Work Coordinator', publisher: 'Publisher 1', printer: 'Publisher 2 for the hard copies' };
 const person = (what, user, at) => ({ [`${what}At`]: at, [`${what}By`]: user._id, [`${what}ByName`]: user.name });
@@ -118,7 +119,7 @@ const asRead = w => ({ item: w.item, ...(w.byRwc ? { 'rwc.sentAt': w.rwc?.sentAt
 
 // what is still to be done before anything can go to the Research Work Coordinator ('' when nothing is)
 function sendProblem(s) {
-  if (!s.topicsSaved?.confirmedAt || !s.guideName || !TOPICS.every(k => s.topics?.[k])) return 'Fill all four topics and the guide name first, and confirm them';
+  if (!s.topicsSaved?.confirmedAt || !s.guideName || !TOPICS.every(k => phdTopicsOf(s)[k])) return 'Fill all three topics and the guide name first, and confirm them';
   return s.phdWork.tf.meeting?.at ? '' : 'Mark the meeting first';
 }
 
@@ -268,15 +269,16 @@ exports.undo = asyncHandler(async (req, res) => {
 const at = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
 const verifiedKeys = result => Object.entries(result?.checks || {}).filter(([, c]) => c.state === 'verified').map(([key]) => key);
 
-// ── PUT /api/phd/tf/requests/:id/topics { topics: { thesis, synopsis, rp1, rp2 }, guideName, savedAt } ──
-// The TF Panel fills the topics and the guide's name, and confirms them with it; any of them can stay empty for now. The
-// letters take what is confirmed (utils/phdTopics.js). They are also seen in the student's details, and on the lines "Guide"
-// and "Topics" of the demands, which are ticked when the guide / all four topics are filled.
+// ── PUT /api/phd/tf/requests/:id/topics { topics: { thesis, rp1, rp2 }, guideName, savedAt } ──
+// The TF Panel fills the topics and the guide's name, and confirms them with it; any of them can stay empty for now. thesis is
+// the ONE topic of the synopsis and the thesis; each research paper (rp1, rp2) has its own. The letters take what is confirmed
+// (utils/phdTopics.js). They are also seen in the student's details, and on the lines "Guide" and "Topics" of the demands, which
+// are ticked when the guide / all three topics are filled.
 // savedAt: of what was on screen (null: nothing saved yet), so that one login does not write over another's
 exports.saveTopics = asyncHandler(async (req, res) => {
   const scholar = await findOpen(req, `demands ${CHECK_FIELDS.replace('phdWork.tf.sentAt', '')}`);
   const line = v => v.trim().replace(/\s+/g, ' ');
-  const before = { ...Object.fromEntries(TOPICS.map(k => [k, scholar.topics?.[k] || ''])), guide: scholar.guideName || '' };
+  const before = { ...phdTopicsOf(scholar), guide: scholar.guideName || '' };
   const after = { ...Object.fromEntries(TOPICS.map(k => [k, line(req.body.topics[k])])), guide: line(req.body.guideName) };
   const KEYS = [...TOPICS, 'guide'];
   const changed = KEYS.filter(k => before[k] !== after[k]);
@@ -295,7 +297,7 @@ exports.saveTopics = asyncHandler(async (req, res) => {
     const saved = await PhdScholar.updateOne(
       { _id: scholar._id, ...SENT, 'topicsSaved.at': savedAt },
       {
-        $set: { topics, guideName: guide, topicsSaved: { at: now, by: req.user._id, byName: req.user.name, confirmedAt: now } },
+        $set: { topics: { ...topics, synopsis: topics.thesis }, guideName: guide, topicsSaved: { at: now, by: req.user._id, byName: req.user.name, confirmedAt: now } },
         ...(Object.keys(replaced).length ? { $unset: Object.fromEntries(Object.keys(replaced).map(path => [path, 1])) } : {}),
       },
     );
@@ -314,7 +316,7 @@ exports.saveTopics = asyncHandler(async (req, res) => {
     if (again.length) {
       await notifyRole('PhdAccountant', { message: `The TF Panel confirmed new topics or a new guide for PhD scholar ${scholar.name}. Verify again: ${again.join(', ')}. Open Deliverable Verification.`, type: 'general' });
     }
-    if (changed.length) await tellRwc(scholar, 'the topics or the guide');
+    if (TOPICS.some(k => changed.includes(k))) await tellRwc(scholar, 'the topics');   // the guide is not theirs to know
   }
   await answer(req, res);
 });

@@ -23,7 +23,7 @@ function Step({ no, title, done, last = false, children }) {
 // Research Work Coordinator (PhdTfDemands). onChange(request): the fresh request; onDirty(what)(bool): typed and not saved
 export function PhdTfSteps({ scholar, onChange, topicsDirty, meetingDirty }) {
   return (
-    <PhdCard title="Topics, guide and meeting" about="They go with the request to the Research Work Coordinator.">
+    <PhdCard title="Topics, guide and meeting" about="Fill them before the request goes to the Research Work Coordinator. Only the topics go with it.">
       <ol>
         <Step no={1} title="Topics and guide" done={phdTfReady(scholar).topics}><PhdTfTopics scholar={scholar} onSaved={onChange} onDirty={topicsDirty} /></Step>
         <Step no={2} title="Meeting" done={phdTfReady(scholar).meeting} last><PhdTfMeeting scholar={scholar} onSaved={onChange} onDirty={meetingDirty} /></Step>

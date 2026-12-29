@@ -2,14 +2,23 @@ import { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { phdTeamApi } from '@/lib/api';
+import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
-import { phdCheckLines, phdCheckWaiting, phdDate } from '@/lib/phd';
+import { phdDate, phdVerifyLines } from '@/lib/phd';
+import { PhdAskVerifyDialog } from '@/components/phd/requests/PhdAskVerifyDialog';
 import { PhdDeliverableDialog } from '@/components/phd/team/PhdDeliverableDialog';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
-// The PhD Accountant's Deliverable Verification: every letter and marksheet PhD Inventory sent for verification.
-// A line opens the document: the accountant reads it, corrects it if needed and verifies it. Only then can the
-// coordinator open it. "To verify" has the oldest request first; a document changed after its verification comes back here.
+const TABS = [
+  { key: 'todo',  label: 'To verify',     empty: ['Nothing is waiting for verification', 'It shows here when PhD Inventory sends a document to you, or the PhD Coordinator requests one'] },
+  { key: 'later', label: 'Not ready yet', empty: ['Nothing is in this tab', 'A request of the PhD Coordinator is here while the document is not made or not filled yet'] },
+  { key: 'done',  label: 'Verified',      empty: ['Nothing is verified yet', 'A document shows here after you verify it'] },
+];
+const first = l => Math.min(...l.from.map(f => +new Date(f.at)));
+
+// The PhD Accountant's Deliverable Verification: every letter and marksheet PhD Inventory sent for verification, and every
+// deliverable the PhD Coordinator requested. A line opens it: the accountant reads it, corrects a letter if needed and verifies it. Only
+// then can the one who asked open it. "To verify" has the oldest request first; what changed after its verification comes back here.
 export default function PhdVerificationPage() {
   const [rows, setRows] = useState(null);   // null while the first load runs
   const [tab, setTab] = useState('todo');
@@ -29,11 +38,9 @@ export default function PhdVerificationPage() {
   useLiveRefresh(['phd'], load);
 
   if (!rows) return <PhdLoading />;
-  const lines = phdCheckLines(rows);
-  const groups = {
-    todo: lines.filter(l => phdCheckWaiting(l.check)).sort((a, b) => new Date(a.check.requestedAt) - new Date(b.check.requestedAt)),
-    done: lines.filter(l => l.check.state === 'verified').sort((a, b) => new Date(b.check.verifiedAt) - new Date(a.check.verifiedAt)),
-  };
+  const lines = phdVerifyLines(rows);
+  const groups = Object.fromEntries(TABS.map(t => [t.key, lines.filter(l => l.place === t.key)
+    .sort((a, b) => (t.key === 'done' ? new Date(b.verifiedAt) - new Date(a.verifiedAt) : first(a) - first(b)))]));
   const centres = [...new Map(lines.filter(l => l.student.center?._id).map(l => [l.student.center._id, l.student.center])).values()]
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const q = search.trim().toLowerCase();
@@ -41,36 +48,43 @@ export default function PhdVerificationPage() {
     && (!q || [s.name, s.phone, s.subject, s.enrollmentNumber, s.center?.name, name].some(v => String(v || '').toLowerCase().includes(q))));
   const filtering = q || centre !== 'all';
   const opened = open && rows.find(s => s._id === open.id);
-  const todo = tab === 'todo';
+  const changed = fresh => {
+    setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult, researchTopic: fresh.researchTopic, coordinatorRequests: fresh.coordinatorRequests } : s)));
+    refreshNavCounts();
+  };
+  const todo = tab === 'todo', done = tab === 'done';
+  const { empty } = TABS.find(t => t.key === tab);
+  // a document with its own window, or a line added for the student; the marksheet and the letters need the entrance result first
+  const result = opened?.entranceResult;
+  const letter = open && result?.checks?.[open.key] && !(open.key === 'course_work_marksheet' && !result.courseMarks) && !(open.key === 'course_work_certificate' && !result.certificate);
 
   return (
     <div className="space-y-5">
-      <PhdPageHead title="Deliverable Verification" about="Letters and marksheets PhD Inventory sent to you. Open one, correct it if needed, then verify it. PhD Inventory can open it only after that." />
+      <PhdPageHead title="Deliverable Verification" about="What PhD Inventory sent to you and what the PhD Coordinator requested. Open one, correct it if needed, then verify it. They can open it only after that." />
 
       <div className="flex flex-col gap-3">
         <PhdTabs label="Deliverable verification" value={tab} onChange={setTab}
-          tabs={[{ key: 'todo', label: 'To verify', count: groups.todo.length }, { key: 'done', label: 'Verified', count: groups.done.length }]} />
+          tabs={TABS.map(t => ({ ...t, count: groups[t.key].length }))} />
         <PhdFilters search={search} onSearch={setSearch} label="Search the documents" placeholder="Search by student, document, enrollment number or centre…"
           centres={centres} centre={centre} onCentre={setCentre} />
       </div>
 
       {filtered.length === 0 ? (
-        <PhdEmpty icon={BadgeCheck} title={filtering ? 'No results found' : todo ? 'Nothing is waiting for verification' : 'Nothing is verified yet'}
-          about={filtering ? 'Change the search or the centre' : todo ? 'A document shows here when PhD Inventory sends it to you' : 'A document shows here after you verify it'} />
+        <PhdEmpty icon={BadgeCheck} title={filtering ? 'No results found' : empty[0]} about={filtering ? 'Change the search or the centre' : empty[1]} />
       ) : (
-        <PhdTable minWidth="min-w-[820px]" heads={[{ label: 'Student and centre' }, { label: 'Document' }, { label: 'Sent for verification' }, { label: todo ? 'Status' : 'Verified' }, { label: '' }]}>
-          {filtered.map(({ student: s, key, name, check }) => {
+        <PhdTable minWidth="min-w-[820px]" heads={[{ label: 'Student and centre' }, { label: 'Document' }, { label: 'Asked by' }, { label: done ? 'Verified' : 'Status' }, { label: '' }]}>
+          {filtered.map(({ student: s, key, name, ask, from, changed, verifiedAt, verifiedBy }) => {
             const show = () => setOpen({ id: s._id, key });
             return (
               <tr key={`${s._id}:${key}`} onClick={show} className="cursor-pointer border-b border-slate-100 align-top last:border-0 hover:bg-teal-50/40">
                 <PhdNameCell scholar={s} onOpen={show} line={[s.subject && `PhD in ${s.subject}`, s.enrollmentNumber].filter(Boolean).join(' · ')} />
                 <td className="px-4 py-3 text-sm font-semibold text-slate-900">{name}</td>
-                <td className="px-4 py-3 text-sm text-slate-800">{phdDate(check.requestedAt)}{check.requestedByName && <div className="text-xs text-slate-500">by {check.requestedByName}</div>}</td>
+                <td className="px-4 py-3 text-sm text-slate-800">{from.map(f => <div key={f.who} className="leading-5">{f.who}<div className="text-xs text-slate-500">{[f.by, phdDate(f.at)].filter(Boolean).join(', ')}</div></div>)}</td>
                 <td className="px-4 py-3 text-sm text-slate-800">
-                  {todo
-                    ? <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${check.state === 'changed' ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}`}>{check.state === 'changed' ? 'Changed: verify again' : 'To verify'}</span>
-                    : phdDate(check.verifiedAt)}
-                  {!todo && check.verifiedByName && <div className="text-xs text-slate-500">by {check.verifiedByName}</div>}
+                  {done ? phdDate(verifiedAt) : todo
+                    ? <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${changed ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}`}>{changed ? 'Changed: verify again' : 'To verify'}</span>
+                    : <span className="block max-w-72 text-xs text-slate-600">{ask.left}</span>}
+                  {done && verifiedBy && <div className="text-xs text-slate-500">by {verifiedBy}</div>}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <span className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg px-3 text-xs font-semibold ${todo ? 'bg-teal-700 text-white' : 'border border-slate-300 text-slate-800'}`}>{todo ? 'Review' : 'Open'}<ChevronRight className="ml-1 h-3.5 w-3.5" /></span>
@@ -81,9 +95,9 @@ export default function PhdVerificationPage() {
         </PhdTable>
       )}
 
-      {opened && (
-        <PhdDeliverableDialog key={`${open.id}:${open.key}`} student={opened} itemKey={open.key} canAct={false} canEditLetter onClose={() => setOpen(null)}
-          onChanged={fresh => setRows(prev => prev.map(s => (s._id === fresh._id ? { ...s, demands: fresh.demands, deliverables: fresh.deliverables, entranceResult: fresh.entranceResult, researchTopic: fresh.researchTopic } : s)))} />
+      {opened && !letter && <PhdAskVerifyDialog key={`${open.id}:${open.key}`} student={opened} itemKey={open.key} onClose={() => setOpen(null)} onChanged={changed} />}
+      {opened && letter && (
+        <PhdDeliverableDialog key={`${open.id}:${open.key}`} student={opened} itemKey={open.key} canAct={false} canEditLetter onClose={() => setOpen(null)} onChanged={changed} />
       )}
     </div>
   );

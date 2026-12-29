@@ -12,6 +12,7 @@ const { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack, PHD_WORK_FORWARDED
 const { PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE, buildPhdTimeline, phdTimelines, istDay } = require('../utils/phdTimeline');
 const { phdWorkTfProblem, phdPaymentPlace, phdWithAccountant } = require('../utils/phdPayments');
 const { centreText } = require('../utils/phdCentreView');
+const { phdReportNames, phdReportStage, phdReportToFix } = require('../utils/phdReports');
 const { view, fullScholar } = require('./phd.controller');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -254,16 +255,17 @@ exports.saveWorkTimeline = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-const LIGHT = 'name phone subject universityName session status center admissionFee phdWork payments.amount payments.status payments.purpose payments.sentAt payments.withCoordinator submittedAt timeline workTimeline cancelledAt cancelReason autoCancelled holdReason enrollmentNumber coordinatorCheck.at accountantCheck.at';
+const LIGHT = 'name phone subject universityName session status center admissionFee phdWork reportRequests.items reportRequests.sentToTfAt reportRequests.payments.status reportRequests.payments.amount payments.amount payments.status payments.purpose payments.sentAt payments.withCoordinator submittedAt timeline workTimeline cancelledAt cancelReason autoCancelled holdReason enrollmentNumber coordinatorCheck.at accountantCheck.at';
 const light = s => {
-  const { payments, ...rest } = s;
+  const { payments, reportRequests, ...rest } = s;
+  const reports = (reportRequests || []).map(r => ({ names: phdReportNames(r), stage: phdReportStage(r), toFix: phdReportToFix(r) }));   // Shodhganga and the periodic report
   const workStage = phdWorkStage(s.phdWork);
   // still to be checked by the PhD Accountant, and the Research Work payments among them (his Research Work page)
   const his = (payments || []).filter(p => p.status === 'pending' && phdWithAccountant(p, s));
   const waitingPayments = his.length;
   const workWaitingPayments = his.filter(p => p.purpose === 'work').length;
   const workToSend = !!s.phdWork?.selected && !phdWorkTfProblem(s);   // the accountant can send it to the TF Panel now
-  return { ...rest, fees: phdFees(s), waitingPayments, workWaitingPayments, workToSend, workStage, ...phdTimelines(s) };
+  return { ...rest, reports, fees: phdFees(s), waitingPayments, workWaitingPayments, workToSend, workStage, ...phdTimelines(s) };
 };
 
 // ── GET /api/phd/timeline — the timeline page: every scholar with a timeline, plus who still needs one ──

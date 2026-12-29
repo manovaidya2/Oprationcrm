@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { phdTeamApi } from '@/lib/api';
 import { useLiveRefresh } from '@/lib/realtime';
-import { PHD_MAKE_TIMELINE, PHD_WORK_STAGE, phdDate, phdOrcidMissing, phdPhaseText, phdStatus, phdWorkCameBack, rupee } from '@/lib/phd';
+import { PHD_MAKE_TIMELINE, PHD_REPORT_STAGE, PHD_WORK_STAGE, phdDate, phdOrcidMissing, phdPhaseText, phdStatus, phdWorkCameBack, rupee } from '@/lib/phd';
 import PhdTeamScholar from '@/components/phd/PhdTeamScholar';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdOrcidCell, PhdPageHead, PhdStatTiles, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
@@ -45,7 +45,8 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
   const live = s => s.status !== 'Cancelled';   // nothing is left to do on a cancelled admission
   const groups = {
     all, check: all.filter(s => live(s) && s.workStage === 'check'), orcid: all.filter(phdOrcidMissing), back: all.filter(s => live(s) && s.workStage === 'back'),
-    sent: all.filter(s => live(s) && s.workStage === 'forwarded'), tf: all.filter(s => live(s) && s.workStage === 'tf'),
+    sent: all.filter(s => live(s) && s.workStage === 'forwarded'), done: all.filter(s => live(s) && ['tf', 'verified'].includes(s.workStage)),
+    fix: all.filter(s => live(s) && s.reports?.some(r => r.toFix)), reports: all.filter(s => s.reports?.length),
     make: all.filter(toMake), later: all.filter(later),
   };
   const centres = [...new Map(all.filter(s => s.center?._id).map(s => [s.center._id, s.center])).values()]
@@ -66,7 +67,9 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
     { key: 'orcid',     label: 'ORCID iD to fill',   count: groups.orcid.length },
     { key: 'back',      label: 'Sent back',          count: groups.back.length },
     { key: 'sent',      label: 'With PhD Accountant', count: groups.sent.length },
-    { key: 'tf',        label: 'With TF Panel',      count: groups.tf.length },
+    { key: 'done',      label: coordinator ? 'Verified' : 'With TF Panel', count: groups.done.length },
+    { key: 'fix',       label: 'Report payment rejected', count: groups.fix.length },
+    { key: 'reports',   label: 'Shodhganga and periodic report', count: groups.reports.length },
     { key: 'all',       label: 'All requests',       count: groups.all.length },
     { key: 'make',      label: 'Timeline to make',   count: groups.make.length },
     { key: 'later',     label: 'Applied later',      count: groups.later.length },
@@ -106,7 +109,8 @@ export default function PhdWorkRequestsPage({ embedded = false }) {
                   <div className={`text-xs tabular-nums ${s.fees?.work?.paid > 0 ? 'text-slate-600' : 'text-amber-700'}`}>{s.fees?.work?.paid > 0 ? `${rupee(s.fees.work.paid)} paid` : 'No payment'}</div>
                 </td>
                 <td className="px-4 py-3">{stage ? <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${stage.color}`}>{stage.label}</span> : <span className="text-xs text-slate-400">—</span>}
-                  {live(s) && phdWorkCameBack(s) && <div className="mt-1 whitespace-nowrap text-xs font-medium text-rose-700">{coordinator ? 'Came back to you' : 'Came back'}</div>}</td>
+                  {live(s) && phdWorkCameBack(s) && <div className="mt-1 whitespace-nowrap text-xs font-medium text-rose-700">{coordinator ? 'Came back to you' : 'Came back'}</div>}
+                  {s.reports?.map(r => <div key={r.names} className={`mt-1 text-xs ${r.toFix ? 'font-medium text-rose-700' : 'text-slate-600'}`}>{r.names}: {r.toFix ? 'payment rejected' : PHD_REPORT_STAGE[r.stage].label}</div>)}</td>
                 <td className="px-4 py-3"><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.color}`}>{st.label}</span></td>
                 <td className="px-4 py-3">
                   {s.workTimeline?.startDate ? <span className="whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-800">{phdPhaseText(s.workTimeline, s.workTimelineNow)}</span>

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { BadgeCheck, ChevronRight, Eye, MessageCircle, PencilLine, Play, Send, ShieldCheck, Undo2 } from 'lucide-react';
+import { BadgeCheck, ChevronRight, Eye, History, MessageCircle, PencilLine, Play, Send, ShieldCheck, Undo2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { phdDate, phdDateTime, phdRwcSteps, phdShortTime, phdTimeOnly, phdWorkEvents } from '@/lib/phd';
 import { PhdCard } from '@/components/phd/team/PhdScholarParts';
 
@@ -39,13 +41,15 @@ export function PhdWorkTrail({ rwc }) {
   );
 }
 
+const ABOUT = 'Every step between the TF Panel and the Research Work Coordinator';
+
 // Everything that happened, the newest on top, by days. works: [{ item, name, rwc }]
-export function PhdWorkHistory({ works }) {
+function Steps({ works }) {
   const [item, setItem] = useState('');   // '' = all works
   const events = phdWorkEvents(item ? works.filter(w => w.item === item) : works);
   const days = [...new Set(events.map(e => phdDate(e.at)))];
   return (
-    <PhdCard flush title="History" about="Every step between the TF Panel and the Research Work Coordinator">
+    <>
       <div role="group" aria-label="Show the history of" className="flex flex-wrap gap-2 border-b border-slate-100 px-5 py-3">
         {[{ item: '', name: 'All works' }, ...works].map(w => (
           <button key={w.item} type="button" aria-pressed={item === w.item} onClick={() => setItem(w.item)}
@@ -81,6 +85,33 @@ export function PhdWorkHistory({ works }) {
           </section>
         ))}
       </div>
-    </PhdCard>
+    </>
+  );
+}
+
+// the history as a card of the page
+export function PhdWorkHistory({ works }) {
+  return <PhdCard flush title="History" about={ABOUT}><Steps works={works} /></PhdCard>;
+}
+
+// … or behind a button on top of the page: it opens in a panel from the right, so it takes no room on the page
+export function PhdWorkHistoryButton({ works }) {
+  const [open, setOpen] = useState(false);
+  const count = phdWorkEvents(works).length;
+  return (
+    <>
+      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)} className="h-9 border-violet-300 text-violet-800 hover:bg-violet-50">
+        <History className="mr-1.5 h-4 w-4" />History<span className="ml-1.5 rounded-full bg-violet-100 px-1.5 text-xs font-semibold tabular-nums text-violet-800">{count}</span>
+      </Button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-xl">
+          <SheetHeader className="border-b border-slate-200 px-5 py-4 text-left">
+            <SheetTitle className="text-base text-slate-900">History</SheetTitle>
+            <SheetDescription className="text-xs text-slate-600">{ABOUT}</SheetDescription>
+          </SheetHeader>
+          {open && <Steps works={works} />}
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

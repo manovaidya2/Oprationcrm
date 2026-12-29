@@ -4,6 +4,7 @@ import { PhdCard, PhdTimelineCard } from './PhdScholarParts';
 import { PhdTopicsCard } from './PhdTopicsCard';
 import { PhdPaymentRows } from './PhdPaymentRows';
 import { PhdWorkDecision } from './PhdWorkDecision';
+import { PhdReportCard } from '../reports/PhdReportCard';
 
 // The Research Work side of a scholar's page: the centre's request (its fee and, when the centre gave them, the ORCID iD
 // and a document) and its own timeline.
@@ -26,13 +27,15 @@ export function PhdWorkSide({ scholar, canMake, onMake, payments = [], onOpenPay
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
       <div className="space-y-4 xl:col-span-2">
         <PhdWorkDecision scholar={scholar} canDecide={canDecide} mine={canCheck} onMake={canMake ? onMake : undefined} onChanged={onChanged} />
-        <PhdTopicsCard scholar={scholar} />
+        {canDecide && <PhdReportCard scholar={scholar} canAsk onChanged={onChanged} />}
+        {!canDecide && <PhdTopicsCard scholar={scholar} />}
         <PhdCard title="Research Work payments" flush
           aside={<span className="text-xs text-slate-500">{payments.length} entered{todo ? ` · ${todo} ${todoWord}` : ''}</span>}>
           {payments.length === 0
             ? <p className="px-5 py-8 text-center text-sm text-slate-500">The centre has not entered any payment for the Research Work yet.</p>
             : <PhdPaymentRows payments={payments} onOpen={onOpenPayment} canCheck={canCheck} canSend={canDecide} />}
         </PhdCard>
+        {!canDecide && <PhdReportCard scholar={scholar} canOpen={canCheck} />}
         <PhdTimelineCard kind="work" scholar={scholar} canMake={canMake} onMake={onMake} />
       </div>
 

@@ -80,6 +80,11 @@ export async function downloadPhdScholarImage(scholar, field) {
   saveBlob(new Blob([bytes]), `${scholarName(scholar)} ${file}${extension(scholar[field])}`);
 }
 
+// one uploaded file of a scholar, e.g. "RAHUL SHARMA NECU-PHD-26-0412 Thesis.pdf"
+export async function downloadPhdFile(scholar, name, path) {
+  saveBlob(new Blob([await bytesOf(path)]), `${scholarName(scholar)} ${clean(name)}${extension(path)}`);
+}
+
 // The photographs and signatures of these scholars in one ZIP file, a folder for each scholar.
 // Answers { files, scholars, failed }: how many images are in it, of how many scholars, and how many could not be read.
 export async function downloadPhdScholarImages(rows, label) {

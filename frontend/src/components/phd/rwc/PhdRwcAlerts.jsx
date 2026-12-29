@@ -10,7 +10,7 @@ import { useLiveRefresh } from '@/lib/realtime';
 import { phdDateTime, phdTimeLeft } from '@/lib/phd';
 import { useNow } from '@/lib/useNow';
 
-const about = i => [i.subject && `PhD in ${i.subject}`, i.centre].filter(Boolean).join(' · ');
+const about = i => (i.subject ? `PhD in ${i.subject}` : '');
 const namesOf = works => works.map(w => w.name).join(', ');
 // the students with a work that test() takes, with these works only
 const pick = (items, test) => items.map(i => ({ ...i, works: i.works.filter(w => test(w, i)) })).filter(i => i.works.length);

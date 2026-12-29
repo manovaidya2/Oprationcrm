@@ -2,7 +2,7 @@ import { phdRwcApi } from '@/lib/api';
 import { PHD_RWC_DAYS, PHD_RWC_STATUS, phdRwcStep, phdRwcTab } from '@/lib/phd';
 import { useNow } from '@/lib/useNow';
 import { usePhdRequests } from '@/lib/usePhdRequests';
-import { OrcidCell, StepsCell, SubjectCell, TimeCell } from '@/components/phd/tf/PhdRequestCells';
+import { StepsCell, TimeCell } from '@/components/phd/tf/PhdRequestCells';
 import { PhdRequestList } from '@/components/phd/tf/PhdRequestList';
 import { PhdCountdown } from '@/components/phd/rwc/PhdCountdown';
 import { PhdRwcRequest } from '@/components/phd/rwc/PhdRwcRequest';
@@ -20,20 +20,20 @@ const columns = tab => [
   { label: 'Works', cell: s => (['new', 'completed'].includes(tab)
     ? <ul className="space-y-1">{s.work.works.map(w => <li key={w.item} className="text-sm font-medium text-slate-900">{w.name}</li>)}</ul>
     : <StepsCell works={s.work.works.map(w => ({ ...w, step: phdRwcStep(w) }))} />) },
-  { label: 'PhD subject', cell: s => <SubjectCell s={s} /> },
-  { label: 'ORCID iD', cell: s => <OrcidCell work={s.work} /> },
-  { label: 'Guide', cell: s => s.guideName || '—' },
+  { label: 'PhD subject', cell: s => s.subject || '—' },
+  { label: 'Synopsis and thesis topic', cell: s => <div className="min-w-[14rem] max-w-md break-words">{s.topics.thesis || '—'}</div> },
   ...(['new', 'working', 'overdue'].includes(tab) ? [{ label: 'Time left', cell: s => (s.cancelled ? '—' : s.work.dueAt ? <PhdCountdown dueAt={s.work.dueAt} /> : <span className="text-xs text-slate-600">Press OK in the popup</span>) }] : []),
   ...(tab === 'confirm' ? [{ label: 'Sent for approval', cell: s => <TimeCell at={s.work.doneAt} /> }] : []),
   ...(tab === 'completed' ? [{ label: 'Approved on', cell: s => <TimeCell at={s.work.confirmedAt} /> }] : []),
 ];
 
 // The Research Work Coordinator's page: one request for each student the TF Panel sent, with the works in it and its days from OK on
-// its popup (components/phd/rwc/PhdRwcAlerts.jsx). No money is shown here, and none comes from the server.
+// its popup (components/phd/rwc/PhdRwcAlerts.jsx). Of a student only the name, the subject and the topics are here: nothing else
+// comes from the server (no details, no contact, no money).
 export default function PhdRwcWorkPage() {
   useNow(15000);   // a request goes to Overdue while the page is open
   const requests = usePhdRequests({ list: phdRwcApi.list, tabs: KEYS, statusOf });
   if (requests.openId) return <PhdRwcRequest key={requests.openId} id={requests.openId} onMoved={requests.moved} onBack={requests.close} />;
   return <PhdRequestList title="Research Work" about={`Requests of students sent to you by the TF Panel. Each has ${PHD_RWC_DAYS} days for all of its works, from OK on its popup.`}
-    requests={requests} tabs={TABS} statusOf={statusOf} columns={columns} />;
+    requests={requests} tabs={TABS} statusOf={statusOf} columns={columns} plain />;
 }

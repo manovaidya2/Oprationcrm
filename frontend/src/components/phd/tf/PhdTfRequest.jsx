@@ -7,7 +7,7 @@ import { FileLink, PhdRequestHeader, PhdRequestLoader, PhdRequestStudent, PhdReq
 import { PhdTfDecision } from './PhdTfDecision';
 import { PhdTfDemands } from './PhdTfDemands';
 import { PhdTfSteps } from './PhdTfSteps';
-import { PhdWorkHistory } from './PhdWorkHistory';
+import { PhdWorkHistoryButton } from './PhdWorkHistory';
 
 const isReady = s => { const { topics, meeting } = phdTfReady(s); return topics && meeting; };
 
@@ -22,7 +22,8 @@ function Status({ scholar }) {
 }
 
 // The page of one request. What the TF Panel works on now stands first: the topics and the meeting until both are done, after
-// that the demands (decided when the page opens, so that nothing jumps while it is worked on).
+// that the demands (decided when the page opens, so that nothing jumps while it is worked on). The history of the works is behind
+// the History button on top.
 function Page({ scholar, onChange }) {
   const { work } = scholar;
   const [demandsFirst] = useState(() => isReady(scholar));
@@ -33,7 +34,6 @@ function Page({ scholar, onChange }) {
   const steps = <PhdTfSteps key="steps" scholar={scholar} onChange={onChange} topicsDirty={topicsDirty} meetingDirty={meetingDirty} />;
   const demands = <PhdTfDemands key="demands" scholar={scholar} unsaved={unsaved.topics || unsaved.meeting} onChange={onChange} />;
   const withRwc = work.list.filter(w => w.rwc);
-  const history = withRwc.length > 0 && <PhdWorkHistory key="history" works={withRwc} />;
   const about = (
     <PhdRequestWork key="about" scholar={scholar} about={`Sent to you on ${phdDate(work.sentAt)}${work.askedAt ? ` · Asked by the centre on ${phdDate(work.askedAt)}` : ''}`}>
       {scholar.researchTopic && !phdTfConfirmed(scholar, 'synopsis') && (   // written by PhD Inventory: on the letter until the TF Panel confirms its own topic
@@ -46,9 +46,9 @@ function Page({ scholar, onChange }) {
   );
   return (
     <>
-      <PhdRequestHeader scholar={scholar}><Status scholar={scholar} /></PhdRequestHeader>
+      <PhdRequestHeader scholar={scholar}><Status scholar={scholar} />{withRwc.length > 0 && <PhdWorkHistoryButton works={withRwc} />}</PhdRequestHeader>
       {toApprove.length > 0 && <PhdTfDecision scholar={scholar} works={toApprove} onDone={onChange} />}
-      {demandsFirst ? [demands, history, steps, about] : [about, steps, demands, history]}
+      {demandsFirst ? [demands, steps, about] : [about, steps, demands]}
       <PhdCard title="Student documents" about="Marksheets, ID proof and the other documents the centre uploaded with the admission.">
         {(scholar.documents || []).length === 0 ? <p className="text-sm text-slate-500">No document is uploaded.</p>
           : <div className="space-y-2">{scholar.documents.map(d => <FileLink key={d._id} file={d} />)}</div>}
@@ -60,10 +60,10 @@ function Page({ scholar, onChange }) {
 
 // One Research Work request as the TF Panel sees it: what came for the final approval, the student's demands with where each of
 // them is, the topics, guide and meeting, and the scholar's documents and details. Opening it the first time moves it from New to
-// Opened. No money is on it. onMoved(request): something is changed
-export function PhdTfRequest({ id, backLabel = 'Research Work', onBack, onMoved }) {
+// Opened; what was requested for the student since is seen then too. No money is on it. onMoved(request): something is changed
+export function PhdTfRequest({ id, backLabel = 'Research Work Request', onBack, onMoved }) {
   const opened = useCallback(fresh => {
-    if (!fresh.work.openedAt) phdTfApi.opened(fresh._id).then(refreshNavCounts).catch(() => {});   // it stays New and is moved the next time
+    if (!fresh.work.openedAt || fresh.work.newReports.length) phdTfApi.opened(fresh._id).then(refreshNavCounts).catch(() => {});   // it stays New and is moved the next time
   }, []);
   return (
     <PhdRequestLoader id={id} get={phdTfApi.get} onLoaded={opened} onBack={onBack} backLabel={backLabel}>

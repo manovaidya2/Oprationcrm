@@ -6,9 +6,9 @@ const { PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE } = require('../utils/phdTimeli
 const { PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK, PHD_WORK_WITH_TF } = require('../utils/phdWork');
 const { PHD_RWC_TODO, PHD_TF_CONFIRM } = require('../utils/phdTfRequest');
 const { phdPaymentPlace, PHD_PLACE_FIELDS } = require('../utils/phdPayments');
-const { entranceResultView } = require('../utils/phdEntranceResult');
+const { phdReportToFix, PHD_REPORT_UNSEEN } = require('../utils/phdReports');
 const { PHD_CHECKED } = require('../utils/phdChecks');
-const { INVENTORY_FIELDS } = require('./phdInventory.controller');
+const { INVENTORY_FIELDS, inventoryRow } = require('./phdInventory.controller');
 
 const count = filter => PhdScholar.countDocuments(filter);
 const LIVE = { $nin: ['Draft', 'Cancelled'] };
@@ -21,19 +21,36 @@ async function paymentsAt(place) {
   return n;
 }
 
-// documents sent to the PhD Accountant for verification and not verified yet (or changed after it)
+// students with a rejected payment for Shodhganga or the periodic report: the PhD Coordinator enters it again
+async function reportsToFix() {
+  const rows = await PhdScholar.find({ status: LIVE, 'phdWork.selected': true, 'reportRequests.payments.status': 'rejected' }).select('reportRequests.items reportRequests.payments.status reportRequests.payments.amount').lean();
+  return rows.filter(s => s.reportRequests.some(phdReportToFix)).length;
+}
+const reportsToCheck = async () => (await PhdScholar.find({ status: { $ne: 'Draft' }, 'reportRequests.payments.status': 'pending' }).select('reportRequests.payments.status').lean())
+  .reduce((n, s) => n + s.reportRequests.filter(r => r.payments.some(p => p.status === 'pending')).length, 0);
+
+// documents sent to the PhD Accountant for verification and not verified yet (or changed after it), and what the PhD Coordinator
+// requested and can be verified now (the "To verify" tab)
 async function documentsToVerify() {
   const sent = Object.keys(PHD_CHECKED).map(k => ({ [`deliverableChecks.${k}.requestedAt`]: { $ne: null } }));
-  const rows = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES }, $or: sent }).select(INVENTORY_FIELDS).lean();
-  return rows.reduce((n, row) => n + Object.values(entranceResultView(row)?.checks || {}).filter(c => c.state === 'requested' || c.state === 'changed').length, 0);
+  const rows = await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES }, $or: [...sent, { 'itemRequests.0': { $exists: true } }] }).select(INVENTORY_FIELDS).lean();
+  const waits = check => ['requested', 'changed'].includes(check?.state);
+  return rows.map(inventoryRow).reduce((n, { entranceResult, coordinatorRequests }) => n + Object.values(entranceResult?.checks || {}).filter(waits).length
+    + coordinatorRequests.filter(r => r.state === 'waiting' && !r.left && !(r.letter && waits(entranceResult?.checks[r.item]))).length, 0);
 }
+
+// what the PhD Coordinator requested, verified since the page was opened last (and still as it was verified)
+const newlyVerified = async () => (await PhdScholar.find({ itemRequests: { $elemMatch: { verifiedAt: { $ne: null }, seenAt: null } } }).select(INVENTORY_FIELDS).lean())
+  .reduce((n, s) => n + inventoryRow(s).coordinatorRequests.filter(r => r.isNew).length, 0);
 
 exports.counts = asyncHandler(async (req, res) => {
   const { role } = req.user;
   const jobs = {};
   if (role === 'PhdCoordinator') {
     jobs['/phd-admissions'] = count({ status: 'Submitted' });                       // sent by a centre, to check
-    jobs['/phd-research-work'] = count({ status: LIVE, ...PHD_WORK_TO_CHECK });                               // Research Work requests to check
+    // Research Work requests to check, and the rejected payments of Shodhganga and the periodic report, which stand there too
+    jobs['/phd-research-work'] = Promise.all([count({ status: LIVE, ...PHD_WORK_TO_CHECK }), reportsToFix()]).then(([a, b]) => a + b);
+    jobs['/phd-deliverables'] = newlyVerified();
     const toSend = paymentsAt('coordinator');                                        // payments of centres to send to the accountant
     jobs['/phd-fees'] = toSend.then(n => n.admission);
     jobs['/phd-research-payments'] = toSend.then(n => n.work);
@@ -53,9 +70,10 @@ exports.counts = asyncHandler(async (req, res) => {
       count({ status: { $in: PHD_TIMELINE_STATUSES }, ...PHD_WORK_FORWARDED, 'phdWork.tf.sentAt': null,
         $and: [{ payments: { $elemMatch: { status: 'verified', purpose: 'work' } } }, { payments: { $not: unchecked } }] }),
     ]).then(([a, b]) => a + b);
+    jobs['/phd-report-requests'] = reportsToCheck();
     jobs['/phd-verification'] = documentsToVerify();
   } else if (role === 'PhdTf') {
-    jobs['/phd-tf-work'] = count({ status: LIVE, ...PHD_WORK_WITH_TF, 'phdWork.tf.openedAt': null });   // Research Work requests not opened yet
+    jobs['/phd-tf-work'] = count({ status: LIVE, ...PHD_WORK_WITH_TF, $or: [{ 'phdWork.tf.openedAt': null }, { reportRequests: PHD_REPORT_UNSEEN }] });   // Research Work requests not opened yet, or not since something was asked for
     jobs['/phd-tf-confirm'] = count(PHD_TF_CONFIRM);   // students with something the Research Work Coordinator sent for approval
   } else if (role === 'PhdResearchCoordinator') {
     jobs['/phd-rwc-work'] = count(PHD_RWC_TODO);   // students' requests with something to be done

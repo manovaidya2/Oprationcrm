@@ -7,7 +7,7 @@ import { phdTeamApi } from '@/lib/api';
 import { autoCourseResult, courseGrade, courseSummary, initialCourseScores, PASS_CGPA } from '@/lib/phdCourseMarks';
 import { FileText, Pencil } from 'lucide-react';
 import { openVerifiedCourseMarks } from '@/lib/phdLetters';
-import { phdCheckOf, phdCheckWaiting } from '@/lib/phd';
+import { phdAskOf, phdCheckOf, phdCheckWaiting } from '@/lib/phd';
 import { PhdCheckActions } from './PhdCheckParts';
 
 const fields = [
@@ -32,9 +32,10 @@ export function PhdCourseMarksDialog({ student, canEdit, onSaved, onClose }) {
   const [busy, setBusy] = useState(false);
   const data = edit || saved;
   const { rows, cgpa, ref } = courseSummary(data);
-  // PhD Inventory's request waits for the accountant: verified marks are verified again for it
+  // a request of PhD Inventory or of the PhD Coordinator waits for the accountant: verified marks are verified again for it
   const check = phdCheckOf(student, 'course_work_marksheet');
-  const toVerify = canEdit && (!saved.verifiedAt || phdCheckWaiting(check));
+  const waits = phdCheckWaiting(check) || (canEdit && phdAskOf(student, 'course_work_marksheet')?.state === 'waiting');
+  const toVerify = canEdit && (!saved.verifiedAt || waits);
 
 
   async function generate(verify) {
@@ -142,8 +143,8 @@ export function PhdCourseMarksDialog({ student, canEdit, onSaved, onClose }) {
           {edit && !edit.resultChosen && edit.result === 'Pass' && (
             <p className="text-center text-xs text-slate-500">CGPA is {PASS_CGPA.toFixed(2)} or more, so Pass is selected automatically. You can change it.</p>
           )}
-          {!edit && check && check.state !== 'none' && <PhdCheckActions student={student} itemKey="course_work_marksheet" onChanged={onSaved} />}
-          {saved.verifiedAt && !phdCheckWaiting(check) && <p className="text-sm text-teal-800">{edit ? 'Saving changes requires fresh verification.' : 'Verified on ' + new Date(saved.verifiedAt).toLocaleDateString('en-IN')}</p>}
+          {!edit && check && (check.state !== 'none' || waits) && <PhdCheckActions student={student} itemKey="course_work_marksheet" onChanged={onSaved} />}
+          {saved.verifiedAt && !waits && <p className="text-sm text-teal-800">{edit ? 'Saving changes requires fresh verification.' : 'Verified on ' + new Date(saved.verifiedAt).toLocaleDateString('en-IN')}</p>}
           {/* Keep the clicked Edit button from becoming a submit button during the same click. */}
           <div key={edit ? 'editing' : 'review'} className="grid gap-2 border-t pt-4 sm:grid-flow-col sm:auto-cols-fr">
             {edit ? <>

@@ -19,7 +19,7 @@ const phdPaymentSchema = new mongoose.Schema({
   paidAt:        { type: Date, default: Date.now },
   recordedBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   // what it pays: the admission fee, or the Research Work charge (kept apart: it is never counted in the admission fee)
-  purpose:       { type: String, enum: ['admission', 'work'], default: 'admission' },
+  purpose:       { type: String, enum: ['admission', 'work', 'report'], default: 'admission' },   // report: only in reportRequests
   // the PhD Coordinator sends it to the PhD Accountant (utils/phdPayments.js)
   withCoordinator: { type: Boolean },   // entered after the admission / its request was sent on: waits for the coordinator
   sentAt:        { type: Date },
@@ -70,6 +70,24 @@ const phdTfWorkSchema = new mongoose.Schema({
   link: { type: String },
   filledAt: { type: Date }, filledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, filledByName: { type: String },
   printer: outside,     // Publisher 2: the hard copies
+}, { _id: false });
+
+// Shodhganga and / or the periodic report, asked for by the PhD Coordinator (utils/phdReports.js)
+const phdReportRequestSchema = new mongoose.Schema({
+  items:    [{ item: { type: String, enum: ['progress_report', 'shodhganga'], required: true }, charge: { type: Number, required: true, min: 1 }, _id: false }],
+  askedAt:  { type: Date }, askedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, askedByName: { type: String },
+  payments: [phdPaymentSchema],   // of these charges only
+  // approved by the PhD Accountant; seen: the TF Panel opened the student after it
+  sentToTfAt: { type: Date }, sentToTfBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, sentToTfByName: { type: String },
+  seenByTfAt: { type: Date },
+});
+
+// One deliverable the PhD Coordinator asked the PhD Accountant for (utils/phdItemRequests.js)
+const phdItemRequestSchema = new mongoose.Schema({
+  item: { type: String, required: true },   // its key, or the _id of a line added for this student only
+  requestedAt: { type: Date }, requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, requestedByName: { type: String },
+  verifiedAt:  { type: Date }, verifiedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, verifiedByName:  { type: String },
+  seenAt: { type: Date },      // the PhD Coordinator opened the page after it was verified
 }, { _id: false });
 
 const courseMarksFields = {
@@ -150,8 +168,8 @@ const phdScholarSchema = new mongoose.Schema({
   // filled by the TF Panel with the Research Work: seen in the student's details and on the lines Guide and Topics of the demands;
   // the letters take them after the TF Panel confirmed them (utils/phdTopics.js)
   topics: {
-    thesis:   { type: String, trim: true },
-    synopsis: { type: String, trim: true },
+    thesis:   { type: String, trim: true },   // the ONE topic of the synopsis and the thesis
+    synopsis: { type: String, trim: true },   // kept the same as thesis (once it was filled apart)
     rp1:      { type: String, trim: true },   // research paper 1
     rp2:      { type: String, trim: true },
   },
@@ -216,6 +234,7 @@ const phdScholarSchema = new mongoose.Schema({
     },
   },
   payments: [phdPaymentSchema],
+  reportRequests: [phdReportRequestSchema],   // with their own payments, apart from the ones above
 
   // The scholar's documents uploaded by the centre: one PDF holding all of them
   documents: [{
@@ -275,6 +294,7 @@ const phdScholarSchema = new mongoose.Schema({
   // PhD Inventory (phdInventory.controller.js): what we take from the student, and what we give to the student
   demands:      [phdItemSchema],
   deliverables: [phdItemSchema],
+  itemRequests: [phdItemRequestSchema],
   // the documents made in the CRM, by their deliverable key: who sent each for verification and who verified it
   deliverableChecks: { entrance_exam_letter: checkFields, admission_offer_letter: checkFields, registration_letter: checkFields, course_work_marksheet: checkFields, course_work_certificate: checkFields, guide_allotment_letter: checkFields, synopsis_letter: checkFields, rdc_letter: checkFields, pre_thesis_letter: checkFields, thesis_letter: checkFields, viva_voce_letter: checkFields, notification: checkFields },
 

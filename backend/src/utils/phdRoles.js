@@ -1,6 +1,7 @@
 // Logins of the PhD team. They are made only in Admin → PhD Settings (never in the regular Settings), and they work only
 // in the PhD flow: nothing of the regular admissions is open to them (middleware/auth.js).
-//  - PhdCoordinator: checks the PhD admissions of every centre, sends them on, and makes the timelines
+//  - PhdCoordinator: checks the PhD admissions of every centre, sends them on, and makes the timelines;
+//                    asks for Shodhganga and the periodic report of a student, with their payment (utils/phdReports.js)
 //  - PhdAccountant:  checks what the coordinator sent on (details and every payment), then approves it for the
 //                    university, holds it, sends it back or cancels it
 //  - PhdInventory:   keeps the PhD Inventory: ticks the demands and deliverables and sends the letters to the accountant to verify

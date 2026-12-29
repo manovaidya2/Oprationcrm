@@ -63,7 +63,7 @@ function announceChange(path) {
 }
 
 // Express middleware: every successful POST / PUT / PATCH / DELETE under /api announces its change when it finishes
-const ONLY_READS = /^\/api\/(payments-bulk|centre-billing\/[^/]+\/preview|phd\/enrollment-alerts\/seen)(\/|$)/;   // POSTs that change nothing a page shows
+const ONLY_READS = /^\/api\/(payments-bulk|centre-billing\/[^/]+\/preview|phd\/enrollment-alerts\/seen|phd\/item-requests\/seen)(\/|$)/;   // POSTs that change nothing a page shows
 function announceChanges(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || ONLY_READS.test(req.originalUrl.split('?')[0])) return next();
   res.on('finish', () => {

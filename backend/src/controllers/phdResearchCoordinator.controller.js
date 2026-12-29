@@ -1,22 +1,21 @@
 // The Research Work Coordinator's side of Research Work: one request for each student, sent by the TF Panel, with the works that are
-// made here (synopsis, thesis, plagiarism report, AI report), the topics, the guide's name, the meeting and the note of the TF
-// Panel (the whole way of a request: utils/phdTfRequest.js). A new request, and a work that is sent back, comes up in a popup; OK on
+// made here (synopsis, thesis, plagiarism report, AI report), the topics and the note of the TF Panel (the whole way of a request:
+// utils/phdTfRequest.js). Of the student only the name and the subject come here: the work needs the topics, not the details. A new request, and a work that is sent back, comes up in a popup; OK on
 // it starts the countdown. A late one comes up at every login until all of it is done. The reports themselves go on WhatsApp:
 // here it is only marked, with the time.
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const PhdScholar = require('../models/PhdScholar');
 const { audit, notifyRole } = require('../utils/helpers');
-const { PHD_RWC_SENT, PHD_RWC_TODO, PHD_TF_LIST, PHD_TF_DETAIL, PHD_DAYS, phdWorksWhere, phdOnWorks, phdRwcWorks, phdRwcTodo, phdRwcDue, phdRwcStatus, phdRwcReview, phdRwcLast, phdRwcView } = require('../utils/phdTfRequest');
+const { PHD_RWC_SENT, PHD_RWC_TODO, PHD_RWC_FIELDS, PHD_DAYS, phdWorksWhere, phdOnWorks, phdRwcWorks, phdRwcTodo, phdRwcDue, phdRwcStatus, phdRwcReview, phdRwcLast, phdRwcView } = require('../utils/phdTfRequest');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const LIST = `${PHD_TF_LIST} guideName`;
 const WORKS = 'phdWork.tf.works';
 const STALE = 'This was changed just now. Refresh and try again.';
 const OK_FIRST = 'Press OK on this request in the popup first';
 const namesOf = works => works.map(w => w.name).join(', ');
 async function findRequest(id, fields) {
-  const scholar = mongoose.isValidObjectId(id) ? await PhdScholar.findOne({ _id: id, ...PHD_RWC_SENT }).select(fields).populate('center', 'name city').lean() : null;
+  const scholar = mongoose.isValidObjectId(id) ? await PhdScholar.findOne({ _id: id, ...PHD_RWC_SENT }).select(fields).lean() : null;
   if (!scholar) throw fail(404, 'Research Work request not found');
   return scholar;
 }
@@ -26,7 +25,7 @@ async function findOpen(req) {
   if (scholar.status === 'Cancelled') throw fail(400, 'The admission of this scholar is cancelled. No work is to be done on this request');
   return scholar;
 }
-const answer = async (req, res) => res.json(phdRwcView(await findRequest(req.params.id, PHD_TF_DETAIL)));
+const answer = async (req, res) => res.json(phdRwcView(await findRequest(req.params.id, PHD_RWC_FIELDS)));
 const history = (scholar, user, note, at) => ({ statusHistory: { status: scholar.status, note, changedBy: user._id, role: user.role, at } });
 const set = values => ({ $set: Object.fromEntries(Object.entries(values).map(([k, v]) => [`${WORKS}.$[w].rwc.${k}`, v])) });
 const mark = (state, at, user, more) => ({ $push: { [`${WORKS}.$[w].rwc.marks`]: { state, at, ...more, by: user._id, byName: user.name } } });   // one more step in the history of the work
@@ -42,7 +41,7 @@ async function save(req, scholar, works, match, { $push, ...change }, text, now)
 
 // ── GET /api/phd/research-coordinator/requests — one for each student, the newest first ──
 exports.list = asyncHandler(async (_req, res) => {
-  const rows = await PhdScholar.find(PHD_RWC_SENT).select(LIST).populate('center', 'name city').lean();
+  const rows = await PhdScholar.find(PHD_RWC_SENT).select(PHD_RWC_FIELDS).lean();
   res.json(rows.map(phdRwcView).sort((a, b) => b.work.sentAt - a.work.sentAt));
 });
 
@@ -52,9 +51,9 @@ exports.get = asyncHandler(answer);
 // ── GET /api/phd/research-coordinator/alerts — for the popups: the requests with something to be done, and what. A work without
 // dueAt: OK is not pressed on it yet (backNote: it was sent back by the TF Panel) ──
 exports.alerts = asyncHandler(async (_req, res) => {
-  const rows = await PhdScholar.find(PHD_RWC_TODO).select(`name subject center ${WORKS}`).populate('center', 'name').lean();
+  const rows = await PhdScholar.find(PHD_RWC_TODO).select(`name subject ${WORKS}`).lean();
   res.json(rows.map(s => ({
-    _id: s._id, name: s.name, subject: s.subject || '', centre: s.center?.name || '', days: PHD_DAYS.rwc,
+    _id: s._id, name: s.name, subject: s.subject || '', days: PHD_DAYS.rwc,
     works: phdRwcWorks(s).filter(phdRwcTodo).map(({ item, name, rwc }) => ({
       item, name, dueAt: phdRwcDue(rwc), at: rwc.back?.at || rwc.sentAt, by: (rwc.back?.at ? rwc.back.byName : rwc.sentByName) || '', back: !!rwc.back?.at, backNote: rwc.back?.note || '',
     })),

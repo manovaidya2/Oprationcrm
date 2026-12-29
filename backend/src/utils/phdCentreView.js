@@ -22,8 +22,9 @@ function centreWork(work, stage) {
 // a scholar as the pages get it (controllers/phd.controller.js view) -> as a centre gets it
 function forCentre(obj, user) {
   if (!CENTRE_SIDE.includes(user?.role)) return obj;
-  // the letter reaches the centre when the PhD team sends it; the topics and the guide are the TF Panel's work
-  const { accountantCheck: _check, entranceResult: _result, topics: _topics, guideName: _guide, topicsSaved: _saved, ...rest } = obj;
+  // the letter reaches the centre when the PhD team sends it; the topics and the guide are the TF Panel's work; Shodhganga and the
+  // periodic report are asked for by the PhD Coordinator, with their own money; so are the deliverables the coordinator asked the accountant for
+  const { reportRequests: _reports, itemRequests: _asked, coordinatorRequests: _requests, accountantCheck: _check, entranceResult: _result, topics: _topics, guideName: _guide, topicsSaved: _saved, ...rest } = obj;
   return {
     ...rest,
     ...centreWork(obj.phdWork, obj.workStage),

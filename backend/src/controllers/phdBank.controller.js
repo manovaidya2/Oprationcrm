@@ -34,7 +34,7 @@ async function load(id) {
   return bank;
 }
 
-// GET /api/phd/banks — the active ones (what a centre chooses from when it enters a PhD payment)
+// GET /api/phd/banks — the active ones (what a centre, or the PhD Coordinator, chooses from when a PhD payment is entered)
 exports.list = asyncHandler(async (_req, res) => {
   res.json(await PhdBank.find({ isActive: true }).sort('label').lean());
 });
@@ -43,7 +43,11 @@ exports.list = asyncHandler(async (_req, res) => {
 exports.listAll = asyncHandler(async (_req, res) => {
   const [banks, used] = await Promise.all([
     PhdBank.find().sort('label').lean(),
-    PhdScholar.aggregate([{ $unwind: '$payments' }, { $match: { 'payments.paidToAccount': { $ne: null } } }, { $group: { _id: '$payments.paidToAccount', count: { $sum: 1 } } }]),
+    // every payment paid into it: also the ones of Shodhganga and the periodic report
+    PhdScholar.aggregate([
+      { $project: { paid: { $concatArrays: [{ $ifNull: ['$payments', []] }, { $reduce: { input: { $ifNull: ['$reportRequests', []] }, initialValue: [], in: { $concatArrays: ['$$value', { $ifNull: ['$$this.payments', []] }] } } }] } } },
+      { $unwind: '$paid' }, { $match: { 'paid.paidToAccount': { $ne: null } } }, { $group: { _id: '$paid.paidToAccount', count: { $sum: 1 } } },
+    ]),
   ]);
   const counts = new Map(used.map(u => [String(u._id), u.count]));
   res.json(banks.map(b => ({ ...b, paymentCount: counts.get(String(b._id)) || 0 })));
@@ -71,7 +75,7 @@ exports.update = asyncHandler(async (req, res) => {
 // DELETE /api/phd/banks/:id — only a bank no payment was paid into (one with payments is switched off instead)
 exports.remove = asyncHandler(async (req, res) => {
   const bank = await load(req.params.id);
-  if (await PhdScholar.exists({ 'payments.paidToAccount': bank._id })) {
+  if (await PhdScholar.exists({ $or: [{ 'payments.paidToAccount': bank._id }, { 'reportRequests.payments.paidToAccount': bank._id }] })) {
     throw fail(400, 'Payments were paid into this bank, so it cannot be deleted. Switch it off instead.');
   }
   await PhdBank.deleteOne({ _id: bank._id });

@@ -161,7 +161,7 @@ function guideAllotmentView(s, registration) {
 }
 
 // The Synopsis Letter (course work completion and approval of synopsis). The scholar is the registration letter's, the
-// department is the subject; the topic of research is the Synopsis topic the TF Panel confirmed, before that the one PhD
+// department is the subject; the topic of research is the Synopsis and thesis topic the TF Panel confirmed, before that the one PhD
 // Inventory wrote (researchTopic); the supervisor is the guide allotment letter's (empty until it is there). The date is the session's "Synopsis"
 // date of the university's date sheet, not when it falls before the course work marksheet. The PhD Accountant can correct each of them ('' date: the
 // date sheet gives none, the accountant sets it). Still empty: phdCheckMissing.
@@ -182,7 +182,7 @@ function synopsisLetterView(s, registration, courseMarks, guide) {
   };
 }
 
-// The approved title is the Synopsis topic the TF Panel confirmed, and the guide is the guide allotment letter's then
+// The approved title is the Synopsis and thesis topic the TF Panel confirmed, and the guide is the guide allotment letter's then
 function rdcLetterView(s, registration, guide) {
   const edits = s.entranceResult.rdcEdits || {};
   const confirmed = phdConfirmed(s);
@@ -220,9 +220,9 @@ function scheduleUpdate(s) {
   return update;
 }
 
-// The title is the Thesis topic the TF Panel confirmed (the thesis certificate, the viva-voce letter and the notification
-// take it from here). Confirmed without a Thesis topic, it stays empty: a synopsis topic of the TF Panel is not the title of
-// the thesis. For a scholar without these it is the approved title or the topic of the synopsis letter.
+// The title is the Synopsis and thesis topic the TF Panel confirmed: one topic for both (the thesis certificate, the viva-voce
+// letter and the notification take it from here). For a scholar without it, it is the approved title or the topic of the
+// synopsis letter.
 function preThesisView(s, rdc, synopsis) {
   const edits = s.entranceResult.preThesisEdits || {};
   const confirmed = phdConfirmed(s);

@@ -13,6 +13,7 @@ const PhdBank = require('../models/PhdBank');
 const { audit } = require('../utils/helpers');
 const { markerHasCentre, notYourCentre } = require('../utils/teamGroups');
 const { cleanPhdWork, phdFees, phdWorkStage, phdWorkCameBack } = require('../utils/phdWork');
+const { phdItemRequestsView } = require('../utils/phdItemRequests');
 const { notifyRole } = require('../utils/helpers');
 const { phdItemLists } = require('../utils/phdItems');
 const { cleanApplicationForm, cleanEntranceForm, syncForms, phdFormsState, phdFormsProblem } = require('../utils/phdForms');
@@ -21,6 +22,7 @@ const { entranceResultView } = require('../utils/phdEntranceResult');
 const { centreWork, forCentre } = require('../utils/phdCentreView');
 const { phdTimelines } = require('../utils/phdTimeline');
 const { phdPastCoordinator, phdPaymentPlace } = require('../utils/phdPayments');
+const { phdReportView } = require('../utils/phdReports');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -175,15 +177,17 @@ function applyDocuments(scholar, d, files) {
   }
 }
 
-// purpose: 'admission' (the admission fee) or 'work' (the Research Work charge)
-async function addPaymentTo(scholar, p, file, user, purpose = 'admission') {
+// a payment as it was typed, with its screenshot → as it is saved
+// purpose: 'admission' (the admission fee), 'work' (the Research Work charge) or 'report' (utils/phdReports.js)
+async function cleanPayment(scholar, p, file, user, purpose) {
   const amount = rupees(p?.amount);
   if (!amount) throw fail(400, 'Payment: enter the amount');
   if (!['UPI', 'Bank Transfer'].includes(p.mode)) throw fail(400, 'Payment: choose the payment mode');
   const utrRef = str(p.utrRef, 60);
   if (!utrRef) throw fail(400, 'Payment: enter the UTR / reference number');
   if (!file) throw fail(400, 'Payment: upload the payment screenshot');
-  if ((scholar.payments || []).some(x => x.status !== 'rejected' && str(x.utrRef).toUpperCase() === utrRef.toUpperCase())) {
+  const entered = [...(scholar.payments || []), ...(scholar.reportRequests || []).flatMap(r => r.payments || [])];
+  if (entered.some(x => x.status !== 'rejected' && str(x.utrRef).toUpperCase() === utrRef.toUpperCase())) {
     throw fail(400, 'This UTR / reference number is already entered for this scholar');
   }
   // PhD money goes into the PhD banks only (their own list), so it is reconciled apart from the regular payments.
@@ -196,7 +200,7 @@ async function addPaymentTo(scholar, p, file, user, purpose = 'admission') {
   const account = mongoose.isValidObjectId(p.paidToAccount) ? await PhdBank.findOne({ _id: p.paidToAccount, isActive: true }).select('label').lean() : null;
   if (!account) throw fail(400, 'Payment: choose one of the PhD banks');
   const paidAt = p.paidAt ? new Date(p.paidAt) : new Date();
-  scholar.payments.push({
+  return {
     amount,
     mode: p.mode,
     utrRef,
@@ -212,8 +216,13 @@ async function addPaymentTo(scholar, p, file, user, purpose = 'admission') {
     recordedBy: user._id,
     purpose,
     status: 'pending',
-  });
-  return amount;
+  };
+}
+exports.cleanPayment = cleanPayment;
+async function addPaymentTo(scholar, p, file, user, purpose = 'admission') {
+  const payment = await cleanPayment(scholar, p, file, user, purpose);
+  scholar.payments.push(payment);
+  return payment.amount;
 }
 
 // everything the form carries; `strict` when it is being submitted
@@ -266,7 +275,8 @@ function markSubmitted(scholar, user) {
 function view(scholar) {
   const obj = typeof scholar.toObject === 'function' ? scholar.toObject() : scholar;
   const payments = (obj.payments || []).map(p => ({ ...p, place: phdPaymentPlace(p, obj) }));   // whose turn each payment is
-  return { ...obj, payments, fees: phdFees(obj), workStage: phdWorkStage(obj.phdWork), ...phdTimelines(obj), ...phdItemLists(obj), forms: phdFormsState(obj), entranceResult: entranceResultView(obj) };
+  const lists = phdItemLists(obj), entranceResult = entranceResultView(obj);
+  return { ...obj, payments, reportRequests: (obj.reportRequests || []).map(phdReportView).reverse(), fees: phdFees(obj), workStage: phdWorkStage(obj.phdWork), ...phdTimelines(obj), ...lists, forms: phdFormsState(obj), entranceResult, coordinatorRequests: phdItemRequestsView(obj, lists.deliverables, entranceResult) };
 }
 // the PhD Coordinators are told when a centre sends them something
 const tellCoordinators = message => notifyRole('PhdCoordinator', { message, type: 'general' });
@@ -280,6 +290,7 @@ const fullScholar = id => PhdScholar.findById(id)
   .populate('coordinatorCheck.by', 'name role')
   .populate('accountantCheck.by', 'name role')
   .populate('phdWork.tf.sentBy', 'name role')
+  .populate('reportRequests.payments.recordedBy reportRequests.payments.verifiedBy', 'name role')
   .populate('demands.doneBy deliverables.doneBy', 'name role')
   .populate('entranceResult.savedBy', 'name role')
   .populate('statusHistory.changedBy', 'name role');

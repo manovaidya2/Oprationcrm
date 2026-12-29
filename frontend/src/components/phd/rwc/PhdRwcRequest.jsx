@@ -6,7 +6,7 @@ import { refreshNavCounts } from '@/lib/navCounts';
 import { PHD_RWC_STATUS, phdDateTime, phdRwcStep, phdRwcTab } from '@/lib/phd';
 import { PhdCard } from '@/components/phd/team/PhdScholarParts';
 import { PhdNoteDialog } from '@/components/phd/tf/PhdNoteDialog';
-import { PhdDeskNote, PhdRequestFilled, PhdRequestHeader, PhdRequestLoader, PhdRequestStudent, PhdRequestWork } from '@/components/phd/tf/PhdRequestParts';
+import { PhdDeskNote, PhdRequestFilled, PhdRequestHeader, PhdRequestLoader } from '@/components/phd/tf/PhdRequestParts';
 import { PhdWorkHistory, PhdWorkTrail } from '@/components/phd/tf/PhdWorkHistory';
 import { PhdWhenField } from '@/components/phd/PhdWhenField';
 import { PhdCountdown } from './PhdCountdown';
@@ -99,8 +99,9 @@ function Work({ scholar, w, onDone }) {
   );
 }
 
-// One request of a student as the Research Work Coordinator sees it: the countdown on top, its works with the next step of each, their
-// history, then what the TF Panel sent (note, topics, guide, meeting), the Research Work and the scholar's details. No money is on it.
+// One request of a student as the Research Work Coordinator sees it: the countdown on top, the topics and the note of the TF Panel, its
+// works with the next step of each, and their history. Of the student only the name and the subject are on it: the work needs the
+// topics, not the student's details.
 export function PhdRwcRequest({ id, onBack, onMoved }) {
   return (
     <PhdRequestLoader id={id} get={phdRwcApi.get} onBack={onBack} backLabel="Research Work">
@@ -110,19 +111,17 @@ export function PhdRwcRequest({ id, onBack, onMoved }) {
         const notes = [...new Set(works.map(w => w.note))].map(note => ({ note, of: works.filter(w => w.note === note) }));   // one, or more when a work was sent later
         return (
           <>
-            <PhdRequestHeader scholar={scholar}><Bar scholar={scholar} onDone={onDone} /></PhdRequestHeader>
+            <PhdRequestHeader plain scholar={scholar}><Bar scholar={scholar} onDone={onDone} /></PhdRequestHeader>
+            <PhdCard title="Topics" about={`From the TF Panel. Sent to you${works[0].sentBy ? ` by ${works[0].sentBy}` : ''} on ${phdDateTime(sentAt)}`}>
+              <div className="space-y-4">
+                <PhdRequestFilled scholar={scholar} />
+                {notes.map(({ note, of }) => <PhdDeskNote key={note} title={notes.length > 1 ? `Note with ${of.map(w => w.name).join(', ')}` : 'Note of the TF Panel'} note={note} />)}
+              </div>
+            </PhdCard>
             <PhdCard flush title="Works" about="Send each one to the TF Panel as soon as it is done">
               <ul className="divide-y divide-slate-200">{works.map(w => <Work key={w.item} scholar={scholar} w={w} onDone={onDone} />)}</ul>
             </PhdCard>
             <PhdWorkHistory works={works.map(w => ({ item: w.item, name: w.name, rwc: w }))} />
-            <PhdCard title="From the TF Panel" about={`Sent to you${works[0].sentBy ? ` by ${works[0].sentBy}` : ''} on ${phdDateTime(sentAt)}`}>
-              <div className="space-y-4">
-                {notes.map(({ note, of }) => <PhdDeskNote key={note} title={notes.length > 1 ? `Note with ${of.map(w => w.name).join(', ')}` : 'Note'} note={note} />)}
-                <PhdRequestFilled scholar={scholar} />
-              </div>
-            </PhdCard>
-            <PhdRequestWork scholar={scholar} about="ORCID iD and the document of this scholar" />
-            <PhdRequestStudent scholar={scholar} />
           </>
         );
       }}

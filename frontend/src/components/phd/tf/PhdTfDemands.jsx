@@ -23,8 +23,8 @@ const dayOver = (d, now) => !!d && phdDayInput(d) < phdDayInput(now);   // the p
 // what stands under the name of a demand
 function About({ w, scholar, now }) {
   const step = phdTfStep(w);
-  if (w.state === 'empty') return <p className="text-sm text-slate-600">{!w.auto ? 'Empty' : w.item === 'topics' ? 'Filled by itself when all four topics are confirmed' : 'Filled by itself when the guide name is confirmed'}</p>;
-  if (w.state === 'filled') return <p className="text-sm text-emerald-800">{(w.auto && { orcid_id: scholar.work.orcidId, guide: scholar.guideName, topics: phdTfReady(scholar).topics && 'All four topics are confirmed' }[w.item]) || `${w.filledAt && (w.file || w.link) ? 'Uploaded' : 'Marked'} on ${phdDate(w.filledAt || w.doneAt)}${by(w.doneBy)}`}</p>;
+  if (w.state === 'empty') return <p className="text-sm text-slate-600">{w.askedAt ? `Requested for this student, sent to you on ${phdDate(w.askedAt)}` : !w.auto ? 'Empty' : w.item === 'topics' ? 'Filled by itself when all three topics are confirmed' : 'Filled by itself when the guide name is confirmed'}</p>;
+  if (w.state === 'filled') return <p className="text-sm text-emerald-800">{(w.auto && { orcid_id: scholar.work.orcidId, guide: scholar.guideName, topics: phdTfReady(scholar).topics && 'All three topics are confirmed' }[w.item]) || `${w.filledAt && (w.file || w.link) ? 'Uploaded' : 'Marked'} on ${phdDate(w.filledAt || w.doneAt)}${by(w.doneBy)}`}</p>;
   const late = w.state === 'publisher' && dayOver(w.publisher.dueAt, now);
   return (
     <div className="space-y-1">
@@ -88,7 +88,7 @@ function Group({ title, about, aside, children }) {
   );
 }
 
-// The student's demands at the TF Panel: the same list as in PhD Inventory. What is ticked is filled. Four of them go to the Research
+// The student's demands at the TF Panel: the list of PhD Inventory (Shodhganga and the periodic report only when they are requested). What is ticked is filled. Four of them go to the Research
 // Work Coordinator together, as one request; the rest is the TF Panel's own work (some of it is made by Publisher 1), and any
 // empty one can be uploaded or marked here. The filled ones go to Publisher 2 for the hard copies. unsaved: topics or meeting are typed and not saved. onChange(request): the fresh request
 export function PhdTfDemands({ scholar, unsaved, onChange }) {
@@ -100,7 +100,7 @@ export function PhdTfDemands({ scholar, unsaved, onChange }) {
   const ready = phdTfReady(scholar);
   const filled = list.filter(w => w.done).length;
   const any = what => list.some(PHD_TF_SEND[what].can);
-  const left = !any('rwc') ? '' : !ready.topics ? 'Fill all four topics and the guide name, and confirm them, before you send to the Research Work Coordinator.'
+  const left = !any('rwc') ? '' : !ready.topics ? 'Fill all three topics and the guide name, and confirm them, before you send to the Research Work Coordinator.'
     : !ready.meeting ? 'Mark the meeting before you send to the Research Work Coordinator.'
       : unsaved ? 'Save the topics, guide and meeting before you send to the Research Work Coordinator.' : '';
   const live = !scholar.cancelled;
@@ -111,7 +111,7 @@ export function PhdTfDemands({ scholar, unsaved, onChange }) {
   const rows = works => <ul className="divide-y divide-slate-100 border-t border-slate-100">{works.map(w => <Row key={w.item} w={w} scholar={scholar} now={now} onFill={x => setFilling(x.item)} onUndo={(x, what) => setUndoing({ w: x, what })} />)}</ul>;
   const open = list.find(w => w.item === filling);
   return (
-    <PhdCard flush title="Demands" about="The same list as in PhD Inventory. What you upload shows there by itself."
+    <PhdCard flush title="Demands" about="What you upload shows in PhD Inventory by itself. Shodhganga and the periodic report are here only when they are requested for this student."
       aside={(
         <div className="w-40">
           <div className="text-right text-sm text-slate-700"><span className={`font-semibold tabular-nums ${filled === list.length ? 'text-emerald-700' : 'text-slate-900'}`}>{filled} of {list.length}</span> filled</div>

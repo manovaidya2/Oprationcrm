@@ -513,6 +513,23 @@ export const phdUniversityApi = {
   enroll: (id, enrollmentNumber) => request(`/phd/university/${id}/enrollment`, { method: 'POST', body: JSON.stringify({ enrollmentNumber }) }),   // gives the number, or corrects it
 };
 
+// the deliverables of a student: asked for by the PhD Coordinator, verified by the PhD Accountant
+export const phdAskApi = {
+  list:    () => request('/phd/item-requests'),   // the students something is asked for
+  seen:    () => request('/phd/item-requests/seen', { method: 'POST' }),
+  request: (id, items) => request(`/phd/scholars/${id}/item-requests`, { method: 'POST', body: JSON.stringify({ items }) }),
+  verify:  (id, item) => request(`/phd/scholars/${id}/item-requests/verify`, { method: 'POST', body: JSON.stringify({ item }) }),   // a line added for the student; not the letters and the marksheet
+};
+
+// Shodhganga and the periodic report: asked for by the PhD Coordinator, approved by the PhD Accountant
+export const phdReportApi = {
+  list:     () => request('/phd/report-requests'),   // the PhD Accountant's page
+  create:     (id, data, screenshot)        => request(`/phd/scholars/${id}/report-requests`, { method: 'POST', body: phdForm(data, { paymentScreenshot: screenshot }) }),   // { items: [{ item, charge }], payment }
+  addPayment: (id, reqId, data, screenshot) => request(`/phd/scholars/${id}/report-requests/${reqId}/payments`, { method: 'POST', body: phdForm(data, { paymentScreenshot: screenshot }) }),
+  remove:     (id, reqId)                   => request(`/phd/scholars/${id}/report-requests/${reqId}`, { method: 'DELETE' }),
+  check:      (id, reqId, body)             => request(`/phd/scholars/${id}/report-requests/${reqId}/check`, { method: 'POST', body: JSON.stringify(body) }),   // { payId, decision: 'approved' | 'rejected', reason }
+};
+
 // the TF Panel: the Research Work requests sent to it (no money in them)
 export const phdTfApi = {
   list:   () => request('/phd/tf/requests'),
