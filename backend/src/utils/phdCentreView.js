@@ -28,7 +28,7 @@ function forCentre(obj, user) {
     ...rest,
     ...centreWork(obj.phdWork, obj.workStage),
     cancelReason: centreText(obj.cancelReason),
-    ...(obj.demands ? { demands: obj.demands.map(({ doneBy: _by, ...item }) => item) } : {}),
+    ...(obj.demands ? { demands: obj.demands.map(({ doneBy: _by, file: _file, link: _link, hardCopy: _copy, locked: _locked, value: _value, ...item }) => item) } : {}),
     payments: (obj.payments || []).map(({ verifiedBy: _by, place: _place, withCoordinator: _with, sentAt: _sent, sentBy: _sentBy, ...p }) => p),
     // its page shows no history; what the PhD team did does not even reach it (it sees the reason, the payment, the timeline in their place on the page)
     statusHistory: (obj.statusHistory || []).filter(h => CENTRE_SIDE.includes(h.role)),

@@ -4,6 +4,7 @@ const asyncHandler = require('express-async-handler');
 const PhdScholar = require('../models/PhdScholar');
 const { PHD_TIMELINE_STATUSES, PHD_MAKE_TIMELINE } = require('../utils/phdTimeline');
 const { PHD_WORK_FORWARDED, PHD_WORK_TO_CHECK, PHD_WORK_WITH_TF } = require('../utils/phdWork');
+const { PHD_RWC_TODO, PHD_TF_CONFIRM } = require('../utils/phdTfRequest');
 const { phdPaymentPlace, PHD_PLACE_FIELDS } = require('../utils/phdPayments');
 const { entranceResultView } = require('../utils/phdEntranceResult');
 const { PHD_CHECKED } = require('../utils/phdChecks');
@@ -55,6 +56,9 @@ exports.counts = asyncHandler(async (req, res) => {
     jobs['/phd-verification'] = documentsToVerify();
   } else if (role === 'PhdTf') {
     jobs['/phd-tf-work'] = count({ status: LIVE, ...PHD_WORK_WITH_TF, 'phdWork.tf.openedAt': null });   // Research Work requests not opened yet
+    jobs['/phd-tf-confirm'] = count(PHD_TF_CONFIRM);   // students with something the Research Work Coordinator sent for approval
+  } else if (role === 'PhdResearchCoordinator') {
+    jobs['/phd-rwc-work'] = count(PHD_RWC_TODO);   // students' requests with something to be done
   } else if (role === 'Center' && req.user.centerId) {
     // sent back to the centre to correct: the admission, or its Research Work request
     jobs['/center/phd'] = count({ center: req.user.centerId, $or: [

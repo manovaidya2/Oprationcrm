@@ -27,3 +27,5 @@ module.exports = multer({
   fileFilter,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max per file
 });
+// for a whole thesis (the TF Panel's final PDFs)
+module.exports.large = multer({ storage, fileFilter, limits: { fileSize: 50 * 1024 * 1024 } });

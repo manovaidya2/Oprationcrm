@@ -12,7 +12,7 @@ const ROLE_HOME = {
   PhdAccountant: '/phd-accounts',
   PhdInventory: '/phd-inventory',
   PhdDispatch: '/phd-desk/dispatch',
-  PhdResearchCoordinator: '/phd-desk/research-work',
+  PhdResearchCoordinator: '/phd-rwc-work',
   PhdTf: '/phd-tf-work',
 };
 

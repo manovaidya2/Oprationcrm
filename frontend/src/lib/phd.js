@@ -126,9 +126,10 @@ export const PHD_LISTS = {
 // ── the topics and the guide's name, filled by the TF Panel with the Research Work ──
 export const PHD_TOPICS = [['thesis', 'Thesis topic'], ['synopsis', 'Synopsis topic'], ['rp1', 'RP 1 topic'], ['rp2', 'RP 2 topic']];
 export const phdTopicsFilled = student => PHD_TOPICS.filter(([key]) => student.topics?.[key]).length;
-// what stands under the demands "Guide" and "Topics": { lines: [[label, text]], left: said in place of "Not received yet" }
+// what stands under the demands "Guide", "Topics" and "Research ORCID ID": { lines: [[label, text]], left: said in place of "Not received yet" }
 export function phdDemandFill(student, item) {
   if (item._id === 'guide' && student.guideName) return { lines: [['', student.guideName]] };
+  if (item.value) return { lines: [['', item.value]] };
   const n = item._id === 'topics' ? phdTopicsFilled(student) : 0;
   if (!n) return null;
   return { lines: PHD_TOPICS.filter(([key]) => student.topics[key]).map(([key, label]) => [label, student.topics[key]]), left: n < PHD_TOPICS.length ? `${n} of ${PHD_TOPICS.length} topics filled` : '' };
@@ -187,6 +188,88 @@ export const PHD_TF_STATUS = {
   working:   { label: 'Working',   color: 'bg-amber-100 text-amber-800' },
   completed: { label: 'Completed', color: 'bg-emerald-100 text-emerald-800' },
 };
+// … and where a student's request is with the Research Work Coordinator: the tabs there. overdue is not a status of the server: its days are over (phdRwcTab)
+export const PHD_RWC_DAYS = 3;   // for all of its works together, from OK on the popup (backend utils/phdTfRequest.js PHD_DAYS)
+export const PHD_RWC_STATUS = {
+  new:       { label: 'New',           color: 'bg-violet-700 text-white' },
+  working:   { label: 'Working',       color: 'bg-amber-100 text-amber-800' },
+  overdue:   { label: 'Overdue',       color: 'bg-red-100 text-red-800' },
+  confirm:   { label: 'With TF Panel', color: 'bg-violet-100 text-violet-800' },
+  completed: { label: 'Completed',     color: 'bg-emerald-100 text-emerald-800' },
+};
+export function phdRwcTab({ cancelled, work: { status, dueAt } }) {   // dueAt: only while something is to be done
+  return dueAt && !cancelled && phdTimeLeft(dueAt).late ? 'overdue' : status;
+}
+// the time to a date and time: { late, days, hours, minutes, seconds, text }
+export function phdTimeLeft(until, now = Date.now()) {
+  const ms = new Date(until).getTime() - now;
+  const late = ms <= 0;
+  const all = Math.floor(Math.abs(ms) / 1000);
+  const [days, hours, minutes, seconds] = [Math.floor(all / 86400), Math.floor(all / 3600) % 24, Math.floor(all / 60) % 60, all % 60];
+  const span = days ? `${days} day${days === 1 ? '' : 's'} ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`;
+  return { late, days, hours, minutes, seconds, text: late ? `Late by ${span}` : `${span} left` };
+}
+// what is happening with one work at the Research Work Coordinator, and since when. rwc.review: what was marked there last
+export function phdRwcStep(rwc) {
+  const last = rwc.steps.filter(s => s.type === rwc.review).at(-1);
+  if (rwc.status === 'completed') return { label: 'Approved', at: rwc.confirmedAt, color: PHD_RWC_STATUS.completed.color };
+  if (rwc.status === 'confirm') return { label: 'Sent for final approval', at: rwc.doneAt, color: 'bg-emerald-700 text-white' };
+  if (rwc.review === 'whatsapp') return { label: 'Sent on WhatsApp', at: last.at, color: 'bg-emerald-100 text-emerald-800' };
+  if (rwc.review === 'changes') return { label: 'Making changes', at: last.at, color: 'bg-amber-100 text-amber-800' };
+  if (rwc.back) return { label: 'Sent back to be changed', at: rwc.back.at, color: 'bg-orange-100 text-orange-800' };
+  if (rwc.status === 'working') return { label: 'Started work', at: rwc.startedAt, color: PHD_RWC_STATUS.working.color };
+  return { label: 'Sent, not started yet', at: rwc.sentAt, color: 'bg-slate-200 text-slate-700' };
+}
+// the steps between the two desks: the label, who does it, and a short label for the small tags
+const TF_DESK = 'TF Panel', RWC_DESK = 'Research Work Coordinator';
+const RWC_STEPS = {
+  sent:     ['Request sent', TF_DESK],
+  seen:     [`OK pressed, ${PHD_RWC_DAYS} days started`, RWC_DESK],
+  started:  ['Work started', RWC_DESK, 'Started'],
+  whatsapp: ['Sent on WhatsApp', RWC_DESK, 'WhatsApp'],
+  changes:  ['Making changes', RWC_DESK, 'Changes'],
+  approval: ['Sent for final approval', RWC_DESK, 'For approval'],
+  back:     ['Sent back to be changed', TF_DESK, 'Sent back'],
+  approved: ['Verified and confirmed', TF_DESK, 'Approved'],
+};
+const TIMES = ['1st', '2nd', '3rd'];
+// all the steps of a work so far, in their order: [{ key, type, label, short, desk, at, markedAt, by, note }]. A step that happened more
+// than once says which time it was
+export function phdRwcSteps(rwc) {
+  const seen = {};
+  return rwc.steps.map((s, i) => {
+    const no = seen[s.type] = (seen[s.type] || 0) + 1;
+    const [label, desk, short] = RWC_STEPS[s.type];
+    const again = s.type !== 'seen' && rwc.steps.filter(x => x.type === s.type).length > 1;
+    const time = TIMES[no - 1] || `${no}th`;
+    return { ...s, key: `${s.type}${i}`, desk, label: again ? `${label} (${time} time)` : label, short: again ? `${short} ${time}` : short };
+  });
+}
+// the steps of several works together, the newest first; what was done with several at once is one line. works: [{ name, rwc }]
+export function phdWorkEvents(works) {
+  const lines = new Map();
+  for (const w of works) phdRwcSteps(w.rwc).forEach((s, no) => {
+    const key = [s.label, s.at, s.markedAt, s.by, s.note].join('|');
+    const line = lines.get(key);
+    if (line) line.works.push(w.name);
+    else lines.set(key, { ...s, key, no, works: [w.name] });
+  });
+  const minute = e => Math.floor(new Date(e.at) / 60000);   // a typed time has no seconds
+  return [...lines.values()].sort((a, b) => minute(b) - minute(a) || b.no - a.no);
+}
+// ── the demands as the TF Panel works on them (work.list from the server) ──
+// A step of one demand that is not finished yet: { label, at, color }; null for an empty and for a filled one
+export function phdTfStep(w) {
+  if (w.state === 'rwc') return phdRwcStep(w.rwc);
+  if (w.state === 'publisher') return { label: 'With Publisher 1', at: w.publisher.sentAt, color: 'bg-sky-100 text-sky-800' };
+  if (w.state === 'approved') return { label: 'Approved, upload the final PDF', at: w.rwc.confirmedAt, color: 'bg-emerald-100 text-emerald-800' };
+  if (w.printer && !w.printer.receivedAt) return { label: 'Hard copy with Publisher 2', at: w.printer.sentAt, color: 'bg-sky-100 text-sky-800' };
+  return null;
+}
+// what has to be there before anything goes to the Research Work Coordinator
+export const phdTfReady = s => ({ topics: !!s.topicsSaved?.confirmedAt && !!s.guideName && PHD_TOPICS.every(([key]) => s.topics?.[key]), meeting: !!s.work.meeting });
+// the last time something was done on a request there
+export const phdTfLast = list => Math.max(0, ...list.flatMap(w => [w.filledAt, w.publisher?.sentAt, w.publisher?.receivedAt, w.printer?.sentAt, w.printer?.receivedAt, ...(w.rwc ? w.rwc.steps.map(s => s.markedAt || s.at) : [])]).filter(Boolean).map(d => new Date(d).getTime()));
 export const phdWorkPastCoordinator = scholar => ['forwarded', 'tf'].includes(scholar.workStage);
 
 // ── the PhD Accountant's pages ──
@@ -232,8 +315,8 @@ export const PHD_ROLES = [
   { value: 'PhdAccountant',  label: 'PhD Accountant',  about: 'Checks every PhD payment and the details, then approves for the university, holds, sends back or cancels' },
   { value: 'PhdInventory',           label: 'PhD Inventory',             about: 'Keeps the PhD Inventory: ticks the demands and deliverables of every student and sends the letters to the PhD Accountant for verification' },
   { value: 'PhdDispatch',            label: 'PhD Dispatch',              about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
-  { value: 'PhdResearchCoordinator', label: 'Research Work Coordinator', about: 'Has its own panel. Its work is not decided yet, so the panel is empty' },
-  { value: 'PhdTf',                  label: 'TF Panel',                  about: 'Gets the Research Work requests after the PhD Accountant verifies their payment, with the scholar\'s details and without the money' },
+  { value: 'PhdResearchCoordinator', label: 'Research Work Coordinator', about: 'Gets a student\'s request from the TF Panel with the topics, guide, meeting and note, makes the synopsis, thesis, plagiarism report and AI report in 3 days, and sends each to the TF Panel for approval' },
+  { value: 'PhdTf',                  label: 'TF Panel',                  about: 'Gets the Research Work requests after their payment is verified (without the money), fills the topics and guide, marks the meeting, asks the Research Work Coordinator for the synopsis, thesis, plagiarism report and AI report and approves them, does the other demands (also with the publishers), and uploads the final PDFs' },
 ];
 export const isPhdRole = role => PHD_ROLES.some(r => r.value === role);
 export const phdRoleLabel = role => PHD_ROLES.find(r => r.value === role)?.label || role;
@@ -247,17 +330,24 @@ export function phdPdfProblem(file) {
   return '';
 }
 export const PHD_FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp';
-export const PHD_MAX_FILE_BYTES = 10 * 1024 * 1024;
-export function phdFileProblem(file) {
+export function phdFileProblem(file, mb = 10) {
   if (!file) return '';
   if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name || '')) return 'Upload a PDF or a photo (JPG, PNG)';
-  if (file.size > PHD_MAX_FILE_BYTES) return 'The file must be 10 MB or less';
+  if (file.size > mb * 1024 * 1024) return `The file must be ${mb} MB or less`;
   return '';
 }
 
 // a money box takes digits only (a plain box: no up/down arrows, the mouse wheel does not change it)
 export const digitsOnly = v => String(v ?? '').replace(/\D/g, '').slice(0, 9);
 export const rupee = n => `₹${(Number(n) || 0).toLocaleString('en-IN')}`;
+export const phdDateTime = d => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+export const phdShortTime = d => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+export const phdTimeOnly = d => new Date(d).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+// a date and time as a datetime-local box takes it, in the time of this computer (without one: now)
+export function phdTimeInput(d) {
+  const t = d ? new Date(d) : new Date();
+  return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 export const phdDate = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 
 // ── a payment the centre enters ──

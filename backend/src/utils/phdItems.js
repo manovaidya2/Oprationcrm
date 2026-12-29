@@ -3,6 +3,7 @@
 // timeline's dates); the demands have no phases.
 // The key is what is saved with a tick, so a name can be corrected here later; never reuse or change a key.
 const { phdSchedule } = require('./phdSessions');
+const { phdWorkPastCoordinator } = require('./phdWork');
 const PHD_FIXED_ITEMS = {
   demands: [
     { key: 'guide',                        name: 'Guide' },
@@ -37,6 +38,22 @@ const PHD_FIXED_ITEMS = {
 // what is saved for a fixed item: by its key, or a line with the same name typed before the list was fixed
 const savedOf = (saved, fixed) => saved.find(i => i.key === fixed.key) || saved.find(i => !i.key && i.name.toLowerCase() === fixed.name.toLowerCase());
 
+// What the TF Panel did for a demand (phdWork.tf.works, utils/phdTfRequest.js): the final PDF, the link, the hard copy. locked: why
+// PhD Inventory cannot change the tick itself.
+function fromTf(scholar, id) {
+  const w = (scholar.phdWork?.tf?.works || []).find(x => x.item === String(id));
+  if (!w) return {};
+  const locked = w.filledAt ? 'The TF Panel filled this. Only the TF Panel can change it.'
+    : w.rwc?.sentAt || w.publisher?.sentAt ? 'The TF Panel is getting this made. It is ticked by itself when the TF Panel uploads it.' : '';
+  return {
+    ...(w.file?.fileUrl ? { file: w.file } : {}), ...(w.link ? { link: w.link } : {}),
+    ...(w.printer?.sentAt ? { hardCopy: { sentAt: w.printer.sentAt, receivedAt: w.printer.receivedAt || null } } : {}),
+    ...(locked ? { locked } : {}),
+  };
+}
+// the ORCID iD is with the Research Work request: its demand is filled by it, nobody ticks it
+const orcidOf = scholar => (phdWorkPastCoordinator(scholar.phdWork) ? scholar.phdWork.orcidId : '');
+
 // A list as the pages get it: the fixed items first (their _id is their key), then the ones added for this student only
 function phdItemList(scholar, list) {
   const saved = scholar[list] || [];
@@ -47,13 +64,18 @@ function phdItemList(scholar, list) {
     guide_allotment_letter: dates.guideAllotment, synopsis_letter: dates.synopsis, rdc_letter: dates.rdcLetter,
     pre_thesis_letter: dates.preThesis, thesis_letter: dates.thesis, viva_voce_letter: dates.viva, notification: dates.notification,
   };
+  const demands = list === 'demands', orcid = demands ? orcidOf(scholar) : '';
   const used = new Set();
   const fixed = PHD_FIXED_ITEMS[list].map(f => {
     const s = savedOf(saved, f);
     if (s) used.add(s);
-    return { _id: f.key, ...(scheduled?.[f.key] ? { scheduledDate: scheduled[f.key] } : {}), name: f.name, phase: f.phase, fixed: true, done: !!s?.done, ...(s?.done ? { doneAt: s.doneAt, doneBy: s.doneBy } : {}) };
+    if (orcid && f.key === 'orcid_id') {
+      return { _id: f.key, name: f.name, fixed: true, value: orcid, locked: 'It is filled with the ORCID iD of the Research Work.', done: true, doneAt: s?.done ? s.doneAt : scholar.phdWork.forwardedAt, ...(s?.done ? { doneBy: s.doneBy } : {}) };
+    }
+    return { _id: f.key, ...(scheduled?.[f.key] ? { scheduledDate: scheduled[f.key] } : {}), name: f.name, phase: f.phase, fixed: true, done: !!s?.done, ...(s?.done ? { doneAt: s.doneAt, doneBy: s.doneBy } : {}), ...(demands ? fromTf(scholar, f.key) : {}) };
   });
-  return [...fixed, ...saved.filter(i => !used.has(i) && !i.key)];
+  const added = saved.filter(i => !used.has(i) && !i.key);
+  return [...fixed, ...(demands ? added.map(i => ({ ...i, ...fromTf(scholar, i._id) })) : added)];
 }
 const phdItemLists = scholar => ({ demands: phdItemList(scholar, 'demands'), deliverables: phdItemList(scholar, 'deliverables') });
 

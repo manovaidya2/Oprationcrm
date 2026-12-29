@@ -140,6 +140,7 @@ function applyPhdWorkOfForm(scholar, d, files, user, strict) {
     throw fail(400, 'A payment is entered for the Research Work, so it cannot be taken off');
   }
   const keep = clean.selected && before.selected;   // it was already asked for: the first date stays
+  if (keep && before.tf?.sentAt && !clean.orcidId) clean.orcidId = before.orcidId || '';   // with the TF Panel: its iD can be corrected, not emptied
   // a new file takes the place of the saved one; d.phdWork.removeDocument takes the saved one off
   const old = keep && before.document?.fileUrl && d.phdWork?.removeDocument !== true
     ? { fileUrl: before.document.fileUrl, fileName: before.document.fileName, sizeKb: before.document.sizeKb, uploadedAt: before.document.uploadedAt } : undefined;
@@ -156,7 +157,7 @@ function applyPhdWorkOfForm(scholar, d, files, user, strict) {
     forwardedAt: clean.selected && keep ? before.forwardedAt : undefined,
     forwardedBy: clean.selected && keep ? before.forwardedBy : undefined,
     // (without its ORCID iD the request is with the coordinator again, not with the TF Panel)
-    tf: keep && clean.orcidId && before.tf?.sentAt ? Object.fromEntries(['sent', 'opened', 'started', 'completed'].flatMap(k => [[`${k}At`, before.tf[`${k}At`]], [`${k}By`, before.tf[`${k}By`]]])) : undefined,
+    tf: keep && clean.orcidId && before.tf?.sentAt ? scholar.toObject().phdWork.tf : undefined,   // all that was done on it since stays
   };
   if (!clean.selected) scholar.set('workTimeline', undefined);   // no Research Work any more: its timeline goes too
 }

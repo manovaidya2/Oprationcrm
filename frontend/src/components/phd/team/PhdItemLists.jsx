@@ -1,5 +1,6 @@
 import { Check, Loader2, Trash2 } from 'lucide-react';
 import { PHD_LISTS, phdDate, phdDemandFill, phdItemsCount } from '@/lib/phd';
+import { PhdDemandFiles } from '../PhdDemandFiles';
 import { PhdCard } from './PhdScholarParts';
 
 // how much of a list is ticked: "3 of 8 received" with a bar
@@ -20,7 +21,8 @@ export function PhdItemsProgress({ list, items, className = '' }) {
 // A list with its ticks. Items that belong to a phase stand under their heading ("In Phase 1"), the ones added for this
 // student only come after them. canEdit: PhD Inventory ticks, and removes what was added; else only shown.
 // busy: the _id being saved; extra(item): what stands beside an item, such as the button of its letter; fill(item): what is
-// written under its name (the guide and the topics from the TF Panel)
+// written under its name (the guide and the topics from the TF Panel). item.locked: the TF Panel's work, not ticked here; what
+// it uploaded (item.file, item.link) stands beside the line
 export function PhdItemRows({ items = [], ...rest }) {
   const phases = [...new Set(items.map(i => i.phase).filter(Boolean))].sort((a, b) => a - b);
   if (!phases.length) return <Rows items={items} {...rest} />;
@@ -58,18 +60,20 @@ function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra
             ))}
             {item.scheduledDate && <span className="block text-xs text-slate-600">Scheduled for {phdDate(item.scheduledDate)}</span>}
             <span className={`block text-xs ${item.done ? 'text-emerald-700' : 'text-slate-500'}`}>
-              {item.done ? `${words.done} on ${phdDate(item.doneAt)}${item.doneBy?.name ? ` · ${item.doneBy.name}` : ''}` : filled?.left || words.notDone}
+              {item.done ? `${words.done} on ${phdDate(item.doneAt)}${item.doneBy?.name ? ` · ${item.doneBy.name}` : ''}` : item.locked ? 'The TF Panel is getting it made' : filled?.left || words.notDone}
             </span>
+            {item.hardCopy && <span className="block text-xs text-slate-600">{item.hardCopy.receivedAt ? `Hard copy received on ${phdDate(item.hardCopy.receivedAt)}` : `Hard copy sent for on ${phdDate(item.hardCopy.sentAt)}, not received yet`}</span>}
           </span>
         );
         return (
-          <li key={item._id} className="flex items-center">
-            {canEdit ? (
+          <li key={item._id} className="flex flex-wrap items-center">
+            {canEdit && !item.locked ? (
               <button type="button" role="checkbox" aria-checked={!!item.done} aria-label={`${item.name}: ${words.done.toLowerCase()}`} disabled={!!busy} onClick={() => onTick(item)}
                 className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">{box}{text}</button>
             ) : <div className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3">{box}{text}</div>}
+            <PhdDemandFiles item={item} className="w-full pb-3 pl-14 pr-4 sm:w-auto sm:py-2 sm:pl-0" />
             {extra?.(item)}
-            {canEdit && !item.done && !item.fixed && (
+            {canEdit && !item.done && !item.fixed && !item.locked && (
               <button type="button" onClick={() => onRemove(item)} disabled={!!busy} aria-label={`Remove ${item.name}`} title="Remove"
                 className="mr-3 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"><Trash2 className="h-4 w-4" /></button>
             )}

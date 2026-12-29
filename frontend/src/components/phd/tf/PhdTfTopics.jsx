@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BadgeCheck, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,8 @@ const line = v => v.trim().replace(/\s+/g, ' ');   // as the server saves it
 
 // The TF Panel fills the four topics and the guide's name here. Any of them can stay empty and be filled later. It reads them
 // once more and confirms them: from then on the letters print them. The PhD Coordinator and PhD Inventory see them too.
-export function PhdTfTopics({ scholar, onSaved }) {
+// onDirty(bool): something is typed here that is not saved
+export function PhdTfTopics({ scholar, onSaved, onDirty }) {
   const [base, setBase] = useState(scholar);          // the saved version these boxes started from
   const [values, setValues] = useState(() => valuesOf(scholar));
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,7 @@ export function PhdTfTopics({ scholar, onSaved }) {
   const dirty = Object.keys(was).some(k => line(values[k]) !== was[k]);
   // another login saved: the boxes follow, unless something is being typed here
   if (!dirty && (scholar.topicsSaved?.at || null) !== (base.topicsSaved?.at || null)) { setBase(scholar); setValues(valuesOf(scholar)); }
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
 
   async function save() {
     setBusy(true);
@@ -51,9 +53,8 @@ export function PhdTfTopics({ scholar, onSaved }) {
   const ready = dirty || (!confirmed && Object.values(was).some(Boolean));   // something new, or saved before and not confirmed
   const by = saved?.byName ? ` by ${saved.byName}` : '';
   return (
-    <form onSubmit={e => { e.preventDefault(); if (ready) setAsking(true); }} className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
-      <h3 className="text-sm font-semibold text-slate-900">Topics and guide</h3>
-      <p className="mt-0.5 text-xs text-slate-600">{confirmed ? `Confirmed on ${phdDate(saved.confirmedAt)}${by}. The letters take them from here.`
+    <form onSubmit={e => { e.preventDefault(); if (ready) setAsking(true); }}>
+      <p className="text-xs text-slate-600">{confirmed ? `Confirmed on ${phdDate(saved.confirmedAt)}${by}. The letters take them from here.`
         : saved ? `Saved on ${phdDate(saved.at)}${by}, not confirmed yet. The letters take them after you confirm.`
           : 'Fill what you have now. The rest can be filled later. The letters take them after you confirm.'}</p>
       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">

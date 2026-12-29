@@ -22,6 +22,7 @@ import { prefetchPages } from '@/lib/prefetchPages';
 
 // the PhD Coordinator's popup of new enrollment numbers (loaded for that login only)
 const PhdEnrollmentAlerts = lazy(() => import('@/components/phd/team/PhdEnrollmentAlerts'));
+const PhdRwcAlerts = lazy(() => import('@/components/phd/rwc/PhdRwcAlerts'));
 
 // Role-based nav config
 const NAV_CONFIG = {
@@ -154,11 +155,15 @@ const NAV_CONFIG = {
   ],
   // PhD Inventory (made in Admin → PhD Settings): the demands, deliverables and letters of every PhD student
   PhdInventory: [{ to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks }],
-  // TF Panel: the Research Work requests the PhD Accountant sent to it
-  PhdTf: [{ to: '/phd-tf-work', label: 'Research Work', icon: ClipboardCheck }],
-  // PhD-team logins whose work is not decided yet: their own panel only
+  // TF Panel: the Research Work requests the PhD Accountant sent to it, and the works the Research Work Coordinator completed
+  PhdTf: [
+    { to: '/phd-tf-work', label: 'Research Work', icon: ClipboardCheck },
+    { to: '/phd-tf-confirm', label: 'Confirm Work', icon: BadgeCheck },
+  ],
+  // Research Work Coordinator: the works the TF Panel sent to it
+  PhdResearchCoordinator: [{ to: '/phd-rwc-work', label: 'Research Work', icon: ClipboardCheck }],
+  // a PhD-team login whose work is not decided yet: its own panel only
   PhdDispatch: [{ to: '/phd-desk/dispatch', label: 'PhD Dispatch', icon: Truck }],
-  PhdResearchCoordinator: [{ to: '/phd-desk/research-work', label: 'Research Work', icon: ClipboardCheck }],
   AdmissionMarker: [
     { to: '/admissions', label: 'Admissions', icon: LayoutDashboard },
     { to: '/students',   label: 'Students',   icon: GraduationCap },
@@ -470,6 +475,7 @@ export function AppLayout() {
           <Outlet />
         </main>
         {user?.role === 'PhdCoordinator' && <Suspense fallback={null}><PhdEnrollmentAlerts /></Suspense>}
+        {user?.role === 'PhdResearchCoordinator' && <Suspense fallback={null}><PhdRwcAlerts /></Suspense>}
       </div>
     </div>
     </TooltipProvider>

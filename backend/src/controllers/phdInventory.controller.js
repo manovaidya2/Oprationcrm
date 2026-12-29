@@ -41,7 +41,7 @@ async function studentFor(req, fields) {
 async function loadFor(req) {
   const list = req.params.list;
   if (!Object.hasOwn(LISTS, list)) throw fail(404, 'List not found');
-  const scholar = await studentFor(req, list);
+  const scholar = await studentFor(req, `${list} phdWork.selected phdWork.status phdWork.orcidId phdWork.forwardedAt phdWork.tf.works`);
   return { list, words: LISTS[list], scholar, items: phdItemList(scholar, list) };
 }
 function findItem(items, id) {
@@ -54,7 +54,7 @@ const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id
 // ── GET /api/phd/inventory — every PhD student with both lists ──
 // what a row of the inventory is read with (the letters are made from these; phdNav.controller.js counts with them too)
 const TF_FIELDS = 'topics guideName topicsSaved phdWork.selected phdWork.status phdWork.orcidId phdWork.tf.sentAt';   // what the TF Panel filled, and whether the scholar is with it
-const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic ' + TF_FIELDS;
+const INVENTORY_FIELDS = 'name phone subject universityName session status enrollmentNumber registrationMode entranceForm.faculty center demands deliverables coordinatorCheck.at gender fatherName motherName address city state pinCode entranceForm.maritalStatus entranceResult deliverableChecks researchTopic phdWork.forwardedAt phdWork.tf.works ' + TF_FIELDS;
 exports.INVENTORY_FIELDS = INVENTORY_FIELDS;
 
 exports.list = asyncHandler(async (_req, res) => {
@@ -65,7 +65,7 @@ exports.list = asyncHandler(async (_req, res) => {
     .populate('demands.doneBy deliverables.doneBy', 'name')
     .sort({ 'coordinatorCheck.at': -1, submittedAt: -1 })
     .lean();
-  res.json(rows.map(({ phdWork, ...row }) => ({ ...row, workStage: phdWorkStage(phdWork), ...phdItemLists(row), entranceResult: entranceResultView(row) })));
+  res.json(rows.map(({ phdWork, ...row }) => ({ ...row, workStage: phdWorkStage(phdWork), ...phdItemLists({ ...row, phdWork }), entranceResult: entranceResultView(row) })));
 });
 
 // ── POST /api/phd/scholars/:id/items/:list { names } — add to a list ──
@@ -107,6 +107,7 @@ exports.tick = asyncHandler(async (req, res) => {
   const item = findItem(items, req.params.itemId);
   if (typeof req.body?.done !== 'boolean') throw fail(400, 'Tick or untick');
   const on = req.body.done;
+  if (on !== !!item.done && item.locked) throw fail(400, item.locked);
   if (on !== !!item.done) await markItem(scholar, list, item, on, req.user);   // ticked twice: who ticked it first stays
   await done(res, scholar);
 });
@@ -442,6 +443,7 @@ exports.remove = asyncHandler(async (req, res) => {
   const { list, words, scholar, items } = await loadFor(req);
   const item = findItem(items, req.params.itemId);
   if (item.fixed) throw fail(400, 'It is in the list of every student and cannot be removed');
+  if (item.locked) throw fail(400, item.locked);
   if (item.done) throw fail(400, `It is marked ${words.done}. Take the tick off first, then remove it.`);
   await PhdScholar.updateOne({ _id: scholar._id }, { $pull: { [list]: { _id: item._id, done: { $ne: true } } } });
   await audit('phd_item_removed', 'PhdScholar', scholar._id, req.user, { list, name: item.name }, `${words.one} "${item.name}" removed for PhD scholar ${scholar.name}`);

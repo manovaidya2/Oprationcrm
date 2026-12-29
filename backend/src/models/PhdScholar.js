@@ -42,6 +42,36 @@ const phdItemSchema = new mongoose.Schema({
   addedAt: { type: Date, default: Date.now },
 });
 
+// One demand of the student as the TF Panel gets it made (utils/phdTfRequest.js). The tick itself stands on the demand
+const outside = { sentAt: { type: Date }, sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, sentByName: { type: String }, dueAt: { type: Date }, receivedAt: { type: Date }, receivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, receivedByName: { type: String } };
+const phdTfWorkSchema = new mongoose.Schema({
+  item: { type: String, required: true },   // the demand: its key, or the _id of a line added for this student only
+  name: { type: String },
+  // with the Research Work Coordinator
+  rwc: {
+    sentAt: { type: Date }, sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, sentByName: { type: String },
+    note: { type: String },          // what the TF Panel wrote with it
+    acceptedAt: { type: Date }, acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },   // OK pressed on the popup: the countdown runs from here (utils/phdTfRequest.js phdRwcDue)
+    startedAt: { type: Date }, startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, startedByName: { type: String },
+    // every step after it was sent, each time it happens, in this order: OK on the popup (seen), started, sent to the TF Panel on
+    // WhatsApp, being changed, sent for the final approval, sent back. The fields around it have only the last of them
+    marks: [{
+      state: { type: String, enum: ['seen', 'started', 'whatsapp', 'changes', 'approval', 'back'] },
+      at: { type: Date }, markedAt: { type: Date },   // markedAt: whatsapp and changes happen outside; at is when, as it was typed, markedAt when it was marked here
+      note: { type: String }, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: { type: String }, _id: false,
+    }],
+    doneAt: { type: Date }, doneBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, doneByName: { type: String },   // sent to the TF Panel for the final approval
+    back: { at: { type: Date }, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: { type: String }, note: { type: String } },   // the last time the TF Panel sent it back
+    confirmedAt: { type: Date }, confirmedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, confirmedByName: { type: String },   // approved by the TF Panel
+  },
+  publisher: outside,   // Publisher 1: the research papers and the seminar certificate
+  // the final PDF and / or a link, from the TF Panel; filled: it ticked the demand, also without either
+  file: { fileUrl: { type: String }, fileName: { type: String }, sizeKb: { type: Number }, uploadedAt: { type: Date } },
+  link: { type: String },
+  filledAt: { type: Date }, filledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, filledByName: { type: String },
+  printer: outside,     // Publisher 2: the hard copies
+}, { _id: false });
+
 const courseMarksFields = {
   name: String, childOf: String, enrollmentNumber: String, faculty: String, subject: String,
   start: String, end: String, issued: String, result: String,
@@ -176,13 +206,13 @@ const phdScholarSchema = new mongoose.Schema({
     sentBackReason: { type: String, trim: true, default: '' },
     forwardedAt: { type: Date },
     forwardedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    // sent to the TF Panel by the PhD Accountant after its payment was verified. opened: the first time the TF Panel read it;
-    // started and completed: its work on it (controllers/phdTf.controller.js: new, opened, working, completed)
+    // sent to the TF Panel by the PhD Accountant after its payment was verified. opened: the first time the TF Panel read it.
+    // The TF Panel marks the meeting it held, and gets the student's demands made one by one (utils/phdTfRequest.js)
     tf: {
       sentAt: { type: Date }, sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       openedAt: { type: Date }, openedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-      startedAt: { type: Date }, startedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-      completedAt: { type: Date }, completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      meeting: { at: { type: Date }, notes: { type: String }, savedAt: { type: Date }, savedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, byName: { type: String } },
+      works: [phdTfWorkSchema],
     },
   },
   payments: [phdPaymentSchema],

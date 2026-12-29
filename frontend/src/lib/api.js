@@ -518,8 +518,27 @@ export const phdTfApi = {
   list:   () => request('/phd/tf/requests'),
   get:    id => request(`/phd/tf/requests/${id}`),
   opened: id => request(`/phd/tf/requests/${id}/opened`, { method: 'POST' }),   // the first time its page is open
-  setStatus: (id, status) => request(`/phd/tf/requests/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),   // 'working' | 'completed'
   saveTopics: (id, body) => request(`/phd/tf/requests/${id}/topics`, { method: 'PUT', body: JSON.stringify(body) }),   // { topics, guideName, savedAt }
+  saveMeeting: (id, body) => request(`/phd/tf/requests/${id}/meeting`, { method: 'PUT', body: JSON.stringify(body) }),   // { at, notes, savedAt }
+  // the demands (item: one of them). To the Research Work Coordinator: the student's request with all of its works that are empty
+  sendToRwc: (id, note) => request(`/phd/tf/requests/${id}/send`, { method: 'POST', body: JSON.stringify({ to: 'rwc', note }) }),
+  sendOut:   (id, to, items) => request(`/phd/tf/requests/${id}/send`, { method: 'POST', body: JSON.stringify({ to, items }) }),   // to: 'publisher' | 'printer'
+  received: (id, items) => request(`/phd/tf/requests/${id}/received`, { method: 'POST', body: JSON.stringify({ items }) }),   // the hard copies are back
+  confirm:  (id, item) => request(`/phd/tf/requests/${id}/works/${item}/confirm`, { method: 'POST' }),   // the work is right
+  sendBack: (id, item, note) => request(`/phd/tf/requests/${id}/works/${item}/send-back`, { method: 'POST', body: JSON.stringify({ note }) }),   // … or something is to be changed
+  fill: (id, item, link, file) => request(`/phd/tf/requests/${id}/works/${item}/fill`, { method: 'POST', body: phdForm({ link }, { file }) }),   // the final PDF and / or a link; neither: only marked
+  undo: (id, item, what) => request(`/phd/tf/requests/${id}/works/${item}/undo`, { method: 'POST', body: JSON.stringify({ what }) }),   // 'fill' | 'publisher' | 'printer'
+};
+
+// the Research Work Coordinator: the students' requests the TF Panel sent (no money in them). item: one of the works in a request
+export const phdRwcApi = {
+  list:   () => request('/phd/research-coordinator/requests'),
+  get:    id => request(`/phd/research-coordinator/requests/${id}`),
+  alerts: () => request('/phd/research-coordinator/alerts'),   // for the popups
+  accept: ids => request('/phd/research-coordinator/accept', { method: 'POST', body: JSON.stringify({ ids }) }),   // OK on the popup: the countdown starts. ids: "<scholar>.<work>"
+  start:  id => request(`/phd/research-coordinator/requests/${id}/start`, { method: 'POST' }),
+  mark:   (id, item, body) => request(`/phd/research-coordinator/requests/${id}/works/${item}/mark`, { method: 'POST', body: JSON.stringify(body) }),   // { state: 'whatsapp' (sent there) | 'changes' (being changed), at: when it happened, note }
+  send:   (id, item) => request(`/phd/research-coordinator/requests/${id}/works/${item}/send`, { method: 'POST' }),   // to the TF Panel for the final approval
 };
 
 export const phdAccountantApi = {

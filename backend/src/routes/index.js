@@ -493,12 +493,35 @@ const phdTfC = require('../controllers/phdTf.controller');
 router.get   ('/phd/tf/requests',            protect, requireRole('PhdTf'), phdTfC.list);
 router.get   ('/phd/tf/requests/:id',        protect, requireRole('PhdTf'), phdTfC.get);
 router.post  ('/phd/tf/requests/:id/opened', protect, requireRole('PhdTf'), phdTfC.opened);
-router.post  ('/phd/tf/requests/:id/status', protect, requireRole('PhdTf'), phdTfC.setStatus);
+router.put   ('/phd/tf/requests/:id/meeting', protect, requireRole('PhdTf'), val(z.object({
+  at: z.string().datetime(), notes: z.string().max(3000), savedAt: z.string().datetime().nullable(),
+}).strict()), phdTfC.saveMeeting);
+// … the student's demands, one by one (item: the demand)
+const tfItems = z.array(z.string().min(1).max(60)).min(1).max(60);
+router.post  ('/phd/tf/requests/:id/send', protect, requireRole('PhdTf'), val(z.object({
+  to: z.enum(['rwc', 'publisher', 'printer']), items: tfItems.optional(), note: z.string().max(3000).optional(),
+}).strict().refine(b => b.to === 'rwc' || b.items, 'Tick at least one')), phdTfC.sendOn);
+router.post  ('/phd/tf/requests/:id/received', protect, requireRole('PhdTf'), val(z.object({ items: tfItems }).strict()), phdTfC.received);
+router.post  ('/phd/tf/requests/:id/works/:item/confirm',   protect, requireRole('PhdTf'), phdTfC.confirm);
+router.post  ('/phd/tf/requests/:id/works/:item/send-back', protect, requireRole('PhdTf'), val(z.object({ note: z.string().max(3000) }).strict()), phdTfC.sendBack);
+router.post  ('/phd/tf/requests/:id/works/:item/fill',      protect, requireRole('PhdTf'), upload.large.single('file'), phdTfC.fill);   // the final PDF (up to 50 MB)
+router.post  ('/phd/tf/requests/:id/works/:item/undo',      protect, requireRole('PhdTf'), val(z.object({ what: z.enum(['fill', 'publisher', 'printer']) }).strict()), phdTfC.undo);
 const tfTopic = z.string().max(300);
 router.put   ('/phd/tf/requests/:id/topics', protect, requireRole('PhdTf'), val(z.object({
   topics: z.object({ thesis: tfTopic, synopsis: tfTopic, rp1: tfTopic, rp2: tfTopic }).strict(),
   guideName: z.string().max(200), savedAt: z.string().datetime().nullable(),
 }).strict()), phdTfC.saveTopics);
+// the Research Work Coordinator: the students' requests the TF Panel sent (nothing of the money), with a countdown; item: one of the works in it
+const phdRwcC = require('../controllers/phdResearchCoordinator.controller');
+router.get   ('/phd/research-coordinator/requests',     protect, requireRole('PhdResearchCoordinator'), phdRwcC.list);
+router.get   ('/phd/research-coordinator/requests/:id', protect, requireRole('PhdResearchCoordinator'), phdRwcC.get);
+router.get   ('/phd/research-coordinator/alerts',       protect, requireRole('PhdResearchCoordinator'), phdRwcC.alerts);
+router.post  ('/phd/research-coordinator/accept',       protect, requireRole('PhdResearchCoordinator'), val(z.object({ ids: z.array(z.string().regex(/^[a-f\d]{24}\.\w{1,60}$/i)).min(1).max(500) }).strict()), phdRwcC.accept);
+router.post  ('/phd/research-coordinator/requests/:id/start', protect, requireRole('PhdResearchCoordinator'), phdRwcC.start);
+router.post  ('/phd/research-coordinator/requests/:id/works/:item/mark',  protect, requireRole('PhdResearchCoordinator'), val(z.object({
+  state: z.enum(['whatsapp', 'changes']), at: z.string().datetime(), note: z.string().max(3000).optional(),
+}).strict()), phdRwcC.mark);
+router.post  ('/phd/research-coordinator/requests/:id/works/:item/send',  protect, requireRole('PhdResearchCoordinator'), phdRwcC.send);
 // The university's own login: the PhD admissions approved for it, and the enrollment number it gives
 const phdUniC = require('../controllers/phdUniversity.controller');
 router.get   ('/phd/university',                protect, requireRole('University'), phdUniC.list);
