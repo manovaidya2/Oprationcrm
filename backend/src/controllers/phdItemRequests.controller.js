@@ -6,7 +6,7 @@ const { phdItemList } = require('../utils/phdItems');
 const { entranceResultView } = require('../utils/phdEntranceResult');
 const { phdAskedOf, phdItemRequestsView, phdRequestGranted } = require('../utils/phdItemRequests');
 const { view, fullScholar } = require('./phd.controller');
-const { studentFor, INVENTORY_FIELDS, inventoryRow } = require('./phdInventory.controller');
+const { studentFor, INVENTORY_FIELDS, inventoryRow, markItem } = require('./phdInventory.controller');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id)));
@@ -77,13 +77,15 @@ exports.verify = asyncHandler(async (req, res) => {
 
 // ── POST /api/phd/scholars/:id/item-requests/sent { items: [item], at } — the PhD Coordinator sent these to the centre on WhatsApp.
 // at: when it happened, typed; when it is marked here is kept beside it. Only what is verified, each once, all of them or none.
-// The request is completed with it ──
+// The request is completed with it, and the deliverable is ticked as sent in PhD Inventory (with the time it was sent; a tick that
+// is there already stays as it is) ──
 exports.sent = asyncHandler(async (req, res) => {
   const scholar = await studentFor(req, INVENTORY_FIELDS);
   const now = new Date(), typed = new Date(req.body.at);
   if (typed > new Date(now.getTime() + 5 * 60000)) throw fail(400, 'This date and time is still to come. Write when you sent it');   // (5 minutes: the clock of the computer may be ahead)
   const at = new Date(Math.min(typed, now));
-  const requests = phdItemRequestsView(scholar, phdItemList(scholar, 'deliverables'), entranceResultView(scholar));
+  const deliverables = phdItemList(scholar, 'deliverables');
+  const requests = phdItemRequestsView(scholar, deliverables, entranceResultView(scholar));
   const lines = [...new Set(req.body.items)].map(item => {
     const r = requests.find(x => x.item === item);
     if (!r) throw fail(404, 'This is not requested. Refresh the page.');
@@ -102,6 +104,10 @@ exports.sent = asyncHandler(async (req, res) => {
     { arrayFilters: [{ 'r.item': { $in: lines.map(r => r.item) } }] },
   );
   if (!saved.modifiedCount) throw fail(409, 'This was changed just now. Refresh and try again.');
+  for (const r of lines) {   // the tick of PhD Inventory: it is sent
+    const item = deliverables.find(i => String(i._id) === r.item);
+    if (item && !item.done) await markItem(scholar, 'deliverables', item, true, req.user, at);
+  }
   await audit('phd_items_sent_to_centre', 'PhdScholar', scholar._id, req.user, { items: lines.map(r => r.name), at }, `${namesOf(lines)} of PhD scholar ${scholar.name} sent to the centre on WhatsApp (${timeText(at)}), marked by the PhD Coordinator`);
   await done(res, scholar);
 });

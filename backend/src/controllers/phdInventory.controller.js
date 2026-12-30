@@ -90,9 +90,9 @@ exports.add = asyncHandler(async (req, res) => {
   await done(res, scholar);
 });
 
-// a tick on one line of a list, or the tick taken off (item: as phdItemList gives it)
-async function markItem(scholar, list, item, on, user) {
-  const by = { doneAt: new Date(), doneBy: user._id };
+// a tick on one line of a list, or the tick taken off (item: as phdItemList gives it). at: when it was done, if not now
+async function markItem(scholar, list, item, on, user, at = new Date()) {
+  const by = { doneAt: at, doneBy: user._id };
   const mark = match => PhdScholar.updateOne(
     { _id: scholar._id, [list]: { $elemMatch: match } },
     on ? { $set: { [`${list}.$.done`]: true, [`${list}.$.doneAt`]: by.doneAt, [`${list}.$.doneBy`]: by.doneBy } }

@@ -1,5 +1,6 @@
 import { Check, Loader2, Trash2 } from 'lucide-react';
-import { PHD_LISTS, phdDate, phdDemandFill, phdItemsCount } from '@/lib/phd';
+import { PHD_LISTS, PHD_REPORTS, PHD_REPORT_STAGE, phdDate, phdDemandFill, phdItemsCount } from '@/lib/phd';
+import { PhdSoftCopy } from '../requests/PhdAskWay';
 import { PhdDemandFiles } from '../PhdDemandFiles';
 import { PhdCard } from './PhdScholarParts';
 
@@ -22,7 +23,7 @@ export function PhdItemsProgress({ list, items, className = '' }) {
 // student only come after them. canEdit: PhD Inventory ticks, and removes what was added; else only shown.
 // busy: the _id being saved; extra(item): what stands beside an item, such as the button of its letter; fill(item): what is
 // written under its name (the guide and the topics from the TF Panel). item.locked: the TF Panel's work, not ticked here; what
-// it uploaded (item.file, item.link) stands beside the line
+// it uploaded (item.file, item.link) stands beside the line; under(item): what stands under the whole line, such as where its soft copy is
 export function PhdItemRows({ items = [], ...rest }) {
   const phases = [...new Set(items.map(i => i.phase).filter(Boolean))].sort((a, b) => a - b);
   if (!phases.length) return <Rows items={items} {...rest} />;
@@ -41,7 +42,7 @@ export function PhdItemRows({ items = [], ...rest }) {
   });
 }
 
-function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra, fill }) {
+function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra, fill, under }) {
   const words = PHD_LISTS[list];
   return (
     <ul className="divide-y divide-slate-100">
@@ -77,6 +78,7 @@ function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra
               <button type="button" onClick={() => onRemove(item)} disabled={!!busy} aria-label={`Remove ${item.name}`} title="Remove"
                 className="mr-3 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"><Trash2 className="h-4 w-4" /></button>
             )}
+            {under && <div className="w-full pb-3 pl-14 pr-5 empty:hidden">{under(item)}</div>}
           </li>
         );
       })}
@@ -84,7 +86,22 @@ function Rows({ list, items, canEdit = false, busy = '', onTick, onRemove, extra
   );
 }
 
-// Both lists on the student's page, to look at; aside: the button that opens them in PhD Inventory
+// Shodhganga and the periodic report are made only on a request with a payment: where that request is, under their line
+function ReportNote({ scholar, item }) {
+  if (!PHD_REPORTS.some(([key]) => key === item._id)) return null;
+  const request = (scholar.reportRequests || []).find(r => r.items.some(i => i.item === item._id));
+  if (!request && item.done) return null;
+  const stage = request && PHD_REPORT_STAGE[request.stage];
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+      {request ? <><span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4 ${stage.color}`}>{stage.label}</span>Requested by the PhD Coordinator on {phdDate(request.askedAt)}</>
+        : 'Only on request, with its own charge. Not requested for this student.'}
+    </div>
+  );
+}
+
+// Both lists on the student's page, to look at; aside: the button that opens them in PhD Inventory. Under a deliverable: where its
+// soft copy is (requested, verified, sent to the centre)
 export function PhdItemsOverview({ scholar, aside }) {
   return (
     <div className="space-y-3">
@@ -96,7 +113,8 @@ export function PhdItemsOverview({ scholar, aside }) {
           return (
             <PhdCard key={list} title={words.label} about={words.about} flush
               aside={total > 0 && <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${done === total ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>{done} of {total}</span>}>
-              {total ? <PhdItemRows list={list} items={items} fill={list === 'demands' ? item => phdDemandFill(scholar, item) : undefined} /> : <p className="px-5 py-8 text-center text-sm text-slate-500">Nothing in the list yet</p>}
+              {total ? <PhdItemRows list={list} items={items} fill={list === 'demands' ? item => phdDemandFill(scholar, item) : undefined}
+                under={item => (list === 'demands' ? <ReportNote scholar={scholar} item={item} /> : <PhdSoftCopy student={scholar} item={item} />)} /> : <p className="px-5 py-8 text-center text-sm text-slate-500">Nothing in the list yet</p>}
             </PhdCard>
           );
         })}

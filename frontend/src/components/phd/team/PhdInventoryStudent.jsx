@@ -8,6 +8,7 @@ import { phdTeamApi } from '@/lib/api';
 import { PHD_CHECK_KEYS, PHD_LISTS, phdCheckOf, phdDemandFill, phdItemsCount, phdStatus, phdTfConfirmed } from '@/lib/phd';
 import { PhdCard } from './PhdScholarParts';
 import { PhdItemRows } from './PhdItemLists';
+import { PhdSoftCopy } from '../requests/PhdAskWay';
 import { PhdCheckChip } from './PhdCheckParts';
 import { PhdDeliverableDialog } from './PhdDeliverableDialog';
 import { PhdTopicsCard } from './PhdTopicsCard';
@@ -19,6 +20,7 @@ const DOC_BUTTON = { entrance_exam_letter: 'Result letter', admission_offer_lett
 // and ticks them; canAct false (Admin, PhD Accountant): to look at.
 // A document made in the CRM (the letters, the marksheet) has its step beside its line: PhD Inventory sends it to the
 // PhD Accountant for verification and can open it after it is verified; the accountant (canEditLetter) opens it any time.
+// Under a deliverable the PhD Coordinator asked for: where its soft copy is (requested, verified, sent to the centre).
 // suggestions: { demands: [names], deliverables: [names] } used for other students, to add with one click
 export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAct, onBack, onChanged }) {
   const [list, setList] = useState('demands');
@@ -142,6 +144,7 @@ export function PhdInventoryStudent({ student, suggestions, canEditLetter, canAc
             {items.length ? (
               <PhdItemRows list={list} items={items} canEdit={canAct} busy={busy} extra={list === 'deliverables' ? docButton : undefined}
                 fill={list === 'demands' ? item => phdDemandFill(student, item) : undefined}
+                under={list === 'deliverables' ? item => <PhdSoftCopy student={student} item={item} /> : undefined}
                 onTick={item => run(item._id, () => phdTeamApi.tickItem(student._id, list, item._id, !item.done))}
                 onRemove={item => run(item._id, () => phdTeamApi.removeItem(student._id, list, item._id))} />
             ) : (
