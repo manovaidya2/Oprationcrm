@@ -223,7 +223,7 @@ function NavTip({ show, label, children }) {
 const SIDEBAR_KEY = 'crm_sidebar_collapsed';
 
 export function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, workAsPhd } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -468,6 +468,14 @@ export function AppLayout() {
             )}
           </div>
         </header>
+
+        {/* Admin doing the work of a PhD login (lib/phdAs.js) */}
+        {user?.adminAs && (
+          <div role="status" className="sticky top-14 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950">
+            <span><span className="font-semibold">Admin, working as {phdRoleLabel(user.role)}.</span> What you do here is saved with your name.</span>
+            <button type="button" onClick={() => { workAsPhd(''); navigate('/phd'); }} className="inline-flex h-8 items-center rounded-lg border border-amber-500 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600">Back to Admin</button>
+          </div>
+        )}
 
         {/* Page content */}
         <main className={cn('flex-1 min-w-0 overflow-x-clip p-4 md:p-6 mx-auto w-full',

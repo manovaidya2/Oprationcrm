@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { pageCache } from '@/lib/pageCache';
 import { clearApiCache } from '@/lib/api';
+import { phdAs, setPhdAs } from '@/lib/phdAs';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const AuthContext = createContext(null);
@@ -23,6 +24,7 @@ async function apiMe(token) {
 export function AuthProvider({ children }) {
   const [user,    setUser]    = useState(null);
   const [loading, setLoading] = useState(true);
+  const [asPhd, setAsPhd] = useState(phdAs);   // Admin works as this PhD login ('' = as itself), in this tab (lib/phdAs.js)
   const [switchedCenter, setSwitchedCenter] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem('crm_switched_center') || 'null'); }
     catch { return null; }
@@ -43,6 +45,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem('crm_token', data.token);
     sessionStorage.removeItem('crm_switched_center');
     setSwitchedCenter(null);
+    setPhdAs(''); setAsPhd('');
     setUser(data.user);
     return data.user;
   }, []);
@@ -52,11 +55,18 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('crm_token');
     sessionStorage.removeItem('crm_switched_center');
     setSwitchedCenter(null);
+    setPhdAs(''); setAsPhd('');
     setUser(null);
   }, []);
 
   const updateUser = useCallback((nextUser) => {
-    setUser(nextUser);
+    setUser(prev => { const { adminAs: _as, ...next } = nextUser || {}; return nextUser ? { ...next, role: prev?.role || next.role } : nextUser; });   // (the role is the login's own, also while Admin works as a PhD login)
+  }, []);
+
+  // Admin opens the panel of a PhD login and works there as that login; '' leads back
+  const workAsPhd = useCallback((role) => {
+    pageCache.clear(); clearApiCache();
+    setPhdAs(role); setAsPhd(phdAs());
   }, []);
 
   const switchToCenter = useCallback((center) => {
@@ -77,7 +87,9 @@ export function AuthProvider({ children }) {
     </div>
   );
 
-  return <AuthContext.Provider value={{ user, login, logout, updateUser, switchedCenter, switchToCenter, switchBackToCounselor }}>{children}</AuthContext.Provider>;
+  // what the pages get: while Admin works as a PhD login, a user with that login's role (the pages, the menu and the routes go by it)
+  const acting = user?.role === 'Admin' && asPhd ? { ...user, role: asPhd, adminAs: true } : user;
+  return <AuthContext.Provider value={{ user: acting, login, logout, updateUser, workAsPhd, switchedCenter, switchToCenter, switchBackToCounselor }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

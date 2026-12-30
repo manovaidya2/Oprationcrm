@@ -404,9 +404,20 @@ exports.submit = asyncHandler(async (req, res) => {
   res.json(forCentre(view(await fullScholar(scholar._id)), req.user));
 });
 
-// ── DELETE /api/phd/scholars/:id — only a draft ──
+// ── DELETE /api/phd/scholars/:id { name } — only a draft. Admin deletes any admission, at any stage and for good (everything of it
+// goes: forms, payments, timelines, requests, history); for one that is not a draft the student's name has to be sent with it ──
 exports.remove = asyncHandler(async (req, res) => {
   const scholar = await loadScholar(req);
+  if (scholar.status !== 'Draft' && req.user.role === 'Admin') {
+    const same = v => String(v ?? '').trim().toLowerCase();
+    if (same(scholar.name) && same(req.body?.name) !== same(scholar.name)) throw fail(400, 'Type the name of the student to delete this admission');
+    await PhdScholar.deleteOne({ _id: scholar._id });
+    const paid = (scholar.payments || []).filter(p => p.status === 'verified').reduce((n, p) => n + (p.amount || 0), 0);
+    await audit('phd_scholar_deleted_by_admin', 'PhdScholar', scholar._id, req.user,
+      { name: scholar.name, status: scholar.status, center: scholar.center, enrollmentNumber: scholar.enrollmentNumber || '', payments: (scholar.payments || []).length, verifiedAmount: paid },
+      `PhD admission of "${scholar.name}" (${scholar.status}) deleted for good by Admin`);
+    return res.status(204).end();
+  }
   if (scholar.status !== 'Draft') throw fail(400, 'Only a draft can be deleted');
   await PhdScholar.deleteOne({ _id: scholar._id });
   await audit('phd_scholar_deleted', 'PhdScholar', scholar._id, req.user, { name: scholar.name }, `PhD draft "${scholar.name}" deleted`);

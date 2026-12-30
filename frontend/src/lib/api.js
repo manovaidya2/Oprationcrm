@@ -1,3 +1,4 @@
+import { phdAs, phdAsHeader } from './phdAs';
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 export const MEDIA = BASE.replace(/\/api\/?$/, '');
 
@@ -24,13 +25,13 @@ async function failure(res) {
 }
 
 async function getOnce(path) {
-  const key = `${token()}|${path}`;
+  const key = `${token()}|${phdAs()}|${path}`;   // (Admin as a PhD login gets that login's answer)
   const kept = LOOKUP.test(path) ? lookups.get(key) : null;
   if (kept && Date.now() - kept.at < LOOKUP_MS) return JSON.parse(kept.text);
   let asked = inflight.get(key);
   if (!asked) {
     asked = (async () => {
-      const res = await fetch(`${BASE}${path}`, { headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) } });
+      const res = await fetch(`${BASE}${path}`, { headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}), ...phdAsHeader(path) } });
       if (!res.ok) throw await failure(res);
       return res.status === 204 ? '' : res.text();
     })().finally(() => inflight.delete(key));
@@ -49,6 +50,7 @@ export async function request(path, options = {}) {
     // Don't set Content-Type for FormData — browser sets multipart/form-data + boundary automatically
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token() ? { Authorization: `Bearer ${token()}` } : {}),
+    ...phdAsHeader(path),
     ...options.headers,
   };
   const res = await fetch(`${BASE}${path}`, { ...options, headers });
@@ -61,7 +63,7 @@ export async function request(path, options = {}) {
 export async function uploadRequest(path, method, formData) {
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${token()}` },
+    headers: { Authorization: `Bearer ${token()}`, ...phdAsHeader(path) },
     body: formData,
   });
   if (!res.ok) {
@@ -443,7 +445,7 @@ export const phdApi = {
   create: (data, files)     => request('/phd/scholars', { method: 'POST', body: phdForm(data, files) }),
   update: (id, data, files) => request(`/phd/scholars/${id}`, { method: 'PUT', body: phdForm(data, files) }),
   submit: (id)              => request(`/phd/scholars/${id}/submit`, { method: 'POST' }),
-  remove: (id)              => request(`/phd/scholars/${id}`, { method: 'DELETE' }),
+  remove: (id, name)        => request(`/phd/scholars/${id}`, { method: 'DELETE', ...(name ? { body: JSON.stringify({ name }) } : {}) }),   // name: Admin deletes one that is not a draft
   addPayment:    (id, payment, screenshot) => request(`/phd/scholars/${id}/payments`, { method: 'POST', body: phdForm(payment, { paymentScreenshot: screenshot }) }),
   removePayment: (id, payId)               => request(`/phd/scholars/${id}/payments/${payId}`, { method: 'DELETE' }),
   // Research Work applied for after the admission: { fee, orcidId, payment? }; files = { workDocument, paymentScreenshot }, both optional
@@ -599,7 +601,7 @@ const qs = (params = {}) => {
 };
 
 async function downloadFile(path, params = {}) {
-  const res = await fetch(`${BASE}${path}${qs(params)}`, { headers: { Authorization: `Bearer ${token()}` } });
+  const res = await fetch(`${BASE}${path}${qs(params)}`, { headers: { Authorization: `Bearer ${token()}`, ...phdAsHeader(path) } });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || 'Download failed');

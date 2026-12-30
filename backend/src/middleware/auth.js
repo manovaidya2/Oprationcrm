@@ -11,6 +11,9 @@ const CHANGES_LOGINS = /^\/api\/(auth|counselors|universities|centers|team-group
 // PhD-team logins work only in the PhD flow: of everything else they get their own login, notifications and menu counts
 const { PHD_ROLES } = require('../utils/phdRoles');
 const PHD_TEAM_PATHS = /^\/api\/(auth\/me|phd|notifications|nav-counts)(\/|\?|$)/;
+// Admin can do the work of any PhD login: a request of the PhD flow says as which one (frontend lib/phdAs.js). The request then
+// runs as that login does (the same rules, the same answers); who did it stays the Admin (_id, name), adminAs marks it
+const PHD_FLOW = /^\/api\/phd(\/|\?|$)/;
 function forgetLogins() { known.clear(); }
 
 async function whoIs(id) {
@@ -42,6 +45,8 @@ async function protect(req, res, next) {
     if (universityOff) { const e = new Error('University is inactive'); e.status = 401; throw e; }
     if (PHD_ROLES.includes(found.role) && !PHD_TEAM_PATHS.test(req.originalUrl || '')) { const e = new Error('Forbidden'); e.status = 403; throw e; }
     req.user = { ...found };   // a copy: a request may not change what the next one reads
+    const as = req.headers['x-phd-as'];
+    if (as && found.role === 'Admin' && PHD_ROLES.includes(as) && PHD_FLOW.test(req.originalUrl || '')) { req.user.role = as; req.user.adminAs = true; }
     next();
   } catch (e) {
     if (!e.status) e.status = 401;

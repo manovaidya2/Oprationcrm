@@ -97,7 +97,7 @@ exports.checkPayment = asyncHandler(async (req, res) => {
 // The accountant corrects the centre's Application Form / Entrance Exam Form. What was changed is kept in the history.
 exports.editForms = withUploads(async (req, res) => {
   const scholar = await loadScholar(req);
-  mustBeWithAccountant(scholar);
+  if (!(req.user.adminAs && scholar.status !== 'Draft')) mustBeWithAccountant(scholar);   // Admin, working as the PhD Accountant, corrects the forms at any stage
   const missingNow = () => { const f = phdFormsState(scholar); return [...f.application.missing, ...f.entrance.missing]; };
   const before = formAnswers(scholar);
   const emptyBefore = new Set(missingNow().map(m => m.key));

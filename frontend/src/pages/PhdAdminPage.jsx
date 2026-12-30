@@ -1,6 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import { CalendarClock, ClipboardList, GraduationCap, Users, IndianRupee, LayoutDashboard, ListChecks, Loader2, Settings } from 'lucide-react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { CalendarClock, ChevronRight, ClipboardList, GraduationCap, Users, IndianRupee, LayoutDashboard, ListChecks, Loader2, Settings } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { phdRoleLabel } from '@/lib/phd';
+import { PHD_AS_ROLES } from '@/lib/phdAs';
 
 const PhdDashboard = lazy(() => import('@/components/phd/admin/PhdDashboard'));
 const PhdPayments = lazy(() => import('@/components/phd/admin/PhdPayments'));
@@ -23,10 +26,13 @@ const TABS = [
 ];
 
 // Admin's PhD page: everything of PhD behind one menu item, kept apart from the regular admissions.
-// Dashboard, Admissions, Students, Research Work, Timeline, Inventory and Payments are for looking only (the PhD Coordinator acts on them);
-// PhD banks and PhD logins are managed in PhD Settings.
+// Dashboard, Admissions, Students, Research Work, Timeline, Inventory and Payments show everything; a student is deleted on its page.
+// To do the work of a PhD login (add, change, verify, send), Admin opens the panel of that login with "Work as" and has
+// everything there as that login (lib/phdAs.js). PhD banks and PhD logins are managed in PhD Settings.
 export default function PhdAdminPage() {
   const { tab = '' } = useParams();
+  const navigate = useNavigate();
+  const { workAsPhd } = useAuth();
   if (!TABS.some(t => t.key === tab)) return <Navigate to="/phd" replace />;
 
   return (
@@ -38,6 +44,17 @@ export default function PhdAdminPage() {
         </div>
         <p className="mt-1 text-sm text-slate-500">PhD admissions, PhD payments and PhD banks of every centre. Nothing of the regular admissions is counted here.</p>
       </div>
+
+      <section aria-label="Work as a PhD login" className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+        <p className="text-sm font-semibold text-slate-900">Work as a PhD login</p>
+        <p className="text-xs text-slate-600">Open the panel of a login and do its work there: add, change, verify, send. It is saved with your name.</p>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {PHD_AS_ROLES.map(role => (
+            <button key={role} type="button" onClick={() => { workAsPhd(role); navigate('/'); }}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-teal-600 bg-white px-3 text-sm font-semibold text-teal-800 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">{phdRoleLabel(role)}<ChevronRight className="h-4 w-4" /></button>
+          ))}
+        </div>
+      </section>
 
       <nav aria-label="PhD sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {TABS.map(item => {

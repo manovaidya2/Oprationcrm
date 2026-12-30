@@ -65,6 +65,7 @@ exports.get = asyncHandler(async (req, res) => {
 exports.opened = asyncHandler(async (req, res) => {
   const scholar = await find(req.params.id, 'name');
   if (!scholar) throw fail(404, 'Research Work request not found');
+  if (req.user.adminAs) return answer(req, res);   // Admin looking at it: it stays new for the TF Panel
   const saved = await PhdScholar.updateOne({ _id: scholar._id, 'phdWork.tf.openedAt': null }, { $set: { 'phdWork.tf.openedAt': new Date(), 'phdWork.tf.openedBy': req.user._id } });
   await PhdScholar.updateOne({ _id: scholar._id, reportRequests: PHD_REPORT_UNSEEN }, { $set: { 'reportRequests.$[r].seenByTfAt': new Date() } }, { arrayFilters: [{ 'r.sentToTfAt': { $ne: null }, 'r.seenByTfAt': null }] });
   if (saved.modifiedCount) await audit('phd_work_tf_opened', 'PhdScholar', scholar._id, req.user, {}, `Research Work request of PhD scholar ${scholar.name} opened by the TF Panel`);

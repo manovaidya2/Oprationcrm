@@ -22,7 +22,8 @@ exports.list = asyncHandler(async (_req, res) => {
 });
 
 // ── POST /api/phd/item-requests/seen — the PhD Coordinator opened the page: what is verified is not new any more ──
-exports.seen = asyncHandler(async (_req, res) => {
+exports.seen = asyncHandler(async (req, res) => {
+  if (req.user.adminAs) return res.json({ ok: true });   // Admin looking at the coordinator's page: "New" stays for the coordinator
   await PhdScholar.updateMany({ itemRequests: { $elemMatch: { verifiedAt: { $ne: null }, seenAt: null } } },
     { $set: { 'itemRequests.$[r].seenAt': new Date() } }, { arrayFilters: [{ 'r.verifiedAt': { $ne: null }, 'r.seenAt': null }] });
   res.json({ ok: true });

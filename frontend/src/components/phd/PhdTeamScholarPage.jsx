@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { MEDIA, phdAccountantApi, phdApi } from '@/lib/api';
+import { PhdDeleteScholar } from './admin/PhdDeleteScholar';
 import { useLiveRefresh } from '@/lib/realtime';
 import {
   PHD_MAKE_TIMELINE, PHD_TIMELINE_STATUSES, phdDate, phdDetailGroups, phdEmptyDetails, phdMoney, phdPaymentCheckable, phdPayTodo, phdStatus, rupee,
@@ -78,7 +79,7 @@ const linkBtn = 'shrink-0 text-sm font-medium text-teal-700 hover:text-teal-900 
 //  - 'coordinator': tick what was checked and send it to the PhD Accountant (or back to the centre); makes both timelines
 //  - 'accountant':  check each payment, then approve, hold, send back or cancel
 // canAct false (Admin): the same page for looking only. startArea / startSection: what the list it was opened from is about.
-export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD Admissions', mode = 'coordinator', canAct = false, startArea = 'admission', startSection = 'payments', startMaking = false }) {
+export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD Admissions', mode = 'coordinator', canAct = false, canDelete = false, anyStage = false, startArea = 'admission', startSection = 'payments', startMaking = false }) {
   const navigate = useNavigate();
   const [area, setArea] = useState(startArea);
   const [section, setSection] = useState(startSection);
@@ -270,7 +271,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
 
   return (
     <div className="space-y-4">
-      {backLink}
+      {canDelete ? <div className="flex flex-wrap items-center justify-between gap-3">{backLink}<PhdDeleteScholar scholar={scholar} onDeleted={onBack} /></div> : backLink}
 
       {/* who it is */}
       <header className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -397,7 +398,7 @@ export default function PhdTeamScholarPage({ scholarId, onBack, backLabel = 'PhD
             {section === 'details' && (
               <>
           {(accountant || !canAct) && <PhdTopicsCard scholar={scholar} />}
-          <Card title="Forms filled by the centre"><PhdFormsView scholar={scholar} onFill={accountant && canAct && withMe ? setCorrecting : undefined} />
+          <Card title="Forms filled by the centre"><PhdFormsView scholar={scholar} onFill={accountant && canAct && (withMe || anyStage) ? setCorrecting : undefined} />
             {accountant && canAct && withMe && <p className="mt-2 text-sm text-slate-600">If an answer does not match the documents, press Edit and correct it, or send the admission back to the centre.</p>}
             {!accountant && canAct && scholar.status !== 'Cancelled' && <PhdFacultyBox scholar={scholar} apply={setScholar} />}</Card>
           <Card title="Documents from the centre">
