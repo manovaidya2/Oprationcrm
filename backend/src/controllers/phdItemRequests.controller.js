@@ -10,6 +10,8 @@ const { studentFor, INVENTORY_FIELDS, inventoryRow } = require('./phdInventory.c
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const done = async (res, scholar) => res.json(view(await fullScholar(scholar._id)));
+const minute = d => Math.floor(d / 60000);   // the time is typed in minutes
+const timeText = d => new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const namesOf = items => (items.length > 3 ? `${items.slice(0, 3).map(i => i.name).join(', ')} and ${items.length - 3} more` : items.map(i => i.name).join(', '));
 
 // ── GET /api/phd/item-requests — the students something is asked for (the answer keeps of the deliverables what is verified) ──
@@ -69,5 +71,36 @@ exports.verify = asyncHandler(async (req, res) => {
     await audit('phd_item_verified', 'PhdScholar', scholar._id, req.user, { name: request.name }, `${request.name} of PhD scholar ${scholar.name} verified by the PhD Accountant for the PhD Coordinator`);
     await notifyRole('PhdCoordinator', { message: `${request.name} of PhD scholar ${scholar.name} is verified. Open Deliverable Requests to see it.`, type: 'general' });
   }
+  await done(res, scholar);
+});
+
+// ── POST /api/phd/scholars/:id/item-requests/sent { items: [item], at } — the PhD Coordinator sent these to the centre on WhatsApp.
+// at: when it happened, typed; when it is marked here is kept beside it. Only what is verified, each once, all of them or none.
+// The request is completed with it ──
+exports.sent = asyncHandler(async (req, res) => {
+  const scholar = await studentFor(req, INVENTORY_FIELDS);
+  const now = new Date(), typed = new Date(req.body.at);
+  if (typed > new Date(now.getTime() + 5 * 60000)) throw fail(400, 'This date and time is still to come. Write when you sent it');   // (5 minutes: the clock of the computer may be ahead)
+  const at = new Date(Math.min(typed, now));
+  const requests = phdItemRequestsView(scholar, phdItemList(scholar, 'deliverables'), entranceResultView(scholar));
+  const lines = [...new Set(req.body.items)].map(item => {
+    const r = requests.find(x => x.item === item);
+    if (!r) throw fail(404, 'This is not requested. Refresh the page.');
+    if (r.state !== 'verified') throw fail(400, `${r.name} is not verified by the PhD Accountant yet`);
+    if (r.sentAt) throw fail(409, `${r.name} is already marked as sent to the centre`);
+    if (minute(at) < minute(new Date(r.verifiedAt))) throw fail(400, `This is before ${r.name} was verified (${timeText(r.verifiedAt)}). Check the date and time`);
+    return r;
+  });
+  const text = `Sent to the centre on WhatsApp on ${timeText(at)}: ${namesOf(lines)}`;
+  const saved = await PhdScholar.updateOne(   // as they were read: pressed twice, it is marked once
+    { _id: scholar._id, status: scholar.status, $and: lines.map(r => ({ itemRequests: { $elemMatch: { item: r.item, verifiedAt: r.verifiedAt, sentAt: null } } })) },
+    {
+      $set: { 'itemRequests.$[r].sentAt': at, 'itemRequests.$[r].sentMarkedAt': now, 'itemRequests.$[r].sentBy': req.user._id, 'itemRequests.$[r].sentByName': req.user.name },
+      $push: { statusHistory: { status: scholar.status, note: text, changedBy: req.user._id, role: req.user.role, at: now } },
+    },
+    { arrayFilters: [{ 'r.item': { $in: lines.map(r => r.item) } }] },
+  );
+  if (!saved.modifiedCount) throw fail(409, 'This was changed just now. Refresh and try again.');
+  await audit('phd_items_sent_to_centre', 'PhdScholar', scholar._id, req.user, { items: lines.map(r => r.name), at }, `${namesOf(lines)} of PhD scholar ${scholar.name} sent to the centre on WhatsApp (${timeText(at)}), marked by the PhD Coordinator`);
   await done(res, scholar);
 });

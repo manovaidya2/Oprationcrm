@@ -88,6 +88,8 @@ const phdItemRequestSchema = new mongoose.Schema({
   requestedAt: { type: Date }, requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, requestedByName: { type: String },
   verifiedAt:  { type: Date }, verifiedBy:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, verifiedByName:  { type: String },
   seenAt: { type: Date },      // the PhD Coordinator opened the page after it was verified
+  // the PhD Coordinator sent it to the centre on WhatsApp, and the request is completed. sentAt: when, as it was typed; sentMarkedAt: when it was marked here
+  sentAt: { type: Date }, sentMarkedAt: { type: Date }, sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, sentByName: { type: String },
 }, { _id: false });
 
 const courseMarksFields = {

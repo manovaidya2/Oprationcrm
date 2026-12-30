@@ -39,9 +39,10 @@ async function documentsToVerify() {
     + coordinatorRequests.filter(r => r.state === 'waiting' && !r.left && !(r.letter && waits(entranceResult?.checks[r.item]))).length, 0);
 }
 
-// what the PhD Coordinator requested, verified since the page was opened last (and still as it was verified)
-const newlyVerified = async () => (await PhdScholar.find({ itemRequests: { $elemMatch: { verifiedAt: { $ne: null }, seenAt: null } } }).select(INVENTORY_FIELDS).lean())
-  .reduce((n, s) => n + inventoryRow(s).coordinatorRequests.filter(r => r.isNew).length, 0);
+// what the PhD Coordinator requested and is verified (still as it was verified): to download and to send to the centre on WhatsApp.
+// It counts until it is marked as sent
+const toSendToCentre = async () => (await PhdScholar.find({ status: { $in: PHD_TIMELINE_STATUSES }, itemRequests: { $elemMatch: { verifiedAt: { $ne: null }, sentAt: null } } }).select(INVENTORY_FIELDS).lean())
+  .reduce((n, s) => n + inventoryRow(s).coordinatorRequests.filter(r => r.state === 'verified' && !r.sentAt).length, 0);
 
 exports.counts = asyncHandler(async (req, res) => {
   const { role } = req.user;
@@ -50,7 +51,7 @@ exports.counts = asyncHandler(async (req, res) => {
     jobs['/phd-admissions'] = count({ status: 'Submitted' });                       // sent by a centre, to check
     // Research Work requests to check, and the rejected payments of Shodhganga and the periodic report, which stand there too
     jobs['/phd-research-work'] = Promise.all([count({ status: LIVE, ...PHD_WORK_TO_CHECK }), reportsToFix()]).then(([a, b]) => a + b);
-    jobs['/phd-deliverables'] = newlyVerified();
+    jobs['/phd-deliverables'] = toSendToCentre();
     const toSend = paymentsAt('coordinator');                                        // payments of centres to send to the accountant
     jobs['/phd-fees'] = toSend.then(n => n.admission);
     jobs['/phd-research-payments'] = toSend.then(n => n.work);

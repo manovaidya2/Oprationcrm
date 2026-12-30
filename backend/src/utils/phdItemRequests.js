@@ -6,6 +6,9 @@
 //    accountant verifies each: a document made in the CRM in its own window (that verifies the document itself too, utils/phdChecks.js),
 //    a line added for the student only when it is ticked. From then on the PhD Coordinator has it, to download. When it changes after
 //    that, it is taken away until it is verified again.
+//    The PhD Coordinator sends the downloaded document to the centre on WhatsApp, outside the CRM, and marks here when (typed; the time
+//    of the mark is kept beside it). That completes the request: requested → verified → sent to the centre. A document that
+//    changes after that is verified again and sent again.
 const { PHD_CHECKED, phdCheckMissing } = require('./phdChecks');
 const { PHD_REPORT_ITEMS, phdReportsAtTf } = require('./phdReports');
 const { phdTopicsOf } = require('./phdTopics');
@@ -16,7 +19,8 @@ const LIST = 'deliverables';
 const phdAskedOf = (scholar, item) => (scholar.itemRequests || []).find(r => r.item === String(item)) || null;
 
 // Every request of a student with where it is. deliverables: from phdItemList; result: entranceResultView
-//  state: waiting | verified. letter: a document made in the CRM. left: why the PhD Accountant cannot verify it yet
+//  state: waiting | verified. letter: a document made in the CRM. left: why the PhD Accountant cannot verify it yet.
+//  sentAt: it went to the centre on WhatsApp (only of a verified one: the request is completed)
 function phdItemRequestsView(scholar, deliverables, result) {
   return (scholar.itemRequests || []).map(r => {
     const item = deliverables.find(i => String(i._id) === r.item);
@@ -31,14 +35,16 @@ function phdItemRequestsView(scholar, deliverables, result) {
     return {
       list: LIST, item: r.item, name: item.name, letter, state: verified ? 'verified' : 'waiting', changed: !verified && !!r.verifiedAt, left,
       requestedAt: r.requestedAt, requestedBy: r.requestedByName || '', verifiedAt: verified ? r.verifiedAt : null, verifiedBy: verified ? r.verifiedByName || '' : '', isNew: verified && !r.seenAt,
+      sentAt: (verified && r.sentAt) || null, sentMarkedAt: (verified && r.sentAt && r.sentMarkedAt) || null, sentBy: verified && r.sentAt ? r.sentByName || '' : '',
     };
   }).filter(Boolean);
 }
 
-// what is saved on the request when the PhD Accountant verifies it, to go with an update of the scholar: { set, options }
+// what is saved on the request when the PhD Accountant verifies it, to go with an update of the scholar: { set, options }.
+// (Verified again after a change: it is to be sent to the centre again.)
 function phdRequestGranted(asked, user, at) {
   if (!asked) return { set: {}, options: {} };
-  const values = { verifiedAt: at, verifiedBy: user._id, verifiedByName: user.name, seenAt: null };
+  const values = { verifiedAt: at, verifiedBy: user._id, verifiedByName: user.name, seenAt: null, sentAt: null, sentMarkedAt: null, sentBy: null, sentByName: null };
   return {
     set: Object.fromEntries(Object.entries(values).map(([k, v]) => [`itemRequests.$[r].${k}`, v])),
     options: { arrayFilters: [{ 'r.item': asked.item }] },
@@ -67,8 +73,9 @@ function demandFor(scholar, item) {
 function deliverableFor({ _id, name, phase, fixed }, request) {
   const line = { _id, name, ...(phase ? { phase } : {}), ...(fixed ? { fixed } : {}) };
   if (!request) return line;
-  const { state, requestedAt, requestedBy, verifiedAt, verifiedBy, isNew, letter } = request;
-  return state === 'verified' ? { ...line, request: { state, requestedAt, requestedBy, verifiedAt, verifiedBy, isNew }, letter } : { ...line, request: { state, requestedAt, requestedBy } };
+  const { state, requestedAt, requestedBy, verifiedAt, verifiedBy, isNew, letter, sentAt, sentMarkedAt, sentBy } = request;
+  const sent = sentAt ? { sentAt, sentMarkedAt, sentBy } : {};
+  return state === 'verified' ? { ...line, request: { state, requestedAt, requestedBy, verifiedAt, verifiedBy, isNew, ...sent }, letter } : { ...line, request: { state, requestedAt, requestedBy } };
 }
 function scholarFor(s) {
   const { topics: _t, topicsSaved: _ts, guideName: _g, researchTopic: _r, deliverableChecks: _d, itemRequests: _i, coordinatorRequests, workToSend: _w, ...out } = s;

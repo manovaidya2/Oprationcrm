@@ -495,6 +495,7 @@ const phdAskC = require('../controllers/phdItemRequests.controller');
 router.get ('/phd/item-requests',      protect, requireRole('PhdCoordinator'), phdAskC.list);
 router.post('/phd/item-requests/seen', protect, requireRole('PhdCoordinator'), phdAskC.seen);
 router.post('/phd/scholars/:id/item-requests',        protect, requireRole('PhdCoordinator'), val(z.object({ items: z.array(z.string().min(1).max(60)).min(1).max(60) }).strict()), phdAskC.request);
+router.post('/phd/scholars/:id/item-requests/sent',   protect, requireRole('PhdCoordinator'), val(z.object({ items: z.array(z.string().min(1).max(60)).min(1).max(60), at: z.string().datetime() }).strict()), phdAskC.sent);
 router.post('/phd/scholars/:id/item-requests/verify', protect, requireRole('PhdAccountant'), val(z.object({ item: z.string().regex(/^[a-f\d]{24}$/i) }).strict()), phdAskC.verify);
 
 // Shodhganga and the periodic report: the PhD Coordinator asks for them with a payment, the PhD Accountant approves (utils/phdReports.js)

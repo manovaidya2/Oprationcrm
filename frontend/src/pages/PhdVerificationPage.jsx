@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { phdTeamApi } from '@/lib/api';
 import { refreshNavCounts } from '@/lib/navCounts';
 import { useLiveRefresh } from '@/lib/realtime';
-import { phdDate, phdVerifyLines } from '@/lib/phd';
+import { phdDate, phdShortTime, phdVerifyLines } from '@/lib/phd';
 import { PhdAskVerifyDialog } from '@/components/phd/requests/PhdAskVerifyDialog';
 import { PhdDeliverableDialog } from '@/components/phd/team/PhdDeliverableDialog';
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
@@ -85,6 +85,7 @@ export default function PhdVerificationPage() {
                     ? <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${changed ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}`}>{changed ? 'Changed: verify again' : 'To verify'}</span>
                     : <span className="block max-w-72 text-xs text-slate-600">{ask.left}</span>}
                   {done && verifiedBy && <div className="text-xs text-slate-500">by {verifiedBy}</div>}
+                  {done && ask?.sentAt && <div className="mt-0.5 text-xs font-medium text-teal-800">Sent to the centre by the PhD Coordinator, {phdShortTime(ask.sentAt)}</div>}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <span className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg px-3 text-xs font-semibold ${todo ? 'bg-teal-700 text-white' : 'border border-slate-300 text-slate-800'}`}>{todo ? 'Review' : 'Open'}<ChevronRight className="ml-1 h-3.5 w-3.5" /></span>

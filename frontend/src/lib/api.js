@@ -518,6 +518,7 @@ export const phdAskApi = {
   list:    () => request('/phd/item-requests'),   // the students something is asked for
   seen:    () => request('/phd/item-requests/seen', { method: 'POST' }),
   request: (id, items) => request(`/phd/scholars/${id}/item-requests`, { method: 'POST', body: JSON.stringify({ items }) }),
+  sent:    (id, items, at) => request(`/phd/scholars/${id}/item-requests/sent`, { method: 'POST', body: JSON.stringify({ items, at }) }),   // sent to the centre on WhatsApp, at: when
   verify:  (id, item) => request(`/phd/scholars/${id}/item-requests/verify`, { method: 'POST', body: JSON.stringify({ item }) }),   // a line added for the student; not the letters and the marksheet
 };
 

@@ -186,6 +186,14 @@ export const phdCheckWaiting = check => check?.state === 'requested' || check?.s
 // what the PhD Coordinator asked for (student.coordinatorRequests, backend/src/utils/phdItemRequests.js):
 // { item, name, letter, state: 'waiting' | 'verified', changed, left, requestedAt, requestedBy, verifiedAt, verifiedBy }
 export const phdAskOf = (student, item) => (student?.coordinatorRequests || []).find(r => r.item === item) || null;
+// … and where such a request is on the PhD Coordinator's own pages (deliverable.request): waiting (with the PhD Accountant), ready (verified:
+// to download and to send to the centre on WhatsApp), sent (marked as sent to the centre: completed). '' without a request
+export const phdAskPlace = request => (!request ? '' : request.state !== 'verified' ? 'waiting' : request.sentAt ? 'sent' : 'ready');
+export const PHD_ASK_PLACE = {
+  waiting: { label: 'With PhD Accountant', color: 'bg-amber-100 text-amber-800' },
+  ready:   { label: 'To send to centre',   color: 'bg-sky-100 text-sky-800' },
+  sent:    { label: 'Completed',           color: 'bg-emerald-100 text-emerald-800' },
+};
 const NO_CHECK = { state: 'none' };
 // Everything the PhD Accountant verifies, one line each, asked for by PhD Inventory (check), by the PhD Coordinator (ask) or by both.
 // place: 'todo' | 'later' (it cannot be verified yet, ask.left says why) | 'done'; from: [{ who, at, by }]
