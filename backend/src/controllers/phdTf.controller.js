@@ -315,7 +315,7 @@ exports.saveTopics = asyncHandler(async (req, res) => {
     const verified = new Set(verifiedKeys(entranceResultView(await find(req.params.id, `name status ${CHECK_FIELDS}`))));
     const again = verifiedKeys(entranceResultView(scholar)).filter(key => !verified.has(key)).map(key => PHD_CHECKED[key].name);
     if (again.length) {
-      await notifyRole('PhdAccountant', { message: `The TF Panel confirmed new topics or a new guide for PhD scholar ${scholar.name}. Verify again: ${again.join(', ')}. Open Deliverable Verification.`, type: 'general' });
+      await notifyRole('PhdAccountant', { message: `The TF Panel confirmed new topics or a new guide for PhD scholar ${scholar.name}. Verify again: ${again.join(', ')}. Open Deliverable Soft Copy Verification.`, type: 'general' });
     }
     if (TOPICS.some(k => changed.includes(k))) await tellRwc(scholar, 'the topics');   // the guide is not theirs to know
   }

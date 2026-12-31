@@ -41,7 +41,7 @@ export function PhdCheckActions({ student, itemKey, canAct = false, canVerify = 
   return (
     <div className={`rounded-xl border px-4 py-3 ${tone}`}>
       {text && <p className="flex items-start gap-2 text-sm">{check.state === 'verified' && <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" />}<span>{text}</span></p>}
-      {asked && <p className="text-sm">Requested by the PhD Coordinator{ask.requestedBy ? ` (${ask.requestedBy})` : ''} on {phdDate(ask.requestedAt)}.</p>}
+      {asked && <p className="text-sm">Soft copy requested by the PhD Coordinator{ask.requestedBy ? ` (${ask.requestedBy})` : ''} on {phdDate(ask.requestedAt)}.</p>}
       {canAct && check.state === 'none' && (
         <Button type="button" disabled={busy} onClick={() => run(() => phdTeamApi.requestCheck(student._id, itemKey), 'Sent to the PhD Accountant for verification')} className="mt-3 h-11 w-full bg-teal-700 text-white hover:bg-teal-800">
           {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Send for verification

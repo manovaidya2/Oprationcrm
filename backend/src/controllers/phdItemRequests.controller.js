@@ -44,12 +44,12 @@ exports.request = asyncHandler(async (req, res) => {
       { _id: scholar._id, status: scholar.status, 'itemRequests.item': { $nin: items.map(i => String(i._id)) } },
       { $push: {
         itemRequests: { $each: items.map(i => ({ item: String(i._id), requestedAt: now, requestedBy: req.user._id, requestedByName: req.user.name })) },
-        statusHistory: { status: scholar.status, note: `Requested from the PhD Accountant: ${names}`, changedBy: req.user._id, role: req.user.role, at: now },
+        statusHistory: { status: scholar.status, note: `Soft copy requested from the PhD Accountant: ${names}`, changedBy: req.user._id, role: req.user.role, at: now },
       } },
     );
     if (saved.modifiedCount) {
-      await audit('phd_items_requested', 'PhdScholar', scholar._id, req.user, { items: items.map(i => i.name) }, `${names} of PhD scholar ${scholar.name} requested by the PhD Coordinator`);
-      await notifyRole('PhdAccountant', { message: `${names} of PhD scholar ${scholar.name}: requested by the PhD Coordinator. Open Verification to verify ${items.length > 1 ? 'them' : 'it'}.`, type: 'general' });
+      await audit('phd_items_requested', 'PhdScholar', scholar._id, req.user, { items: items.map(i => i.name) }, `Soft copy of ${names} of PhD scholar ${scholar.name} requested by the PhD Coordinator`);
+      await notifyRole('PhdAccountant', { message: `${names} of PhD scholar ${scholar.name}: soft copy requested by the PhD Coordinator. Open Deliverable Soft Copy Verification to verify ${items.length > 1 ? 'them' : 'it'}.`, type: 'general' });
     }
   }
   await done(res, scholar);
@@ -62,7 +62,7 @@ exports.verify = asyncHandler(async (req, res) => {
   const scholar = await studentFor(req, INVENTORY_FIELDS);
   const asked = phdAskedOf(scholar, item);
   const request = phdItemRequestsView(scholar, phdItemList(scholar, 'deliverables'), entranceResultView(scholar)).find(r => r.item === item);
-  if (!asked || !request) throw fail(404, 'The PhD Coordinator has not requested this');
+  if (!asked || !request) throw fail(404, 'The PhD Coordinator has not requested this soft copy');
   if (request.letter) throw fail(400, 'Open the document and verify it there');
   if (request.state !== 'verified') {
     if (request.left) throw fail(400, request.left);
@@ -70,7 +70,7 @@ exports.verify = asyncHandler(async (req, res) => {
     const saved = await PhdScholar.updateOne({ _id: scholar._id, status: scholar.status, deliverables: { $elemMatch: { _id: item, done: true } } }, { $set: grant.set }, grant.options);
     if (!saved.modifiedCount) throw fail(409, 'This admission was changed just now. Refresh and try again.');
     await audit('phd_item_verified', 'PhdScholar', scholar._id, req.user, { name: request.name }, `${request.name} of PhD scholar ${scholar.name} verified by the PhD Accountant for the PhD Coordinator`);
-    await notifyRole('PhdCoordinator', { message: `${request.name} of PhD scholar ${scholar.name} is verified. Open Deliverable Requests to see it.`, type: 'general' });
+    await notifyRole('PhdCoordinator', { message: `${request.name} of PhD scholar ${scholar.name} is verified. Open PhD Deliverable Soft Copy to see it.`, type: 'general' });
   }
   await done(res, scholar);
 });

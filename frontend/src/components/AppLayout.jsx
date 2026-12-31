@@ -141,7 +141,7 @@ const NAV_CONFIG = {
     { to: '/phd-fees',       label: 'Fees Submitted by Centre', icon: IndianRupee, wrap: true },   // to send to the accountant
     { to: '/phd-research-work', label: 'Research Work', icon: ClipboardCheck },
     { to: '/phd-research-payments', label: 'Research Work Payments', icon: Banknote, wrap: true },
-    { to: '/phd-deliverables', label: 'Deliverable Requests', icon: PackageCheck, wrap: true },   // demands and deliverables asked for from the accountant
+    { to: '/phd-deliverables', label: 'PhD Deliverable Soft Copy', icon: PackageCheck, wrap: true },   // the soft copies of deliverables asked for from the accountant
     { to: '/phd-timeline',   label: 'Timeline',       icon: CalendarClock },
   ],
   // the PhD Accountant (made in Admin → PhD Settings): what the coordinator sent on, and every PhD payment
@@ -153,7 +153,7 @@ const NAV_CONFIG = {
     { to: '/phd-research-payments', label: 'Research Work Payments', icon: Banknote, wrap: true },
     { to: '/phd-report-requests', label: 'Shodhganga and Periodic Report', icon: FileCheck2, wrap: true },   // approved here: on to the TF Panel
     { to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks },
-    { to: '/phd-verification', label: 'Verification', icon: BadgeCheck },
+    { to: '/phd-verification', label: 'Deliverable Soft Copy Verification', icon: BadgeCheck, wrap: true },
   ],
   // PhD Inventory (made in Admin → PhD Settings): the demands, deliverables and letters of every PhD student
   PhdInventory: [{ to: '/phd-inventory', label: 'PhD Inventory', icon: ListChecks }],

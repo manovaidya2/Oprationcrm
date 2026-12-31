@@ -14,7 +14,7 @@ const chip = 'whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibo
 export function PhdAskWay({ request, doneOnly = false }) {
   const steps = doneOnly ? WAY.filter(step => step.at(request)) : WAY;
   return (
-    <ol aria-label="The way of this request" className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+    <ol aria-label="The way of this soft copy request" className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
       {steps.map((step, i) => {
         const { key, icon: Icon, done, todo, at, by, box } = step;
         const when = at(request);

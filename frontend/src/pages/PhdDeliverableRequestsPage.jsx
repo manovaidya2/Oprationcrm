@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeCheck, ChevronRight, Download, MessageCircle, PackageCheck, Send } from 'lucide-react';
+import { BadgeCheck, ChevronDown, ChevronRight, Download, MessageCircle, PackageCheck, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { phdAskApi } from '@/lib/api';
@@ -13,10 +13,10 @@ import { PhdEmpty, PhdFilters, PhdLoading, PhdPageHead, PhdTabs } from '@/compon
 
 // the tabs, in the order a request goes (phdAskPlace)
 const TABS = [
-  { key: 'waiting', label: 'With PhD Accountant', empty: ['Nothing is with the PhD Accountant', 'Open a student and press Request in Deliverables'] },
+  { key: 'waiting', label: 'With PhD Accountant', empty: ['Nothing is with the PhD Accountant', 'Open a student and press Request soft copy in Deliverables'] },
   { key: 'ready',   label: 'To send to centre',   empty: ['Nothing to send now', 'What the PhD Accountant verifies shows here. Download it, send it to the centre on WhatsApp and mark it.'] },
   { key: 'sent',    label: 'Completed',           empty: ['Nothing is completed yet', 'A request comes here when you mark it as sent to the centre'] },
-  { key: 'all',     label: 'All requests',        empty: ['No request yet', 'Open a student and press Request in Deliverables'] },
+  { key: 'all',     label: 'All requests',        empty: ['No soft copy is requested yet', 'Open a student and press Request soft copy in Deliverables'] },
 ];
 // the way of a request of a soft copy, as a line on top of the page
 const FLOW = [
@@ -26,7 +26,8 @@ const FLOW = [
   [MessageCircle, 'You mark when you sent it', 'the request is completed'],
 ];
 
-// The PhD Coordinator's Deliverable Requests: the deliverables asked for from the PhD Accountant, by student. What is
+// The PhD Coordinator's PhD Deliverable Soft Copy page: the soft copies of deliverables asked for from the PhD Accountant, by student (the hard copy
+// has a flow of its own, not here). What is
 // verified is downloaded here (or on the page of the student), sent to the centre on WhatsApp, and marked as sent: completed.
 export default function PhdDeliverableRequestsPage() {
   const [rows, setRows] = useState(null);   // null while the first load runs
@@ -35,6 +36,7 @@ export default function PhdDeliverableRequestsPage() {
   const [centre, setCentre] = useState('all');
   const [openId, setOpenId] = useState(null);   // the student that is open
   const [markAll, setMarkAll] = useState(null);   // { student, items }: several of a student are marked as sent together
+  const [shownOf, setShownOf] = useState({});   // student _id → true: its soft copies are shown. Closed until its name is pressed
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick(t => t + 1), []);
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function PhdDeliverableRequestsPage() {
   }, [tick]);
   useLiveRefresh(['phd'], load);
 
-  if (openId) return <PhdTeamScholar scholarId={openId} section="deliverables" backLabel="Deliverable Requests" onBack={() => { setOpenId(null); load(); }} />;
+  if (openId) return <PhdTeamScholar scholarId={openId} section="deliverables" backLabel="PhD Deliverable Soft Copy" onBack={() => { setOpenId(null); load(); }} />;
   if (!rows) return <PhdLoading />;
   const q = search.trim().toLowerCase();
   const students = rows.filter(s => centre === 'all' || s.center?._id === centre).map(student => {
@@ -67,7 +69,7 @@ export default function PhdDeliverableRequestsPage() {
   const filtering = q || centre !== 'all';
   return (
     <div className="space-y-5">
-      <PhdPageHead title="Deliverable Requests" about="The soft copies you requested from the PhD Accountant, and what you sent to the centre." />
+      <PhdPageHead title="PhD Deliverable Soft Copy" about="The soft copies of deliverables you requested from the PhD Accountant, and what you sent to the centre." />
       <ol aria-label="How a request goes" className="flex flex-wrap items-stretch gap-x-1 gap-y-2 rounded-2xl border border-slate-200 bg-white px-4 py-3">
         {FLOW.map((step, i) => {
           const [Icon, title, about] = step;
@@ -81,28 +83,37 @@ export default function PhdDeliverableRequestsPage() {
         })}
       </ol>
       <div className="flex flex-col gap-3">
-        <PhdTabs label="Requests by where they are" tabs={tabs} value={tab.key} onChange={setTab} />
-        <PhdFilters search={search} onSearch={setSearch} label="Search the requests" placeholder="Search by student, centre or document…" centres={centres} centre={centre} onCentre={setCentre} />
+        <PhdTabs label="Soft copy requests by where they are" tabs={tabs} value={tab.key} onChange={setTab} />
+        <PhdFilters search={search} onSearch={setSearch} label="Search the soft copy requests" placeholder="Search by student, centre or document…" centres={centres} centre={centre} onCentre={setCentre} />
       </div>
       {shown.length === 0 ? <PhdEmpty icon={PackageCheck} title={filtering ? 'No results found' : tab.empty[0]} about={filtering ? 'Change the search or the centre' : tab.empty[1]} /> : shown.map(({ student: s, lines }) => {
         const live = PHD_TIMELINE_STATUSES.includes(s.status);   // nothing is marked on a cancelled admission
         const toSend = live ? lines.filter(l => phdAskPlace(l.request) === 'ready') : [];
+        const isOpen = !!shownOf[s._id];
+        const fresh = lines.filter(l => phdAskPlace(l.request) === 'ready' && l.request.isNew).length;
         return (
         <section key={s._id} aria-label={s.name} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
-            <div className="min-w-0">
-              <button type="button" onClick={() => setOpenId(s._id)}
-                className="text-left text-base font-semibold text-slate-900 hover:text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">{s.name}</button>
-              <p className="text-xs text-slate-600">{[[s.center?.name, s.center?.city].filter(Boolean).join(', '), s.subject && `PhD in ${s.subject}`, s.enrollmentNumber].filter(Boolean).join(' · ')}</p>
-            </div>
+          <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-slate-50 px-5 py-3 ${isOpen ? 'border-b border-slate-200' : ''}`}>
+            <button type="button" aria-expanded={isOpen} aria-controls={`soft-${s._id}`} onClick={() => setShownOf(o => ({ ...o, [s._id]: !o[s._id] }))}
+              className="group flex min-w-0 flex-1 basis-64 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+              <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 text-slate-500 transition-transform duration-150 motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
+              <span className="min-w-0">
+                <span className="block break-words text-base font-semibold text-slate-900 group-hover:text-teal-800">{s.name}</span>
+                <span className="block text-xs text-slate-600">{[[s.center?.name, s.center?.city].filter(Boolean).join(', '), s.subject && `PhD in ${s.subject}`, s.enrollmentNumber].filter(Boolean).join(' · ')}</span>
+              </span>
+            </button>
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-semibold tabular-nums text-slate-600">{lines.length} request{lines.length === 1 ? '' : 's'}</span>
+              {fresh > 0 && <span className="whitespace-nowrap rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-800">{fresh} new</span>}
+              <span className="text-xs font-semibold tabular-nums text-slate-600">{lines.length} soft cop{lines.length === 1 ? 'y' : 'ies'}</span>
               {toSend.length > 1 && <Button size="sm" variant="outline" onClick={() => setMarkAll({ student: s, items: toSend })} className="h-8 border-emerald-600 text-emerald-800 hover:bg-emerald-50"><MessageCircle className="mr-1.5 h-4 w-4" />Mark all {toSend.length} sent</Button>}
+              <Button size="sm" variant="outline" onClick={() => setOpenId(s._id)} className="h-8">Open student</Button>
             </div>
           </div>
-          <ul className="divide-y divide-slate-100">
-            {lines.map(item => <PhdAskRow key={item._id} scholar={s} item={item} onSent={live ? load : undefined} />)}
-          </ul>
+          {isOpen && (
+            <ul id={`soft-${s._id}`} className="divide-y divide-slate-100">
+              {lines.map(item => <PhdAskRow key={item._id} scholar={s} item={item} onSent={live ? load : undefined} />)}
+            </ul>
+          )}
         </section>
         );
       })}

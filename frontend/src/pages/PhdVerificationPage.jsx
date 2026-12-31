@@ -10,13 +10,13 @@ import { PhdDeliverableDialog } from '@/components/phd/team/PhdDeliverableDialog
 import { PhdEmpty, PhdFilters, PhdLoading, PhdNameCell, PhdPageHead, PhdTable, PhdTabs } from '@/components/phd/team/PhdListParts';
 
 const TABS = [
-  { key: 'todo',  label: 'To verify',     empty: ['Nothing is waiting for verification', 'It shows here when PhD Inventory sends a document to you, or the PhD Coordinator requests one'] },
-  { key: 'later', label: 'Not ready yet', empty: ['Nothing is in this tab', 'A request of the PhD Coordinator is here while the document is not made or not filled yet'] },
+  { key: 'todo',  label: 'To verify',     empty: ['Nothing is waiting for verification', 'It shows here when PhD Inventory sends a document to you, or the PhD Coordinator requests a soft copy'] },
+  { key: 'later', label: 'Not ready yet', empty: ['Nothing is in this tab', 'A soft copy request of the PhD Coordinator is here while the document is not made or not filled yet'] },
   { key: 'done',  label: 'Verified',      empty: ['Nothing is verified yet', 'A document shows here after you verify it'] },
 ];
 const first = l => Math.min(...l.from.map(f => +new Date(f.at)));
 
-// The PhD Accountant's Deliverable Verification: every letter and marksheet PhD Inventory sent for verification, and every
+// The PhD Accountant's Deliverable Soft Copy Verification: every letter and marksheet PhD Inventory sent for verification, and every
 // deliverable the PhD Coordinator requested. A line opens it: the accountant reads it, corrects a letter if needed and verifies it. Only
 // then can the one who asked open it. "To verify" has the oldest request first; what changed after its verification comes back here.
 export default function PhdVerificationPage() {
@@ -60,7 +60,7 @@ export default function PhdVerificationPage() {
 
   return (
     <div className="space-y-5">
-      <PhdPageHead title="Deliverable Verification" about="What PhD Inventory sent to you and what the PhD Coordinator requested. Open one, correct it if needed, then verify it. They can open it only after that." />
+      <PhdPageHead title="Deliverable Soft Copy Verification" about="What PhD Inventory sent to you and the soft copies the PhD Coordinator requested. Open one, correct it if needed, then verify it. They can open it only after that." />
 
       <div className="flex flex-col gap-3">
         <PhdTabs label="Deliverable verification" value={tab} onChange={setTab}

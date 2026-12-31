@@ -31,7 +31,7 @@ export function PhdGet({ scholar, item, letter = false }) {
 
 const chip = (color, text) => <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${color}`}>{text}</span>;
 
-// One deliverable as the PhD Coordinator sees it: only its name with "Request"; then that the PhD Accountant has it; after the
+// One deliverable as the PhD Coordinator sees it: only its name with "Request soft copy"; then that the PhD Accountant has it; after the
 // verification its download, and "Mark sent to centre" once it went to the centre on WhatsApp: the request is completed.
 // onAsk(item): undefined while nothing can be asked for. onSent(fresh scholar): undefined while nothing can be marked
 export function PhdAskRow({ scholar, item, onAsk, onSent, busy = false, disabled = false }) {
@@ -54,7 +54,7 @@ export function PhdAskRow({ scholar, item, onAsk, onSent, busy = false, disabled
         {place === 'ready' && onSent && (
           <Button size="sm" aria-label={`Mark ${item.name} as sent to the centre`} onClick={() => setMarking(true)} className="h-9 bg-emerald-700 text-white hover:bg-emerald-800"><MessageCircle className="mr-1.5 h-4 w-4" />Mark sent to centre</Button>
         )}
-        {!request && <Button size="sm" disabled={disabled || !onAsk} aria-label={`Request ${item.name}`} onClick={() => onAsk(item)} className="h-9 bg-teal-700 text-white hover:bg-teal-800">{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Request</Button>}
+        {!request && <Button size="sm" disabled={disabled || !onAsk} aria-label={`Request the soft copy of ${item.name}`} onClick={() => onAsk(item)} className="h-9 bg-teal-700 text-white hover:bg-teal-800">{busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Request soft copy</Button>}
       </div>
       {marking && <PhdAskSentDialog scholar={scholar} items={[item]} onClose={() => setMarking(false)} onDone={onSent} />}
     </li>

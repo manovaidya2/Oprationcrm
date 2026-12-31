@@ -17,12 +17,12 @@ export function PhdAskList({ scholar, onChanged }) {
   const open = items.filter(i => !i.request);
   const count = place => items.filter(i => phdAskPlace(i.request) === place).length;
   const [ready, waiting, sent] = [count('ready'), count('waiting'), count('sent')];
-  const about = [ready && `${ready} to send to the centre`, waiting && `${waiting} with the PhD Accountant`, sent && `${sent} completed`].filter(Boolean).join(', ') || 'Nothing is requested yet';
+  const about = [ready && `${ready} to send to the centre`, waiting && `${waiting} with the PhD Accountant`, sent && `${sent} completed`].filter(Boolean).join(', ') || 'No soft copy is requested yet';
   async function ask(key, asked) {
     setBusy(key);
     try {
       onChanged(await phdAskApi.request(scholar._id, asked.map(i => i._id)));
-      toast.success(`${asked.length === 1 ? asked[0].name : `${asked.length} deliverables`} requested from the PhD Accountant`);
+      toast.success(`Soft copy of ${asked.length === 1 ? asked[0].name : `${asked.length} deliverables`} requested from the PhD Accountant`);
     } catch (e) { toast.error(e.message || 'Could not request it'); }
     finally { setBusy(''); }
   }
@@ -32,11 +32,11 @@ export function PhdAskList({ scholar, onChanged }) {
     <PhdCard flush title="Deliverables" about={about}
       aside={live && open.length > 1 && (
         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => ask('all', open)} className="border-teal-600 text-teal-800 hover:bg-teal-50">
-          {busy === 'all' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Request all {open.length}
+          {busy === 'all' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}Request soft copy of all {open.length}
         </Button>
       )}>
       <p className={`border-b border-slate-100 px-5 py-2.5 text-sm ${live ? 'text-slate-600' : 'bg-amber-50 text-amber-900'}`}>
-        {live ? 'Press Request. After the PhD Accountant verifies it, download it, send it to the centre on WhatsApp and mark here when you sent it.' : scholar.status === 'Cancelled' ? 'This admission is cancelled. Nothing can be requested.' : 'Send the admission to the PhD Accountant first. Then these can be requested.'}
+        {live ? 'Press Request soft copy. After the PhD Accountant verifies it, download it, send it to the centre on WhatsApp and mark here when you sent it.' : scholar.status === 'Cancelled' ? 'This admission is cancelled. No soft copy can be requested.' : 'Send the admission to the PhD Accountant first. Then the soft copies can be requested.'}
       </p>
       {groups.map(([title, group]) => (
         <section key={title} aria-label={title || 'Deliverables'} className="border-b border-slate-200 last:border-0">

@@ -254,7 +254,7 @@ exports.verifiedCourseCertificate = asyncHandler(async (req, res) => {
 });
 
 const tellVerified = (doc, scholar) => notifyRole('PhdInventory', { message: `${doc.name} of PhD scholar ${scholar.name} is verified by the PhD Accountant. It can be opened in PhD Inventory.`, type: 'general' });
-const tellCoordinator = (doc, scholar) => notifyRole('PhdCoordinator', { message: `${doc.name} of PhD scholar ${scholar.name} is verified. Open Deliverable Requests to download it.`, type: 'general' });
+const tellCoordinator = (doc, scholar) => notifyRole('PhdCoordinator', { message: `${doc.name} of PhD scholar ${scholar.name} is verified. Open PhD Deliverable Soft Copy to download it.`, type: 'general' });
 // asked for by the PhD Coordinator only: verified for that, it is verified for PhD Inventory too
 const sentByCoordinator = (at, asked) => ({ [`${at}requestedAt`]: asked.requestedAt, [`${at}requestedBy`]: asked.requestedBy, [`${at}requestedByName`]: asked.requestedByName });
 async function checkFor(req) {
@@ -276,7 +276,7 @@ exports.requestCheck = asyncHandler(async (req, res) => {
       { $set: { [`${at}requestedAt`]: new Date(), [`${at}requestedBy`]: req.user._id, [`${at}requestedByName`]: req.user.name } });
     if (saved.modifiedCount) {
       await audit('phd_deliverable_sent_for_verification', 'PhdScholar', scholar._id, req.user, { deliverable: req.params.key }, `${doc.name} of PhD scholar ${scholar.name} sent to the PhD Accountant for verification`);
-      await notifyRole('PhdAccountant', { message: `${doc.name} of PhD scholar ${scholar.name} is sent to you for verification. Open Deliverable Verification.`, type: 'general' });
+      await notifyRole('PhdAccountant', { message: `${doc.name} of PhD scholar ${scholar.name} is sent to you for verification. Open Deliverable Soft Copy Verification.`, type: 'general' });
     }
   }
   await done(res, scholar);

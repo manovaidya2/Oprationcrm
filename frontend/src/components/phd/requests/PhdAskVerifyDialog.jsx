@@ -23,7 +23,7 @@ export function PhdAskVerifyDialog({ student, itemKey, onClose, onChanged }) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{ask.name}</DialogTitle>
-          <DialogDescription>{student.name}. Requested by {ask.requestedBy || 'the PhD Coordinator'} on {phdDate(ask.requestedAt)}.</DialogDescription>
+          <DialogDescription>{student.name}. Soft copy requested by {ask.requestedBy || 'the PhD Coordinator'} on {phdDate(ask.requestedAt)}.</DialogDescription>
         </DialogHeader>
         {verified ? <p className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><BadgeCheck className="mt-0.5 h-4 w-4 shrink-0" />Verified{ask.verifiedBy ? ` by ${ask.verifiedBy}` : ''} on {phdDate(ask.verifiedAt)}.</p> : (
           <div className="space-y-3">
