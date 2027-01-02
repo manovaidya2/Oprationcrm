@@ -44,15 +44,33 @@ const HISTORY_FILTERS = [
 function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored }) {
   const [accounts, setAccounts] = useState([]);
   const [form, setForm] = useState({ amount: student.due || '', mode: 'UPI', utrRef: '', paidAt: today(), paidToAccount: NO_ACCOUNT, note: '' });
+  const [shot, setShot] = useState(null);   // the payment screenshot (an image or a PDF), for the accountant to check the payment
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+  function pickShot(e) {
+    const file = e.target.files?.[0] || null;
+    if (file && !/\.(jpe?g|png|webp|pdf)$/i.test(file.name)) { e.target.value = ''; setShot(null); return toast.error('Upload a photo (JPG, PNG) or a PDF'); }
+    if (file && file.size > 10 * 1024 * 1024) { e.target.value = ''; setShot(null); return toast.error('This file is bigger than 10 MB'); }
+    setShot(file);
+  }
 
   useEffect(() => { paymentAccountsApi.list().then(setAccounts).catch(() => {}); }, []);
 
   const amount = Number(form.amount) || 0;
   const completes = student.feeSet && amount >= student.due;
+  const nothingDue = !!student.fullyPaid;   // the fee is fully paid and verified: restored without a new payment
 
   async function save() {
+    if (nothingDue) {
+      setSaving(true);
+      try {
+        await studentsApi.restore(student._id, {});
+        toast.success(`${student.name} restored: course fee fully paid`);
+        onRestored();
+      } catch (e) { toast.error(e.message); }
+      finally { setSaving(false); }
+      return;
+    }
     if (!(amount > 0)) return toast.error('Enter the payment amount');
     if (!form.utrRef.trim()) return toast.error('Enter the UTR / reference number');
     setSaving(true);
@@ -61,7 +79,7 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
       const res = await studentsApi.restore(student._id, {
         amount, mode: form.mode, utrRef: form.utrRef.trim(), paidAt: form.paidAt, note: form.note,
         paidToAccount: account?._id || '', paidToAccountLabel: account?.label || '',
-      });
+      }, shot);
       toast.success(res.awaitingVerification
         ? `${student.name} restored — payment sent to the accountant for verification`
         : res.fullyPaid ? `${student.name} restored — course fee fully paid` : `${student.name} restored — ${res.graceDays} days to complete the fee`);
@@ -79,11 +97,20 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
             {student.feeSet ? <>Course fee {fmtAmt(student.netFee)} · paid {fmtAmt(student.paid)} · <b>{fmtAmt(student.due)} due</b></> : 'Course fee is not set — set it on the student page first.'}
             <div className="mt-1 text-slate-500">
               The admission goes back to <b>{(student.statusBeforeCancel || 'Submitted').replace(/_/g, ' ')}</b>.
-              {' '}{verifiedAtOnce
+              {' '}{nothingDue ? 'The course fee is fully paid and verified, so no new payment is needed.' : verifiedAtOnce
                 ? (completes ? 'This payment completes the fee, so it leaves the timeline.' : `If the fee is still not complete, it gets ${graceDays} days, then it is cancelled again.`)
                 : `The payment goes to the accountant for verification and counts as paid only once verified. The fee must be complete within ${graceDays} days, or the admission is cancelled again.`}
             </div>
           </div>
+          {!nothingDue && student.pending > 0 && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+              {fmtAmt(student.pending)} already paid is waiting for the accountant's verification.
+              {student.pending >= student.due
+                ? ' Once it is verified the fee is complete and the admission is restored by itself: no new payment is needed.'
+                : ' It counts as paid once it is verified.'}
+            </div>
+          )}
+          {!nothingDue && <>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>Amount *</Label><Input type="number" min="0" value={form.amount} onChange={e => set('amount', e.target.value)}/></div>
             <div>
@@ -106,11 +133,17 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
               </SelectContent>
             </Select>
           </div>
+          <div>
+            <Label htmlFor="restore-screenshot">Payment screenshot</Label>
+            <Input id="restore-screenshot" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" onChange={pickShot} disabled={saving} className="cursor-pointer"/>
+            <p className="mt-1 text-xs text-slate-500">{shot ? `${shot.name} will be saved with this payment` : 'Photo or PDF of the payment, up to 10 MB'}</p>
+          </div>
           <div><Label>Note</Label><Input value={form.note} onChange={e => set('note', e.target.value)} placeholder="Optional"/></div>
+          </>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={saving || !student.feeSet}>{saving && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}Restore & add payment</Button>
+          <Button onClick={save} disabled={saving || !student.feeSet}>{saving && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}{nothingDue ? 'Restore admission' : 'Restore & add payment'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -11,6 +11,7 @@ const { TIMELINE_DAYS, buildTimeline, feeSummary, firstSubmittedAt, autoCancelFr
 const { findDuplicateUtrMatches } = require('../utils/utrDuplicate');
 const { markerHasCentre, markerCentreIds, notYourCentre } = require('../utils/teamGroups');
 const { universityCancelDue, cancelAtUniversity, tellCancelled } = require('../utils/universityCancel');
+const { restoreFullyPaidAdmission } = require('../utils/restorePaidAdmission');
 
 const SUBMISSION_DOC_NAME = 'Upload All Documents (Single PDF)';
 const MAX_SUBMISSION_PDF_BYTES = 10 * 1024 * 1024;
@@ -432,6 +433,7 @@ exports.admissionHistory = asyncHandler(async (req, res) => {
 // POST /api/students/:id/restore — bring back an admission that was auto-cancelled for late payment,
 // recording the payment that came in. It returns to its earlier status and gets
 // TIMELINE_DAYS.restoreGrace days to complete the course fee, or it is cancelled again.
+// When its course fee is already fully paid (verified), it is restored without a new payment.
 exports.restoreAdmission = asyncHandler(async (req, res) => {
   const s = await Student.findById(req.params.id).populate('center', 'name');
   if (!s) { const e = new Error('Student not found'); e.status = 404; throw e; }
@@ -447,13 +449,20 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
     if (!mine) { const e = new Error('You can restore admissions only for your centres'); e.status = 403; throw e; }
   }
 
+  const payment = await Payment.findOne({ student: s._id });
+  if (payment && payment.netFee > 0 && payment.paidAmount >= payment.netFee) {
+    // nothing left to pay: no payment is recorded, whatever the form sent
+    const back = await restoreFullyPaidAdmission(s._id, req.user);
+    if (!back) { const e = new Error('This admission could not be restored. Reload the page and try again'); e.status = 409; throw e; }
+    return res.json({ ok: true, status: back.status, fullyPaid: true, awaitingVerification: false, graceDays: 0, withoutPayment: true });
+  }
+
   const amount = Number(req.body.amount);
   const utrRef = String(req.body.utrRef || '').trim();
   if (!(amount > 0)) { const e = new Error('Payment amount is required'); e.status = 400; throw e; }
   if (!utrRef) { const e = new Error('UTR / reference number is required'); e.status = 400; throw e; }
   const paidAt = req.body.paidAt ? new Date(req.body.paidAt) : new Date();
   if (Number.isNaN(paidAt.getTime())) { const e = new Error('Valid payment date is required'); e.status = 400; throw e; }
-  const payment = await Payment.findOne({ student: s._id });
   if (!payment || !(payment.netFee > 0)) { const e = new Error('Set the course fee for this student before restoring'); e.status = 400; throw e; }
   if ((await findDuplicateUtrMatches(utrRef)).length) { const e = new Error('This UTR is already recorded on another payment'); e.status = 409; throw e; }
 
@@ -481,6 +490,7 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
       ? { verifiedBy: req.user._id, verifiedAt: new Date() }
       : { counselorReviewedBy: req.user._id, counselorReviewedAt: new Date() }),
   });
+  payment.$locals.skipAutoRestore = true;   // this request restores it itself, with its own history line
   await payment.save();
 
   const backTo = s.statusBeforeCancel || 'Submitted';

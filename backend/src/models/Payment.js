@@ -154,4 +154,13 @@ paymentSchema.index({ 'transactions.verificationStatus': 1 });
 // "is this UTR already used?" — the same UTR in any letter case
 paymentSchema.index({ 'transactions.utrRef': 1 }, { collation: { locale: 'en', strength: 2 } });
 
+// A fully paid admission does not stay cancelled for late payment: it comes back by itself, e.g. when the accountant
+// verifies the payment that completes the fee (utils/restorePaidAdmission.js). A failure here never fails the save.
+paymentSchema.post('save', async function (doc) {
+  if (doc.$locals?.skipAutoRestore || !(doc.netFee > 0) || doc.paidAmount < doc.netFee) return;
+  try {
+    await require('../utils/restorePaidAdmission').restoreFullyPaidAdmission(doc.student?._id || doc.student);
+  } catch (e) { console.error('Restore of a fully paid admission failed:', e.message); }
+});
+
 module.exports = mongoose.model('Payment', paymentSchema);

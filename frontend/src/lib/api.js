@@ -156,8 +156,14 @@ export const studentsApi = {
   admissionTimeline: (params = {}) => request(`/admission-timeline?${new URLSearchParams(params)}`),
   // Who cancelled / restored admissions and when; pass { centerId } to limit to one centre
   admissionHistory: (params = {}) => request(`/admission-timeline/history?${new URLSearchParams(params)}`),
-  // Restore an auto-cancelled admission with the payment that came in late
-  restore: (id, data) => request(`/students/${id}/restore`, { method: 'POST', body: JSON.stringify(data) }),
+  // Restore an auto-cancelled admission with the payment that came in late. file: the payment screenshot (optional)
+  restore: (id, data, file) => {
+    if (!file) return request(`/students/${id}/restore`, { method: 'POST', body: JSON.stringify(data) });
+    const fd = new FormData();
+    Object.entries(data).forEach(([key, value]) => fd.append(key, value ?? ''));
+    fd.append('paymentScreenshot', file);
+    return request(`/students/${id}/restore`, { method: 'POST', body: fd });
+  },
   // (marking an admission cancelled at the university is the Accountant's "Cancel These Admissions" tab: universityCancelApi)
   // Remove that mark when the university starts the admission again
   undoUniversityCancel: (id, reason) => request(`/students/${id}/university-cancelled/undo`, { method: 'POST', body: JSON.stringify({ reason }) }),
