@@ -464,32 +464,67 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   const paidAt = req.body.paidAt ? new Date(req.body.paidAt) : new Date();
   if (Number.isNaN(paidAt.getTime())) { const e = new Error('Valid payment date is required'); e.status = 400; throw e; }
   if (!payment || !(payment.netFee > 0)) { const e = new Error('Set the course fee for this student before restoring'); e.status = 400; throw e; }
-  if ((await findDuplicateUtrMatches(utrRef)).length) { const e = new Error('This UTR is already recorded on another payment'); e.status = 409; throw e; }
+  // The same UTR may already be on this student's own fee payment, still waiting for verification or rejected (the
+  // centre paid it before the cancel). That is the same money: its payment is updated with what was entered here and
+  // goes on to the accountant, instead of being refused as a duplicate. A UTR on anything else is still refused.
+  const sameUtr = await findDuplicateUtrMatches(utrRef);
+  const ownTxs = sameUtr
+    .filter(m => m.paymentId && String(m.paymentId) === String(payment._id))
+    .map(m => payment.transactions.id(m.transactionId))
+    .filter(tx => tx && (tx.type || 'Fee') === 'Fee' && !tx.documentRef);
+  if (sameUtr.length > ownTxs.length) { const e = new Error('This UTR is already recorded on another payment'); e.status = 409; throw e; }
+  const OPEN = ['pending_accountant', 'pending_counselor', 'rejected'];
+  if (ownTxs.some(tx => !OPEN.includes(tx.verificationStatus))) {
+    const e = new Error('The payment with this UTR is already counted for this student. Enter the UTR of the new payment'); e.status = 409; throw e;
+  }
+  const ownTx = OPEN.map(status => ownTxs.find(tx => tx.verificationStatus === status)).find(Boolean) || null;
 
   // Admin's or accountant's payment is verified at once (the accountant is the verifier). A counselor's payment has
   // passed the counselor step (they entered it), so it goes to the accountant and counts only once verified.
   const verifiedAtOnce = ['Admin', 'Accountant'].includes(req.user.role);
-  payment.transactions.push({
-    amount,
-    mode: req.body.mode === 'Bank Transfer' ? 'Bank Transfer' : 'UPI',
-    utrRef,
-    upiId: req.body.upiId || '',
-    bankName: req.body.bankName || '',
-    accountHolder: req.body.accountHolder || '',
-    accountNumber: req.body.accountNumber || '',
-    ifscCode: req.body.ifscCode || '',
-    paidAt,
-    note: ['Payment received after auto-cancel', String(req.body.note || '').trim()].filter(Boolean).join(' - '),
-    paymentScreenshot: req.file ? `/uploads/${req.file.filename}` : '',
-    paidToAccount: req.body.paidToAccount || undefined,
-    paidToAccountLabel: req.body.paidToAccountLabel || '',
-    recordedBy: req.user._id,
-    type: 'Fee',
+  const typedNote = String(req.body.note || '').trim();
+  const status = {
     verificationStatus: verifiedAtOnce ? 'verified' : 'pending_accountant',
     ...(verifiedAtOnce
       ? { verifiedBy: req.user._id, verifiedAt: new Date() }
       : { counselorReviewedBy: req.user._id, counselorReviewedAt: new Date() }),
-  });
+  };
+  if (ownTx) {
+    ownTx.set({
+      amount,
+      mode: req.body.mode === 'Bank Transfer' ? 'Bank Transfer' : 'UPI',
+      utrRef,
+      paidAt,
+      note: ['Payment received after auto-cancel', typedNote || ownTx.note].filter(Boolean).join(' - ').replace(/^(Payment received after auto-cancel - )+/, 'Payment received after auto-cancel - '),
+      lastUpdatedBy: req.user._id,
+      lastUpdatedAt: new Date(),
+      verificationNote: '',          // an old rejection reason does not stay on the payment sent again
+      ...(verifiedAtOnce ? {} : { verifiedBy: undefined, verifiedAt: undefined }),
+      ...status,
+    });
+    ['upiId', 'bankName', 'accountHolder', 'accountNumber', 'ifscCode', 'paidToAccountLabel'].forEach(f => { if (req.body[f]) ownTx[f] = req.body[f]; });
+    if (req.body.paidToAccount) ownTx.paidToAccount = req.body.paidToAccount;
+    if (req.file) ownTx.paymentScreenshot = `/uploads/${req.file.filename}`;
+  } else {
+    payment.transactions.push({
+      amount,
+      mode: req.body.mode === 'Bank Transfer' ? 'Bank Transfer' : 'UPI',
+      utrRef,
+      upiId: req.body.upiId || '',
+      bankName: req.body.bankName || '',
+      accountHolder: req.body.accountHolder || '',
+      accountNumber: req.body.accountNumber || '',
+      ifscCode: req.body.ifscCode || '',
+      paidAt,
+      note: ['Payment received after auto-cancel', typedNote].filter(Boolean).join(' - '),
+      paymentScreenshot: req.file ? `/uploads/${req.file.filename}` : '',
+      paidToAccount: req.body.paidToAccount || undefined,
+      paidToAccountLabel: req.body.paidToAccountLabel || '',
+      recordedBy: req.user._id,
+      type: 'Fee',
+      ...status,
+    });
+  }
   payment.$locals.skipAutoRestore = true;   // this request restores it itself, with its own history line
   await payment.save();
 
@@ -508,8 +543,8 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   const grace = TIMELINE_DAYS.restoreGrace;
   const verifyNote = awaitingVerification ? ' — sent to the accountant for verification' : '';
   await pushHistory(s._id, 'Restored', req.user,
-    `Restored with a payment of ₹${amount} (UTR ${utrRef})${verifyNote}${fullyPaid ? ' — course fee fully paid' : `; ${grace} days to complete the course fee`}`);
-  await audit('admission_restored', 'Student', s._id, req.user, { amount, utrRef, backTo, fullyPaid, awaitingVerification }, `${s.name} restored after late payment`);
+    `Restored with ${ownTx ? 'the payment already entered, now updated:' : 'a payment of'} ₹${amount} (UTR ${utrRef})${verifyNote}${fullyPaid ? ' — course fee fully paid' : `; ${grace} days to complete the course fee`}`);
+  await audit('admission_restored', 'Student', s._id, req.user, { amount, utrRef, backTo, fullyPaid, awaitingVerification, updatedPayment: !!ownTx }, `${s.name} restored after late payment`);
 
   if (awaitingVerification) {
     await notifyRole('Accountant', {
@@ -524,7 +559,7 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   if (centreUsers.length) await notify(centreUsers.map(u => u._id), { message, type: 'general', role: 'Center', studentId: s._id });
   await notifyCounselors({ counselorId: s.counselor, centerId: s.center }, { message, type: 'general', studentId: s._id });
 
-  res.json({ ok: true, status: backTo, fullyPaid, awaitingVerification, graceDays: fullyPaid ? 0 : grace });
+  res.json({ ok: true, status: backTo, fullyPaid, awaitingVerification, graceDays: fullyPaid ? 0 : grace, updatedPayment: !!ownTx });
 });
 
 // ── Cancel at the university (Accountant → "Cancel These Admissions") — rules in utils/universityCancel.js ──

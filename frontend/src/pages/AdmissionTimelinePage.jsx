@@ -81,7 +81,7 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
         paidToAccount: account?._id || '', paidToAccountLabel: account?.label || '',
       }, shot);
       toast.success(res.awaitingVerification
-        ? `${student.name} restored — payment sent to the accountant for verification`
+        ? `${student.name} restored — ${res.updatedPayment ? 'the payment with this UTR was updated and' : 'payment'} sent to the accountant for verification`
         : res.fullyPaid ? `${student.name} restored — course fee fully paid` : `${student.name} restored — ${res.graceDays} days to complete the fee`);
       onRestored();
     } catch (e) { toast.error(e.message); }
