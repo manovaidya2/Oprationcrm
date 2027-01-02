@@ -466,13 +466,16 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   if (!payment || !(payment.netFee > 0)) { const e = new Error('Set the course fee for this student before restoring'); e.status = 400; throw e; }
   // The same UTR may already be on this student's own fee payment, still waiting for verification or rejected (the
   // centre paid it before the cancel). That is the same money: its payment is updated with what was entered here and
-  // goes on to the accountant, instead of being refused as a duplicate. A UTR on anything else is still refused.
+  // goes on to the accountant, instead of being refused as a duplicate.
+  // The UTR on any other payment (another student paid in the same transfer, a document payment) does not stop a
+  // counselor, as in the centre's own payment form: the payment goes to the accountant, who sees "UTR matched" on it
+  // and decides. Admin's / accountant's payment is verified at once, so they are asked to confirm first.
   const sameUtr = await findDuplicateUtrMatches(utrRef);
   const ownTxs = sameUtr
     .filter(m => m.paymentId && String(m.paymentId) === String(payment._id))
     .map(m => payment.transactions.id(m.transactionId))
     .filter(tx => tx && (tx.type || 'Fee') === 'Fee' && !tx.documentRef);
-  if (sameUtr.length > ownTxs.length) { const e = new Error('This UTR is already recorded on another payment'); e.status = 409; throw e; }
+  const otherMatches = sameUtr.filter(m => !ownTxs.some(tx => String(tx._id) === String(m.transactionId)));
   const OPEN = ['pending_accountant', 'pending_counselor', 'rejected'];
   if (ownTxs.some(tx => !OPEN.includes(tx.verificationStatus))) {
     const e = new Error('The payment with this UTR is already counted for this student. Enter the UTR of the new payment'); e.status = 409; throw e;
@@ -482,6 +485,11 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   // Admin's or accountant's payment is verified at once (the accountant is the verifier). A counselor's payment has
   // passed the counselor step (they entered it), so it goes to the accountant and counts only once verified.
   const verifiedAtOnce = ['Admin', 'Accountant'].includes(req.user.role);
+  if (verifiedAtOnce && otherMatches.length && !(req.body.confirmDuplicate === true || req.body.confirmDuplicate === 'true')) {
+    const where = otherMatches.slice(0, 3).map(m => `${m.studentName} ₹${m.amount} (${m.source}, ${String(m.status || '').replace(/_/g, ' ') || 'no status'})`).join('; ');
+    const e = new Error(`This UTR is already on ${otherMatches.length} other payment${otherMatches.length === 1 ? '' : 's'}: ${where}${otherMatches.length > 3 ? ' and more' : ''}`);
+    e.status = 409; e.details = { needsConfirm: true, duplicateMatches: otherMatches }; throw e;
+  }
   const typedNote = String(req.body.note || '').trim();
   const status = {
     verificationStatus: verifiedAtOnce ? 'verified' : 'pending_accountant',
@@ -541,7 +549,8 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   const fullyPaid = payment.paidAmount >= payment.netFee;
   const awaitingVerification = !verifiedAtOnce;
   const grace = TIMELINE_DAYS.restoreGrace;
-  const verifyNote = awaitingVerification ? ' — sent to the accountant for verification' : '';
+  const verifyNote = (awaitingVerification ? ' — sent to the accountant for verification' : '')
+    + (otherMatches.length ? ` — this UTR is also on ${otherMatches.length} other payment${otherMatches.length === 1 ? '' : 's'}` : '');
   await pushHistory(s._id, 'Restored', req.user,
     `Restored with ${ownTx ? 'the payment already entered, now updated:' : 'a payment of'} ₹${amount} (UTR ${utrRef})${verifyNote}${fullyPaid ? ' — course fee fully paid' : `; ${grace} days to complete the course fee`}`);
   await audit('admission_restored', 'Student', s._id, req.user, { amount, utrRef, backTo, fullyPaid, awaitingVerification, updatedPayment: !!ownTx }, `${s.name} restored after late payment`);
@@ -559,7 +568,7 @@ exports.restoreAdmission = asyncHandler(async (req, res) => {
   if (centreUsers.length) await notify(centreUsers.map(u => u._id), { message, type: 'general', role: 'Center', studentId: s._id });
   await notifyCounselors({ counselorId: s.counselor, centerId: s.center }, { message, type: 'general', studentId: s._id });
 
-  res.json({ ok: true, status: backTo, fullyPaid, awaitingVerification, graceDays: fullyPaid ? 0 : grace, updatedPayment: !!ownTx });
+  res.json({ ok: true, status: backTo, fullyPaid, awaitingVerification, graceDays: fullyPaid ? 0 : grace, updatedPayment: !!ownTx, utrMatches: otherMatches.length });
 });
 
 // ── Cancel at the university (Accountant → "Cancel These Admissions") — rules in utils/universityCancel.js ──

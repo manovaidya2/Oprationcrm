@@ -46,7 +46,8 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
   const [form, setForm] = useState({ amount: student.due || '', mode: 'UPI', utrRef: '', paidAt: today(), paidToAccount: NO_ACCOUNT, note: '' });
   const [shot, setShot] = useState(null);   // the payment screenshot (an image or a PDF), for the accountant to check the payment
   const [saving, setSaving] = useState(false);
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+  const [utrMatch, setUtrMatch] = useState('');   // Admin / accountant: the UTR is on other payments, to be confirmed before it is verified
+  const set = (k, v) => { setForm(p => ({ ...p, [k]: v })); if (k === 'utrRef') setUtrMatch(''); };
   function pickShot(e) {
     const file = e.target.files?.[0] || null;
     if (file && !/\.(jpe?g|png|webp|pdf)$/i.test(file.name)) { e.target.value = ''; setShot(null); return toast.error('Upload a photo (JPG, PNG) or a PDF'); }
@@ -79,12 +80,15 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
       const res = await studentsApi.restore(student._id, {
         amount, mode: form.mode, utrRef: form.utrRef.trim(), paidAt: form.paidAt, note: form.note,
         paidToAccount: account?._id || '', paidToAccountLabel: account?.label || '',
+        ...(utrMatch ? { confirmDuplicate: 'true' } : {}),
       }, shot);
       toast.success(res.awaitingVerification
-        ? `${student.name} restored — ${res.updatedPayment ? 'the payment with this UTR was updated and' : 'payment'} sent to the accountant for verification`
+        ? `${student.name} restored — ${res.updatedPayment ? 'the payment with this UTR was updated and' : 'payment'} sent to the accountant for verification${res.utrMatches ? '. This UTR is also on other payments; the accountant will check it' : ''}`
         : res.fullyPaid ? `${student.name} restored — course fee fully paid` : `${student.name} restored — ${res.graceDays} days to complete the fee`);
       onRestored();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) {
+      if (e.details?.needsConfirm) setUtrMatch(e.message); else toast.error(e.message);
+    }
     finally { setSaving(false); }
   }
 
@@ -140,10 +144,15 @@ function RestoreDialog({ student, graceDays, verifiedAtOnce, onClose, onRestored
           </div>
           <div><Label>Note</Label><Input value={form.note} onChange={e => set('note', e.target.value)} placeholder="Optional"/></div>
           </>}
+          {utrMatch && (
+            <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <b>UTR matched.</b> {utrMatch}. If this is the same bank transfer paid for more than one student, press "Restore anyway".
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={saving || !student.feeSet}>{saving && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}{nothingDue ? 'Restore admission' : 'Restore & add payment'}</Button>
+          <Button onClick={save} disabled={saving || !student.feeSet}>{saving && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}{nothingDue ? 'Restore admission' : utrMatch ? 'Restore anyway' : 'Restore & add payment'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
